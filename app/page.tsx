@@ -66,7 +66,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!session) { setMember(null); setMemberChecked(false); return; }
-    supabase.from("members").select("*, properties(*), memberships(*)").maybeSingle().then(({ data }) => { setMember(data as MemberRecord | null); setMemberChecked(true); });
+    if (session.user.app_metadata?.role === "admin") { setMember(null); setMemberChecked(true); return; }
+    supabase.from("members").select("*, properties(*), memberships(*)").eq("email", session.user.email || "").maybeSingle().then(({ data }) => { setMember(data as MemberRecord | null); setMemberChecked(true); });
   }, [session]);
 
   const requestCode = async (event: React.FormEvent) => {
@@ -97,6 +98,7 @@ export default function Home() {
 
   if (authLoading || (session && !memberChecked)) return <div className="portal-loading"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><span/><p>Preparing your CARE portal…</p></div>;
   if (!session) return <AuthScreen email={authEmail} setEmail={setAuthEmail} codeSent={codeSent} error={authError} requestLink={requestCode} />;
+  if (isAdmin) return <AdminOnlyShell email={session.user.email || "CARE Admin"} showToast={showToast} toast={toast} signOut={() => supabase.auth.signOut()} />;
   if (!member) return <NotInvited email={session.user.email || "this email"} signOut={() => supabase.auth.signOut()} />;
 
   return (
@@ -253,6 +255,10 @@ export default function Home() {
       {lightbox && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label="Enlarged service photo" onClick={() => setLightbox(false)}><button aria-label="Close photo">×</button><img src="/care-before-after.png" alt="Before and after house washing comparison"/><div><strong>Rear patio & siding</strong><span>Q2 Outdoor Living Refresh · June 12, 2026</span></div></div>}
     </main>
   );
+}
+
+function AdminOnlyShell({email,showToast,toast,signOut}:{email:string;showToast:(message:string)=>void;toast:string;signOut:()=>void}) {
+  return <main className="app-shell"><aside className="sidebar"><div className="brand"><img className="brand-logo" src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><span><strong>CARE</strong><small>ADMIN PORTAL</small></span></div><div className="nav-label">OPERATIONS</div><nav><button className="nav-item active admin-link"><span>⚙</span>CARE Admin<i>STAFF</i></button></nav><div className="sidebar-bottom"><div className="profile-mini"><div className="avatar">KP</div><span><strong>Kidd’s ProWash</strong><small>{email}</small></span><button aria-label="Sign out" onClick={signOut}>↪</button></div></div></aside><section className="content"><header className="topbar"><div className="mobile-brand"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><strong>CARE <em>ADMIN</em></strong></div><div className="top-actions"><button className="text-button" onClick={signOut}>Sign out</button><div className="avatar desktop-avatar">KP</div></div></header><div className="page"><AdminWorkspace showToast={showToast}/></div></section>{toast&&<div className="toast"><span>✓</span>{toast}</div>}</main>;
 }
 
 function AuthScreen({ email, setEmail, codeSent, error, requestLink }: { email: string; setEmail: (value: string) => void; codeSent: boolean; error: string; requestLink: (event: React.FormEvent) => void }) {
