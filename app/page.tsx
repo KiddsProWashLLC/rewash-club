@@ -8,10 +8,19 @@ const nav = [
 ];
 
 const services = [
-  ["House washing", "A fresh, even clean for your siding", "⌂"],
-  ["Exterior windows", "Spot-free glass and frames", "◇"],
-  ["Gutter cleaning", "Clear, flowing, and inspected", "∪"],
-  ["Protective treatment", "A longer-lasting clean", "✦"],
+  ["House washing", "Exterior windows and awnings included", "⌂"],
+  ["Inside gutter cleaning", "Clear, flowing, and inspected", "∪"],
+  ["Gutter brightening", "Black streak removal", "✧"],
+  ["Protective coating", "Paint and sealant protection", "✦"],
+  ["Exterior floor wash", "Driveway, walks, and porches", "▱"],
+  ["Weeds + garbage cans", "Quarterly property refresh", "✓"],
+];
+
+const quarters = [
+  { quarter: "Q1", months: "Jan – Mar", season: "Winter Reset", state: "complete", services: ["Gutter brightening", "Inside gutter cleaning", "House washing", "Protective coating", "Exterior floor wash", "Weed removal", "Garbage cans"] },
+  { quarter: "Q2", months: "Apr – Jun", season: "Outdoor Living Refresh", state: "complete", services: ["Screened porch / decks", "Exterior floor wash", "Weed removal", "Garbage cans", "Walls / fence cleaning", "Outdoor upholstery"] },
+  { quarter: "Q3", months: "Jul – Sep", season: "Home Exterior Refresh", state: "next", services: ["Gutter brightening", "Inside gutter cleaning", "House washing", "Protective coating", "Exterior floor wash", "Weed removal", "Garbage cans"] },
+  { quarter: "Q4", months: "Oct – Dec", season: "Roof & Property Care", state: "upcoming", services: ["Roof softwash", "Roof preservation", "Exterior floor wash", "Weed removal", "Garbage cans"] },
 ];
 
 export default function Home() {
@@ -74,7 +83,7 @@ export default function Home() {
           <section className="hero-grid">
             <article className="visit-card">
               <div className="visit-head">
-                <div><p className="eyebrow gold">NEXT CARE VISIT</p><h2>Fall Exterior Refresh</h2><p className="date">September 18, 2026 <span>• 8–10 AM</span></p></div>
+                <div><p className="eyebrow gold">QUARTER 3 · NEXT CARE VISIT</p><h2>Home Exterior Refresh</h2><p className="date">September 18, 2026 <span>• 8–10 AM</span></p></div>
                 <span className="status">CONFIRMED</span>
               </div>
               <div className="steps" aria-label="Visit status">
@@ -93,6 +102,27 @@ export default function Home() {
               <div className="member-copy"><small>THE KIDD’S STANDARD</small><h2>Your home,<br/>taken care of.</h2></div>
               <div className="member-meta"><span><small>MEMBER</small><strong>Chase Kidd</strong></span><span><small>MEMBER NO.</small><strong>#0047</strong></span><span><small>SINCE</small><strong>May 2026</strong></span></div>
             </article>
+          </section>
+
+          <section className="care-plan">
+            <div className="plan-heading">
+              <div><p className="eyebrow">YOUR 2026 CARE PLAN</p><h2>Four cleanings. One protected home.</h2><p>Each quarter has its own cleaning checklist, built around what your property needs that season.</p></div>
+              <div className="plan-progress"><strong>2</strong><span>of 4 visits<br/>complete</span></div>
+            </div>
+            <div className="quarter-grid">
+              {quarters.map((item) => (
+                <article key={item.quarter} className={`quarter-card ${item.state}`}>
+                  <div className="quarter-top">
+                    <span className="quarter-badge">{item.quarter}</span>
+                    <span className="quarter-state">{item.state === "complete" ? "✓ COMPLETE" : item.state === "next" ? "NEXT VISIT" : "UPCOMING"}</span>
+                  </div>
+                  <small>{item.months}</small><h3>{item.season}</h3>
+                  <div className="quarter-services">{item.services.map(service => <span key={service}><i>✓</i>{service}</span>)}</div>
+                  <button onClick={() => showToast(`Opening ${item.quarter} service details…`)}>View quarter details <span>→</span></button>
+                </article>
+              ))}
+            </div>
+            <div className="member-perks"><span>✦</span><p><strong>Included between visits:</strong> monthly touch-ups, debris removal, and pollen removal by request.</p><button onClick={() => showToast("Opening your CARE benefits…")}>See all benefits</button></div>
           </section>
 
           <section className="section-heading"><div><p className="eyebrow">YOUR HOME AT A GLANCE</p><h2>Everything looks great.</h2></div><button onClick={() => setActive("My Home")}>View home details →</button></section>
