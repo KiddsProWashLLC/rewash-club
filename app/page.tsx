@@ -91,6 +91,8 @@ export default function Home() {
             <TouchUpsView showToast={showToast} />
           ) : active === "My Home" ? (
             <MyHomeView showToast={showToast} />
+          ) : active === "Rewards" ? (
+            <RewardsView showToast={showToast} />
           ) : (
           <>
           <div className="welcome-row">
@@ -163,10 +165,10 @@ export default function Home() {
             </article>
 
             <article className="reward-card">
-              <div className="reward-icon">★</div><p className="eyebrow">CARE REWARDS</p><h3>You’re one referral away.</h3><p>Refer one more neighbor and unlock a <strong>$100 gift card.</strong></p>
+              <div className="reward-icon">★</div><p className="eyebrow">CARE REWARDS</p><h3>Two free months earned.</h3><p>Every successful referral gives you <strong>one free month of CARE.</strong></p>
               <div className="referral-track"><i/><i/><i className="empty"/></div>
-              <div className="referral-label"><span>2 of 3 referrals</span><b>1 to go</b></div>
-              <button onClick={() => showToast("Referral link copied to your clipboard!")}>Share your CARE link <span>↗</span></button>
+              <div className="referral-label"><span>2 verified referrals</span><b>$480 value</b></div>
+              <button onClick={() => setActive("Rewards")}>View CARE Rewards <span>→</span></button>
             </article>
           </section>
 
@@ -308,5 +310,26 @@ function MyHomeView({ showToast }: { showToast: (message: string) => void }) {
       {[{date:"SEP 18",year:"2026",title:"Home Exterior Refresh",copy:"Your next quarterly CARE visit",type:"upcoming",services:"7 services"},{date:"JUN 12",year:"2026",title:"Outdoor Living Refresh",copy:"Patio, porch, fence, upholstery, and floors",type:"complete",services:"6 services · 14 photos"},{date:"MAY 22",year:"2026",title:"Priority Touch-Up",copy:"Front-entry cobweb removal",type:"touchup",services:"Completed in 38 min"},{date:"MAR 14",year:"2026",title:"Winter Reset",copy:"House, gutters, coating, floors, and cans",type:"complete",services:"7 services · 18 photos"},{date:"DEC 08",year:"2025",title:"Roof & Property Care",copy:"Roof softwash and preservation treatment",type:"complete",services:"5 services · 12 photos"}].map((item,index) => <div className={`timeline-event ${item.type}`} key={item.date+item.title}><div className="timeline-date"><strong>{item.date}</strong><span>{item.year}</span></div><i>{item.type === "upcoming" ? index+1 : "✓"}</i><div className="timeline-copy"><span>{item.type === "upcoming" ? "UPCOMING" : item.type === "touchup" ? "CARE TOUCH-UP" : "COMPLETED VISIT"}</span><h3>{item.title}</h3><p>{item.copy}</p></div><b>{item.services}</b><button onClick={() => showToast(`Opening ${item.title}…`)}>→</button></div>)}
     </article>
     <article className="home-footer-card"><img src="/kidds-prowash-logo.png" alt=""/><div><small>THE KIDD’S STANDARD</small><h2>Your home is protected until your next visit.</h2><p>Everything looks good—we’ll keep an eye on it.</p></div><span>92 <small>HOME HEALTH</small></span></article>
+  </section>;
+}
+
+function RewardsView({ showToast }: { showToast: (message: string) => void }) {
+  const referralLink = "kiddsprowash.com/refer/chase-0047";
+  const copyLink = () => { navigator.clipboard?.writeText(`https://${referralLink}`); showToast("Your referral link was copied!"); };
+  return <section className="rewards-page">
+    <div className="page-title-row"><div><p className="eyebrow">CARE MEMBER PERKS</p><h1>Rewards</h1><p>Share CARE with a neighbor. We’ll cover a month for you.</p></div><span className="reward-balance"><b>2</b><small>FREE MONTHS<br/>EARNED</small></span></div>
+    <article className="referral-hero"><div className="reward-burst">★</div><div className="referral-copy"><small>THE CARE REFERRAL REWARD</small><h2>Every successful referral<br/>earns you a free month.</h2><p>Your neighbor gets a home that’s taken care of. You get one month of CARE membership on us—every single time.</p><div className="reward-equation"><span><b>1</b> verified referral</span><i>→</i><span><b>1</b> free CARE month</span></div></div><div className="reward-total"><span>YOU’VE EARNED</span><strong>$480</strong><p>2 free months</p><small>Applied automatically to your membership</small></div></article>
+    <div className="share-card"><div><p className="eyebrow">YOUR PERSONAL REFERRAL LINK</p><h2>Know a neighbor who’d love CARE?</h2><p>Send them your link. Once they become an active CARE member, your next free month is automatically added.</p></div><div className="link-box"><span>{referralLink}</span><button onClick={copyLink}>Copy link</button></div><div className="share-actions"><button onClick={() => showToast("Opening your text message app…")}><i>◌</i><span><b>Share via text</b><small>Send a quick invite</small></span></button><button onClick={() => showToast("Opening a referral email…")}><i>✉</i><span><b>Share via email</b><small>Include your CARE story</small></span></button><button onClick={() => showToast("Share options are ready!")}><i>↗</i><span><b>More ways to share</b><small>Copy or send anywhere</small></span></button></div></div>
+    <div className="rewards-grid">
+      <article className="referral-progress"><div className="reward-section-head"><div><p className="eyebrow">YOUR REFERRAL PROGRESS</p><h2>Two homes now taken CARE of.</h2></div><span>2 referrals</span></div><div className="referral-people"><div className="referred-home complete"><i>✓</i><span><b>The Johnsons</b><small>CARE member since June 2026</small></span><strong>1 FREE MONTH</strong></div><div className="referred-home complete"><i>✓</i><span><b>Sarah Miller</b><small>CARE member since July 2026</small></span><strong>1 FREE MONTH</strong></div><div className="referred-home next"><i>3</i><span><b>Your next neighbor</b><small>Share your link to earn another month</small></span><button onClick={copyLink}>Invite →</button></div></div><div className="milestone"><div className="milestone-icon">✦</div><div><small>NEXT MILESTONE · 3 REFERRALS</small><h3>Unlock a $100 ProWash service credit</h3><p>One more successful referral earns your free month plus a bonus service credit.</p></div><span><b>2</b>/3</span></div></article>
+      <aside className="reward-summary"><p className="eyebrow">REWARD SUMMARY</p><h3>Your CARE rewards</h3><div><span><i>★</i><small>FREE MONTHS EARNED</small><b>2</b></span><span><i>$</i><small>TOTAL VALUE</small><b>$480</b></span><span><i>✓</i><small>REWARDS USED</small><b>1</b></span></div><p>One free month has been applied. Your second will be applied to September billing.</p><button onClick={() => showToast("Opening your reward history…")}>View reward history →</button></aside>
+    </div>
+    <div className="exclusive-heading"><div><p className="eyebrow">CARE MEMBER EXCLUSIVES</p><h2>More reasons membership pays.</h2></div><span>Member-only offers</span></div>
+    <div className="exclusive-grid">
+      <article className="exclusive-card holiday"><div className="offer-art"><span>✦</span><i>20%</i></div><div><span>HOLIDAY FAVORITE</span><h3>20% off Christmas lighting</h3><p>CARE members save on professional design, installation, maintenance, removal, and storage.</p><small>Priority booking included · 2026 season</small><button onClick={() => showToast("Christmas lighting details are ready!")}>View offer →</button></div></article>
+      <article className="exclusive-card"><div className="offer-icon">▱</div><div><span>PROPERTY UPGRADE</span><h3>20% off concrete sealing</h3><p>Protect freshly cleaned concrete from moisture, staining, and seasonal wear.</p><small>Available after any CARE floor wash</small><button onClick={() => showToast("Concrete sealing details are ready!")}>View offer →</button></div></article>
+      <article className="exclusive-card"><div className="offer-icon">◷</div><div><span>MEMBER ACCESS</span><h3>First choice of seasonal dates</h3><p>CARE members receive early access to holiday and spring-cleaning calendars.</p><small>Automatically included</small><button onClick={() => showToast("Your priority booking access is active.")}>Learn more →</button></div></article>
+    </div>
+    <article className="reward-how"><div><span>1</span><b>Share your link</b><small>Invite a friend or neighbor</small></div><i>→</i><div><span>2</span><b>They join CARE</b><small>We verify their active membership</small></div><i>→</i><div><span>3</span><b>Your month is free</b><small>Credit applies automatically</small></div></article>
   </section>;
 }
