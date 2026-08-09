@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  metadataBase: new URL("https://care.kiddsprowash.com"),
+  title: "Kidd’s ProWash CARE | Member Home",
+  description: "Your premium exterior home maintenance membership dashboard.",
+  icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
+  openGraph: {
+    title: "Kidd’s ProWash CARE",
+    description: "Your home, taken care of.",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Kidd’s ProWash CARE member dashboard" }],
+  },
+  twitter: { card: "summary_large_image", title: "Kidd’s ProWash CARE", description: "Your home, taken care of.", images: ["/og.png"] },
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return <html lang="en"><body>{children}</body></html>;
+}
