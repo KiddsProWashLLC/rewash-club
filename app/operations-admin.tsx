@@ -4,7 +4,7 @@ import {createClient} from "@supabase/supabase-js";
 import "./operations-admin.css";
 
 const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
-const TOUCH_STATUSES=["received","reviewing","approved","scheduled","completed","declined"];
+const TOUCH_STATUSES=["received","reviewing","approved","scheduled","on_the_way","in_progress","completed","declined","paid_service_recommended"];
 const fmt=(d:string)=>d?new Date(d).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"—";
 
 export default function OperationsAdmin({showToast}:{showToast:(s:string)=>void}){
