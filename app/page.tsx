@@ -87,6 +87,8 @@ export default function Home() {
             selectedVisit ? <VisitDetail visit={visitRecords.find(v => v.id === selectedVisit)!} onBack={() => setSelectedVisit(null)} showToast={showToast} /> : <VisitsView tab={visitTab} setTab={setVisitTab} onOpen={setSelectedVisit} />
           ) : active === "Photos" ? (
             <PhotosView filter={photoFilter} setFilter={setPhotoFilter} compareAt={compareAt} setCompareAt={setCompareAt} openPhoto={() => setLightbox(true)} />
+          ) : active === "Touch-Ups" ? (
+            <TouchUpsView showToast={showToast} />
           ) : (
           <>
           <div className="welcome-row">
@@ -253,5 +255,36 @@ function PhotosView({ filter, setFilter, compareAt, setCompareAt, openPhoto }: {
       <div className="album-info"><div><span>{album.quarter} · {album.date}</span><h3>{album.title}</h3><p>{album.categories.join(" · ")}</p></div><button onClick={openPhoto}>→</button></div>
     </article>)}</div> : <div className="empty-albums"><span>▧</span><h3>No {filter.toLowerCase()} photos yet</h3><p>Photos in this category will appear after a completed CARE visit.</p><button onClick={() => setFilter("All")}>View all photos</button></div>}
     <div className="photo-promise"><span>✦</span><div><small>THE CARE PHOTO PROMISE</small><h3>Proof you can see. Care you can trust.</h3><p>We document your property during every visit so you always know what was cleaned, what improved, and what we’re watching.</p></div></div>
+  </section>;
+}
+
+function TouchUpsView({ showToast }: { showToast: (message: string) => void }) {
+  const [requesting, setRequesting] = useState(false);
+  const [issue, setIssue] = useState("Green algae");
+  const [description, setDescription] = useState("");
+  const [preferredDay, setPreferredDay] = useState("Weekdays");
+  const [preferredTime, setPreferredTime] = useState("Morning");
+  const [photoAdded, setPhotoAdded] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const issueTypes = [["Green algae","⌁"],["Spider webs","✣"],["Dirty siding","⌂"],["Window issue","◇"],["Gutter issue","∪"],["Patio / porch","▱"],["Other","•••"]];
+  const submitRequest = (event: React.FormEvent) => { event.preventDefault(); setSubmitted(true); setRequesting(false); showToast("Touch-up request received! We’ll review it shortly."); };
+  return <section className="touchups-page">
+    <div className="page-title-row"><div><p className="eyebrow">CARE MEMBER PRIORITY</p><h1>Touch-Ups</h1><p>Quick help between quarterly visits—because little things shouldn’t have to wait.</p></div><span className="priority-pill">✦ PRIORITY SERVICE</span></div>
+    {!requesting && <article className="touchup-hero"><div className="touchup-spark">✦</div><div><small>YOUR CARE BENEFIT</small><h2>Need a quick touch-up?</h2><p>CARE members receive priority service between scheduled visits. Tell us what you noticed and we’ll take it from there.</p><div className="benefit-row"><span>✓ Monthly requests</span><span>✓ Priority scheduling</span><span>✓ Up to one hour included</span></div></div><button onClick={() => setRequesting(true)}>Request a touch-up <span>→</span></button></article>}
+    {requesting && <form className="touchup-form" onSubmit={submitRequest}>
+      <div className="form-head"><div><span>NEW REQUEST</span><h2>What can we take care of?</h2><p>Most requests take less than two minutes.</p></div><button type="button" aria-label="Close request form" onClick={() => setRequesting(false)}>×</button></div>
+      <div className="form-section"><label>What did you notice?</label><div className="issue-grid">{issueTypes.map(([label,icon]) => <button type="button" key={label} className={issue === label ? "selected" : ""} onClick={() => setIssue(label)}><i>{icon}</i><span>{label}</span><b>✓</b></button>)}</div></div>
+      <div className="form-section"><label htmlFor="touchup-description">Tell us a little more</label><textarea id="touchup-description" value={description} onChange={event => setDescription(event.target.value)} placeholder="Example: There’s a small patch of green growth returning on the back corner near the patio…" rows={4}/><small>{description.length}/300</small></div>
+      <div className="form-section"><label>Add a photo <em>OPTIONAL</em></label><button type="button" className={photoAdded ? "photo-upload added" : "photo-upload"} onClick={() => setPhotoAdded(!photoAdded)}><span>{photoAdded ? "✓" : "+"}</span><div><b>{photoAdded ? "Photo attached" : "Upload a photo"}</b><small>{photoAdded ? "rear-siding-touchup.jpg · Tap to remove" : "A photo helps us prepare before we arrive"}</small></div></button></div>
+      <div className="preference-grid"><div className="form-section"><label>Preferred days</label><div className="choice-row">{["Weekdays","Weekends","Either"].map(day => <button type="button" key={day} className={preferredDay === day ? "selected" : ""} onClick={() => setPreferredDay(day)}>{day}</button>)}</div></div><div className="form-section"><label>Preferred time</label><div className="choice-row">{["Morning","Afternoon","Anytime"].map(time => <button type="button" key={time} className={preferredTime === time ? "selected" : ""} onClick={() => setPreferredTime(time)}>{time}</button>)}</div></div></div>
+      <div className="form-foot"><p>Submitting this request does not schedule a visit. Our CARE team will review it and confirm next steps.</p><button type="submit" disabled={!description.trim()}>Submit request <span>→</span></button></div>
+    </form>}
+    {!requesting && <>
+      <div className="touch-section-title"><div><p className="eyebrow">ACTIVE REQUEST</p><h2>We’re on it.</h2></div><span>1 active</span></div>
+      <article className="active-request"><div className="request-summary"><div className="request-icon">⌁</div><div><span>REQUEST #{submitted ? "1031" : "1028"} · {submitted ? "JUST NOW" : "AUGUST 6"}</span><h3>{submitted ? issue : "Green algae on rear retaining wall"}</h3><p>{submitted ? description : "Small area of organic growth beginning near the lower left corner."}</p></div><b>{submitted ? "RECEIVED" : "APPROVED"}</b></div><div className="request-tracker">{["Received","Reviewing","Approved","Scheduled","Completed"].map((step,index) => <div key={step} className={index <= (submitted ? 0 : 2) ? "done" : ""}><i>{index <= (submitted ? 0 : 2) ? "✓" : index+1}</i><span>{step}</span>{index < 4 && <b/>}</div>)}</div><div className="request-update"><span>{submitted ? "✓" : "◷"}</span><div><b>{submitted ? "Request received" : "Approved for priority service"}</b><p>{submitted ? "Our CARE team will review your request and send an update shortly." : "We’re finding the best time for your touch-up. You’ll receive a scheduling message soon."}</p></div><button onClick={() => showToast("Opening request details…")}>View details →</button></div></article>
+      <div className="touch-section-title history"><div><p className="eyebrow">REQUEST HISTORY</p><h2>Past touch-ups</h2></div></div>
+      <article className="past-request"><div className="past-check">✓</div><div><span>COMPLETED · MAY 22, 2026</span><h3>Spider webs around front entry</h3><p>Front porch, light fixtures, and entry trim detailed.</p></div><div><span>TECHNICIAN</span><b>Marcus T.</b></div><button onClick={() => showToast("Opening completed touch-up report…")}>View report →</button></article>
+      <div className="touchup-note"><span>i</span><p><strong>How touch-ups work:</strong> Requests are intended for quick maintenance between quarterly visits and include up to one hour of service. If more time is needed, we’ll always let you know first.</p></div>
+    </>}
   </section>;
 }
