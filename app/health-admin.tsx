@@ -1,6 +1,7 @@
 "use client";
 import "./health-admin.css";
 import "./health-admin-v2.css";
+import "./health-admin-v3.css";
 import {useEffect,useMemo,useState} from "react";
 import {createClient} from "@supabase/supabase-js";
 const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
