@@ -39,10 +39,28 @@ export default function Home() {
   const [photoFilter, setPhotoFilter] = useState("All");
   const [compareAt, setCompareAt] = useState(50);
   const [lightbox, setLightbox] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [conciergeOpen, setConciergeOpen] = useState(false);
+  const [message, setMessage] = useState("");
+  const [messages, setMessages] = useState<string[]>([]);
 
   const showToast = (message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(""), 2600);
+  };
+  const navigate = (page: string, visitId?: string) => {
+    setActive(page);
+    setSelectedVisit(visitId || null);
+    setNotificationsOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const openConcierge = () => { setNotificationsOpen(false); setConciergeOpen(true); };
+  const sendMessage = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!message.trim()) return;
+    setMessages(items => [...items, message.trim()]);
+    setMessage("");
+    showToast("Message sent to your CARE team.");
   };
 
   return (
@@ -55,13 +73,13 @@ export default function Home() {
         <div className="nav-label">YOUR CARE</div>
         <nav aria-label="Primary navigation">
           {nav.map(([label, icon]) => (
-            <button key={label} className={active === label ? "nav-item active" : "nav-item"} onClick={() => { setActive(label); setSelectedVisit(null); }}>
+            <button key={label} className={active === label ? "nav-item active" : "nav-item"} onClick={() => navigate(label)}>
               <span>{icon}</span>{label}{label === "Touch-Ups" && <i>1</i>}
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <button className="concierge" onClick={() => showToast("CARE Concierge is ready to help.")}>
+          <button className="concierge" onClick={openConcierge}>
             <span className="concierge-icon">◌</span>
             <span><strong>CARE Concierge</strong><small>We’re here when you need us</small></span>
           </button>
@@ -77,20 +95,20 @@ export default function Home() {
         <header className="topbar">
           <div className="mobile-brand"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash" /><strong>CARE <em>MEMBER</em></strong></div>
           <div className="top-actions">
-            <button className="icon-btn" aria-label="Notifications" onClick={() => setNotices(0)}>♢{notices > 0 && <b>{notices}</b>}</button>
+            <button className="icon-btn" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen(value => !value); setNotices(0); }}>♢{notices > 0 && <b>{notices}</b>}</button>
             <div className="avatar desktop-avatar">CK</div>
           </div>
         </header>
 
         <div className="page">
           {active === "Visits" ? (
-            selectedVisit ? <VisitDetail visit={visitRecords.find(v => v.id === selectedVisit)!} onBack={() => setSelectedVisit(null)} showToast={showToast} /> : <VisitsView tab={visitTab} setTab={setVisitTab} onOpen={setSelectedVisit} />
+            selectedVisit ? <VisitDetail visit={visitRecords.find(v => v.id === selectedVisit)!} onBack={() => setSelectedVisit(null)} onPhotos={() => navigate("Photos")} onMessage={openConcierge} /> : <VisitsView tab={visitTab} setTab={setVisitTab} onOpen={setSelectedVisit} />
           ) : active === "Photos" ? (
             <PhotosView filter={photoFilter} setFilter={setPhotoFilter} compareAt={compareAt} setCompareAt={setCompareAt} openPhoto={() => setLightbox(true)} />
           ) : active === "Touch-Ups" ? (
             <TouchUpsView showToast={showToast} />
           ) : active === "My Home" ? (
-            <MyHomeView showToast={showToast} />
+            <MyHomeView showToast={showToast} navigate={navigate} />
           ) : active === "Rewards" ? (
             <RewardsView showToast={showToast} />
           ) : (
@@ -142,11 +160,11 @@ export default function Home() {
                   </div>
                   <small>{item.months}</small><h3>{item.season}</h3>
                   <div className="quarter-services">{item.services.map(service => <span key={service}><i>✓</i>{service}</span>)}</div>
-                  <button onClick={() => showToast(`Opening ${item.quarter} service details…`)}>View quarter details <span>→</span></button>
+                  <button onClick={() => navigate("Visits", item.quarter.toLowerCase())}>View quarter details <span>→</span></button>
                 </article>
               ))}
             </div>
-            <div className="member-perks"><span>✦</span><p><strong>Included between visits:</strong> monthly touch-ups, debris removal, and pollen removal by request.</p><button onClick={() => showToast("Opening your CARE benefits…")}>See all benefits</button></div>
+            <div className="member-perks"><span>✦</span><p><strong>Included between visits:</strong> monthly touch-ups, debris removal, and pollen removal by request.</p><button onClick={() => navigate("Touch-Ups")}>Use a member benefit</button></div>
           </section>
 
           <section className="section-heading"><div><p className="eyebrow">YOUR HOME AT A GLANCE</p><h2>Everything looks great.</h2></div><button onClick={() => setActive("My Home")}>View home details →</button></section>
@@ -174,20 +192,22 @@ export default function Home() {
 
           <section className="lower-grid">
             <article className="touch-card">
-              <span className="sparkles">✦</span><div><p className="eyebrow">MEMBER PRIORITY</p><h2>Need a quick touch-up?</h2><p>Priority help between scheduled visits—it’s one of the perks of CARE.</p></div><button onClick={() => showToast("Starting a new touch-up request…")}>Request a touch-up</button>
+              <span className="sparkles">✦</span><div><p className="eyebrow">MEMBER PRIORITY</p><h2>Need a quick touch-up?</h2><p>Priority help between scheduled visits—it’s one of the perks of CARE.</p></div><button onClick={() => navigate("Touch-Ups")}>Request a touch-up</button>
             </article>
             <article className="watch-card"><div className="watch-icon">⌁</div><div><p className="eyebrow">THINGS WE’RE WATCHING</p><h3>Rear retaining wall</h3><p>Minor organic growth is beginning. No action needed—we’ll check it again in September.</p></div><span>MONITORING</span></article>
           </section>
 
-          <footer><span>Protected by Kidd’s ProWash CARE</span><span>Questions? <button onClick={() => showToast("Opening CARE Concierge…")}>Message your concierge</button></span></footer>
+          <footer><span>Protected by Kidd’s ProWash CARE</span><span>Questions? <button onClick={openConcierge}>Message your concierge</button></span></footer>
           </>
           )}
         </div>
       </section>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {nav.slice(0,5).map(([label, icon]) => <button key={label} onClick={() => { setActive(label); setSelectedVisit(null); }} className={active === label ? "active" : ""}><span>{icon}</span>{label === "Touch-Ups" ? "Touch-up" : label}</button>)}
+        {nav.slice(0,5).map(([label, icon]) => <button key={label} onClick={() => navigate(label)} className={active === label ? "active" : ""}><span>{icon}</span>{label === "Touch-Ups" ? "Touch-up" : label}</button>)}
       </nav>
+      {notificationsOpen && <><button className="panel-backdrop" aria-label="Close notifications" onClick={() => setNotificationsOpen(false)}/><aside className="notification-panel" aria-label="Notifications"><div className="panel-head"><div><small>CARE UPDATES</small><h2>Notifications</h2></div><button onClick={() => setNotificationsOpen(false)}>×</button></div><button className="notice-item" onClick={() => navigate("Visits", "q3")}><i>✓</i><span><b>Your Q3 visit is confirmed</b><small>September 18 · 8–10 AM</small></span><em>→</em></button><button className="notice-item" onClick={() => navigate("Touch-Ups")}><i>✦</i><span><b>Your touch-up was approved</b><small>We’re finding the best service time.</small></span><em>→</em></button><button className="notice-item" onClick={() => navigate("Photos")}><i>▧</i><span><b>Q2 photos are ready</b><small>See 14 before-and-after photos.</small></span><em>→</em></button></aside></>}
+      {conciergeOpen && <><button className="panel-backdrop" aria-label="Close concierge" onClick={() => setConciergeOpen(false)}/><aside className="concierge-panel" aria-label="CARE Concierge"><div className="panel-head"><div><small>MEMBER SUPPORT</small><h2>CARE Concierge</h2></div><button onClick={() => setConciergeOpen(false)}>×</button></div><div className="concierge-status"><i/><span><b>Your CARE team</b><small>Usually replies within a few minutes</small></span></div><div className="message-thread"><div className="team-message">Hi Chase! How can we help take care of your home today?<small>CARE Team · 9:41 AM</small></div>{messages.map((item,index) => <div className="member-message" key={index}>{item}<small>Sent now</small></div>)}</div><div className="quick-messages"><button onClick={() => setMessage("I have a question about my next visit.")}>Next visit</button><button onClick={() => setMessage("Can you help with a touch-up?")}>Touch-up</button><button onClick={() => setMessage("I have a billing question.")}>Billing</button></div><form className="message-form" onSubmit={sendMessage}><textarea aria-label="Message your CARE team" value={message} onChange={event => setMessage(event.target.value)} placeholder="Write a message…" rows={3}/><button disabled={!message.trim()}>Send message →</button></form></aside></>}
       {toast && <div className="toast"><span>✓</span>{toast}</div>}
       {lightbox && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label="Enlarged service photo" onClick={() => setLightbox(false)}><button aria-label="Close photo">×</button><img src="/care-before-after.png" alt="Before and after house washing comparison"/><div><strong>Rear patio & siding</strong><span>Q2 Outdoor Living Refresh · June 12, 2026</span></div></div>}
     </main>
@@ -211,7 +231,7 @@ function VisitsView({ tab, setTab, onOpen }: { tab: string; setTab: (tab: string
   </section>;
 }
 
-function VisitDetail({ visit, onBack, showToast }: { visit: typeof visitRecords[number]; onBack: () => void; showToast: (message: string) => void }) {
+function VisitDetail({ visit, onBack, onPhotos, onMessage }: { visit: typeof visitRecords[number]; onBack: () => void; onPhotos: () => void; onMessage: () => void }) {
   const completed = visit.status === "Completed";
   return <section className="detail-page">
     <button className="back-link" onClick={onBack}>← Back to visits</button>
@@ -223,12 +243,12 @@ function VisitDetail({ visit, onBack, showToast }: { visit: typeof visitRecords[
     <div className="report-grid">
       <div className="report-main">
         <article className="report-section"><div className="report-section-title"><div><p className="eyebrow">SERVICE CHECKLIST</p><h2>{completed ? "Everything we completed" : "What we’ll take care of"}</h2></div><span>{visit.services.length}/{visit.services.length}</span></div><div className="report-services">{visit.services.map((service,i) => <div key={service}><i>✓</i><span><b>{service}</b><small>{i % 2 ? "Cleaned, inspected, and property protected" : "Service completed to the Kidd’s standard"}</small></span></div>)}</div></article>
-        {completed && <article className="report-section"><div className="report-section-title"><div><p className="eyebrow">BEFORE & AFTER</p><h2>See the difference</h2></div><button onClick={() => showToast("Opening the full visit album…")}>View all photos →</button></div><div className="proof-grid"><div className="proof-photo before"><span>BEFORE</span><div className="siding-lines"/><small>Rear patio</small></div><div className="proof-photo after"><span>AFTER</span><div className="siding-lines"/><small>Rear patio</small></div></div></article>}
+        {completed && <article className="report-section"><div className="report-section-title"><div><p className="eyebrow">BEFORE & AFTER</p><h2>See the difference</h2></div><button onClick={onPhotos}>View all photos →</button></div><div className="proof-grid"><div className="proof-photo before"><span>BEFORE</span><div className="siding-lines"/><small>Rear patio</small></div><div className="proof-photo after"><span>AFTER</span><div className="siding-lines"/><small>Rear patio</small></div></div></article>}
       </div>
       <aside className="report-side">
         <article className="tech-note"><div className="tech-head"><div className="tech-avatar">{visit.technician === "Marcus T." ? "MT" : "KP"}</div><div><small>{completed ? "NOTE FROM YOUR TECHNICIAN" : "VISIT PREPARATION"}</small><b>{visit.technician}</b></div></div><p>“{visit.note}”</p></article>
         <article className="recommendation"><span>⌁</span><small>RECOMMENDATION</small><h3>{completed ? "Keep an eye on the west fence" : "Before we arrive"}</h3><p>{completed ? "We noticed light oxidation on two panels. We’ll reassess this during your next CARE visit." : "Please unlock gates, secure pets, and move delicate items away from service areas."}</p><b>{completed ? "MONITORING" : "GOOD TO KNOW"}</b></article>
-        <button className="message-team" onClick={() => showToast("Opening CARE Concierge…")}>Message the CARE team <span>→</span></button>
+        <button className="message-team" onClick={onMessage}>Message the CARE team <span>→</span></button>
       </aside>
     </div>
   </section>;
@@ -293,7 +313,7 @@ function TouchUpsView({ showToast }: { showToast: (message: string) => void }) {
   </section>;
 }
 
-function MyHomeView({ showToast }: { showToast: (message: string) => void }) {
+function MyHomeView({ showToast, navigate }: { showToast: (message: string) => void; navigate: (page: string, visitId?: string) => void }) {
   const health = [["Siding",96,"Excellent"],["Roof",89,"Good"],["Gutters",91,"Excellent"],["Concrete",86,"Good"],["Windows",95,"Excellent"],["Deck / Fence",84,"Watch"]] as const;
   const maintenance = [["House wash","Mar 14, 2026","Next: Sep 18, 2026","⌂"],["Roof treatment","Dec 8, 2025","Next: Dec 10, 2026","⌃"],["Gutter cleaning","Mar 14, 2026","Next: Sep 18, 2026","∪"],["Window cleaning","Mar 14, 2026","Next: Sep 18, 2026","◇"],["Concrete cleaning","Jun 12, 2026","Next: Sep 18, 2026","▱"]];
   return <section className="home-page">
@@ -303,11 +323,11 @@ function MyHomeView({ showToast }: { showToast: (message: string) => void }) {
     <div className="maintenance-grid">{maintenance.map(([title,date,next,icon]) => <article key={title}><div className="maintenance-icon">{icon}</div><small>LAST {title.toUpperCase()}</small><h3>{date}</h3><p>{next}</p><span>✓ UP TO DATE</span></article>)}</div>
     <div className="home-health-grid">
       <article className="home-health-report"><div className="home-health-head"><div><p className="eyebrow">HOME HEALTH</p><h2>Your exterior is looking great.</h2><p>Overall condition improved by 6 points after your Q2 CARE visit.</p></div><div className="home-score"><strong>92</strong><span>/100</span><small>EXCELLENT</small></div></div><div className="health-bars">{health.map(([label,score,rating]) => <div key={label}><div><span>{label}</span><b className={rating === "Watch" ? "watch" : ""}>{rating}</b></div><div className="health-track"><i style={{width:`${score}%`}}/></div><small>{score}</small></div>)}</div><button onClick={() => showToast("Opening your complete Home Health report…")}>View full health report <span>→</span></button></article>
-      <aside className="home-insights"><article className="watching-panel"><div className="insight-icon">⌁</div><span>THINGS WE’RE WATCHING</span><h3>Rear retaining wall</h3><p>Minor organic growth is beginning near the lower left corner. Your active touch-up request covers this area.</p><div><b>WATCH</b><small>Not urgent</small></div></article><article className="next-service-panel"><span>RECOMMENDED NEXT SERVICE</span><h3>Q3 Home Exterior Refresh</h3><p>House washing, gutters, protective coating, and exterior floor cleaning.</p><div><b>SEP 18</b><small>Confirmed · 8–10 AM</small></div><button onClick={() => showToast("Opening your Q3 visit…")}>View visit →</button></article></aside>
+      <aside className="home-insights"><article className="watching-panel"><div className="insight-icon">⌁</div><span>THINGS WE’RE WATCHING</span><h3>Rear retaining wall</h3><p>Minor organic growth is beginning near the lower left corner. Your active touch-up request covers this area.</p><div><b>WATCH</b><small>Not urgent</small></div><button onClick={() => navigate("Touch-Ups")}>View active request →</button></article><article className="next-service-panel"><span>RECOMMENDED NEXT SERVICE</span><h3>Q3 Home Exterior Refresh</h3><p>House washing, gutters, protective coating, and exterior floor cleaning.</p><div><b>SEP 18</b><small>Confirmed · 8–10 AM</small></div><button onClick={() => navigate("Visits", "q3")}>View visit →</button></article></aside>
     </div>
     <div className="home-section-title timeline-title"><div><p className="eyebrow">PROPERTY MAINTENANCE TIMELINE</p><h2>A home that’s always taken CARE of.</h2></div></div>
     <article className="maintenance-timeline">
-      {[{date:"SEP 18",year:"2026",title:"Home Exterior Refresh",copy:"Your next quarterly CARE visit",type:"upcoming",services:"7 services"},{date:"JUN 12",year:"2026",title:"Outdoor Living Refresh",copy:"Patio, porch, fence, upholstery, and floors",type:"complete",services:"6 services · 14 photos"},{date:"MAY 22",year:"2026",title:"Priority Touch-Up",copy:"Front-entry cobweb removal",type:"touchup",services:"Completed in 38 min"},{date:"MAR 14",year:"2026",title:"Winter Reset",copy:"House, gutters, coating, floors, and cans",type:"complete",services:"7 services · 18 photos"},{date:"DEC 08",year:"2025",title:"Roof & Property Care",copy:"Roof softwash and preservation treatment",type:"complete",services:"5 services · 12 photos"}].map((item,index) => <div className={`timeline-event ${item.type}`} key={item.date+item.title}><div className="timeline-date"><strong>{item.date}</strong><span>{item.year}</span></div><i>{item.type === "upcoming" ? index+1 : "✓"}</i><div className="timeline-copy"><span>{item.type === "upcoming" ? "UPCOMING" : item.type === "touchup" ? "CARE TOUCH-UP" : "COMPLETED VISIT"}</span><h3>{item.title}</h3><p>{item.copy}</p></div><b>{item.services}</b><button onClick={() => showToast(`Opening ${item.title}…`)}>→</button></div>)}
+      {[{date:"SEP 18",year:"2026",title:"Home Exterior Refresh",copy:"Your next quarterly CARE visit",type:"upcoming",services:"7 services",target:"q3"},{date:"JUN 12",year:"2026",title:"Outdoor Living Refresh",copy:"Patio, porch, fence, upholstery, and floors",type:"complete",services:"6 services · 14 photos",target:"q2"},{date:"MAY 22",year:"2026",title:"Priority Touch-Up",copy:"Front-entry cobweb removal",type:"touchup",services:"Completed in 38 min",target:"touchup"},{date:"MAR 14",year:"2026",title:"Winter Reset",copy:"House, gutters, coating, floors, and cans",type:"complete",services:"7 services · 18 photos",target:"q1"},{date:"DEC 08",year:"2025",title:"Roof & Property Care",copy:"Roof softwash and preservation treatment",type:"complete",services:"5 services · 12 photos",target:"q4"}].map((item,index) => <div className={`timeline-event ${item.type}`} key={item.date+item.title}><div className="timeline-date"><strong>{item.date}</strong><span>{item.year}</span></div><i>{item.type === "upcoming" ? index+1 : "✓"}</i><div className="timeline-copy"><span>{item.type === "upcoming" ? "UPCOMING" : item.type === "touchup" ? "CARE TOUCH-UP" : "COMPLETED VISIT"}</span><h3>{item.title}</h3><p>{item.copy}</p></div><b>{item.services}</b><button onClick={() => item.target === "touchup" ? navigate("Touch-Ups") : navigate("Visits", item.target)}>→</button></div>)}
     </article>
     <article className="home-footer-card"><img src="/kidds-prowash-logo.png" alt=""/><div><small>THE KIDD’S STANDARD</small><h2>Your home is protected until your next visit.</h2><p>Everything looks good—we’ll keep an eye on it.</p></div><span>92 <small>HOME HEALTH</small></span></article>
   </section>;
