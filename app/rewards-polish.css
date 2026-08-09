@@ -1,0 +1,8 @@
+.reward-perks{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.reward-perks>div,.admin-reward-perks>span{display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:13px;background:#f3f8f9;border:1px solid #dce9eb}
+.reward-perks b,.admin-reward-perks b{color:#073e4d}
+.reward-perks span,.admin-reward-perks small{color:#6d858b;line-height:1.5}
+.admin-reward-perks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.admin-referral-form{display:grid;grid-template-columns:1fr 1fr auto;gap:9px;align-items:end;margin:0 0 16px}
+.admin-referral-form input{min-width:0;border:1px solid #cbdde1;border-radius:9px;padding:11px;font:inherit}
+@media(max-width:700px){.reward-perks,.admin-reward-perks,.admin-referral-form{grid-template-columns:1fr}.admin-referral-form button{width:100%;min-height:44px}}
