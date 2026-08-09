@@ -1,6 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createClient, type Session } from "@supabase/supabase-js";
+
+const supabase = createClient("https://fnanozxzisjryotyntwl.supabase.co", "sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
+
+type MemberRecord = { id: string; email: string; first_name: string; last_name: string; phone: string | null; member_number: string; onboarding_complete: boolean; notification_email: boolean; properties?: Array<{ id: string; address_line1: string; city: string; state: string; postal_code: string; square_feet: number | null; home_health: number | null }>; memberships?: Array<{ plan_name: string; status: string; started_on: string; referrals_verified: number; free_months_earned: number; savings_year_cents: number }> };
 
 const nav = [
   ["Dashboard", "⌂"], ["Visits", "⌁"], ["Photos", "▧"],
@@ -31,6 +36,13 @@ const visitRecords = [
 ];
 
 export default function Home() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authEmail, setAuthEmail] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [member, setMember] = useState<MemberRecord | null>(null);
+  const [memberChecked, setMemberChecked] = useState(false);
   const [active, setActive] = useState("Dashboard");
   const [notices, setNotices] = useState(2);
   const [toast, setToast] = useState("");
@@ -43,6 +55,23 @@ export default function Home() {
   const [conciergeOpen, setConciergeOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<string[]>([]);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setAuthLoading(false); });
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => { setSession(nextSession); setAuthLoading(false); });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!session) { setMember(null); setMemberChecked(false); return; }
+    supabase.from("members").select("*, properties(*), memberships(*)").maybeSingle().then(({ data }) => { setMember(data as MemberRecord | null); setMemberChecked(true); });
+  }, [session]);
+
+  const requestCode = async (event: React.FormEvent) => {
+    event.preventDefault(); setAuthError("");
+    const { error } = await supabase.auth.signInWithOtp({ email: authEmail.trim(), options: { shouldCreateUser: true, emailRedirectTo: window.location.origin } });
+    if (error) setAuthError(error.message); else setCodeSent(true);
+  };
 
   const showToast = (message: string) => {
     setToast(message);
@@ -59,9 +88,14 @@ export default function Home() {
     event.preventDefault();
     if (!message.trim()) return;
     setMessages(items => [...items, message.trim()]);
+    if (member && session) void supabase.from("messages").insert({ member_id: member.id, sender_type: "member", sender_auth_user_id: session.user.id, body: message.trim() });
     setMessage("");
     showToast("Message sent to your CARE team.");
   };
+
+  if (authLoading || (session && !memberChecked)) return <div className="portal-loading"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><span/><p>Preparing your CARE portal…</p></div>;
+  if (!session) return <AuthScreen email={authEmail} setEmail={setAuthEmail} codeSent={codeSent} error={authError} requestLink={requestCode} />;
+  if (!member) return <NotInvited email={session.user.email || "this email"} signOut={() => supabase.auth.signOut()} />;
 
   return (
     <main className="app-shell">
@@ -85,8 +119,8 @@ export default function Home() {
           </button>
           <div className="profile-mini">
             <div className="avatar">CK</div>
-            <span><strong>Chase Kidd</strong><small>Member #0047</small></span>
-            <button aria-label="Open profile">•••</button>
+            <span><strong>{member.first_name} {member.last_name}</strong><small>Member #{member.member_number}</small></span>
+            <button aria-label="Open profile" onClick={() => navigate("Profile")}>•••</button>
           </div>
         </div>
       </aside>
@@ -106,11 +140,13 @@ export default function Home() {
           ) : active === "Photos" ? (
             <PhotosView filter={photoFilter} setFilter={setPhotoFilter} compareAt={compareAt} setCompareAt={setCompareAt} openPhoto={() => setLightbox(true)} />
           ) : active === "Touch-Ups" ? (
-            <TouchUpsView showToast={showToast} />
+            <TouchUpsView showToast={showToast} member={member} />
           ) : active === "My Home" ? (
             <MyHomeView showToast={showToast} navigate={navigate} />
           ) : active === "Rewards" ? (
             <RewardsView showToast={showToast} />
+          ) : active === "Profile" ? (
+            <ProfileView member={member} onSaved={setMember} showToast={showToast} signOut={() => supabase.auth.signOut()} />
           ) : (
           <>
           <div className="welcome-row">
@@ -214,6 +250,21 @@ export default function Home() {
   );
 }
 
+function AuthScreen({ email, setEmail, codeSent, error, requestLink }: { email: string; setEmail: (value: string) => void; codeSent: boolean; error: string; requestLink: (event: React.FormEvent) => void }) {
+  return <main className="auth-page"><section className="auth-brand"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><div><small>CARE MEMBER PORTAL</small><h1>Your home,<br/>taken care of.</h1><p>Visits, service photos, touch-ups, rewards, and your complete CARE history—all in one secure place.</p></div><span>✓ Available exclusively to active CARE members</span></section><section className="auth-card"><div><p className="eyebrow">SECURE MEMBER ACCESS</p><h2>{codeSent ? "Check your email" : "Welcome to CARE"}</h2><p>{codeSent ? `We sent a secure, one-time sign-in link to ${email}. Click it to open your CARE portal.` : "Enter the email address connected to your CARE membership."}</p></div>{!codeSent ? <form onSubmit={requestLink}><label htmlFor="member-email">Email address</label><input id="member-email" type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com"/><button>Send secure sign-in link →</button></form> : <form onSubmit={requestLink}><button>Send the link again</button><button type="button" className="text-button" onClick={() => window.location.reload()}>Use a different email</button></form>}{error && <div className="auth-error">{error}</div>}<div className="auth-help"><b>Not invited yet?</b><span>Your Kidd’s ProWash CARE team creates your account when membership begins.</span><a href="mailto:kiddsprowash@gmail.com">Contact CARE support</a></div></section></main>;
+}
+
+function NotInvited({ email, signOut }: { email: string; signOut: () => void }) {
+  return <main className="not-invited"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><span>MEMBERSHIP INVITATION NEEDED</span><h1>We couldn’t find a CARE membership for {email}.</h1><p>Make sure you used the email address provided to Kidd’s ProWash, or contact the CARE team to have your profile created.</p><a href="mailto:kiddsprowash@gmail.com">Contact CARE support</a><button onClick={signOut}>Try a different email</button></main>;
+}
+
+function ProfileView({ member, onSaved, showToast, signOut }: { member: MemberRecord; onSaved: (member: MemberRecord) => void; showToast: (message: string) => void; signOut: () => void }) {
+  const [firstName,setFirstName]=useState(member.first_name); const [lastName,setLastName]=useState(member.last_name); const [phone,setPhone]=useState(member.phone || ""); const [emailNotices,setEmailNotices]=useState(member.notification_email); const [saving,setSaving]=useState(false);
+  const save=async(event:React.FormEvent)=>{event.preventDefault();setSaving(true);const {data,error}=await supabase.from("members").update({first_name:firstName.trim(),last_name:lastName.trim(),phone:phone.trim()||null,notification_email:emailNotices,onboarding_complete:true,updated_at:new Date().toISOString()}).eq("id",member.id).select("*, properties(*), memberships(*)").single();setSaving(false);if(error)showToast("We couldn’t save your profile. Please try again.");else{onSaved(data as MemberRecord);showToast("Your profile was saved.");}};
+  const property=member.properties?.[0]; const membership=member.memberships?.[0];
+  return <section className="profile-page"><div className="page-title-row"><div><p className="eyebrow">MEMBER ACCOUNT</p><h1>Profile & preferences</h1><p>Keep your contact and property access information current.</p></div><span className="year-pill">MEMBER #{member.member_number}</span></div><div className="profile-grid"><form className="profile-form" onSubmit={save}><div className="profile-head"><div className="avatar">{firstName[0]}{lastName[0]}</div><div><h2>{member.first_name} {member.last_name}</h2><span>{membership?.plan_name || "CARE Member"} · {membership?.status || "active"}</span></div></div><div className="profile-fields"><label>First name<input required value={firstName} onChange={e=>setFirstName(e.target.value)}/></label><label>Last name<input required value={lastName} onChange={e=>setLastName(e.target.value)}/></label><label>Email address<input value={member.email} disabled/><small>Contact CARE support to change your sign-in email.</small></label><label>Mobile phone<input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="(706) 555-0123"/></label></div><label className="preference-toggle"><span><b>Email notifications</b><small>Visit reminders, touch-up updates, messages, and photo alerts</small></span><input type="checkbox" checked={emailNotices} onChange={e=>setEmailNotices(e.target.checked)}/></label><button className="primary" disabled={saving}>{saving ? "Saving…" : "Save profile"}</button></form><aside className="profile-side"><article><p className="eyebrow">PRIMARY PROPERTY</p><h3>{property?.address_line1 || "Property address"}</h3><p>{property ? `${property.city}, ${property.state} ${property.postal_code}` : "Your CARE property"}</p><span>✓ Protected by CARE</span></article><article><p className="eyebrow">ACCOUNT SECURITY</p><h3>Passwordless protection</h3><p>You sign in with a one-time email code. There’s no password to remember or expose.</p><button onClick={signOut}>Sign out securely</button></article></aside></div></section>;
+}
+
 function VisitsView({ tab, setTab, onOpen }: { tab: string; setTab: (tab: string) => void; onOpen: (id: string) => void }) {
   const records = visitRecords.filter(v => tab === "Upcoming" ? v.status !== "Completed" : v.status === "Completed");
   return <section className="visits-page">
@@ -282,7 +333,7 @@ function PhotosView({ filter, setFilter, compareAt, setCompareAt, openPhoto }: {
   </section>;
 }
 
-function TouchUpsView({ showToast }: { showToast: (message: string) => void }) {
+function TouchUpsView({ showToast, member }: { showToast: (message: string) => void; member: MemberRecord }) {
   const [requesting, setRequesting] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<"active" | "past" | null>(null);
   const [issue, setIssue] = useState("Green algae");
@@ -292,7 +343,7 @@ function TouchUpsView({ showToast }: { showToast: (message: string) => void }) {
   const [photoAdded, setPhotoAdded] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const issueTypes = [["Green algae","⌁"],["Spider webs","✣"],["Dirty siding","⌂"],["Window issue","◇"],["Gutter issue","∪"],["Patio / porch","▱"],["Other","•••"]];
-  const submitRequest = (event: React.FormEvent) => { event.preventDefault(); setSubmitted(true); setRequesting(false); showToast("Touch-up request received! We’ll review it shortly."); };
+  const submitRequest = async (event: React.FormEvent) => { event.preventDefault(); const propertyId=member.properties?.[0]?.id; if(!propertyId){showToast("Your property record is missing. Please contact CARE support.");return;} const {error}=await supabase.from("touchup_requests").insert({member_id:member.id,property_id:propertyId,issue_type:issue,description,preferred_day:preferredDay,preferred_time:preferredTime,status:"received"}); if(error){showToast("We couldn’t submit that request. Please try again.");return;} setSubmitted(true); setRequesting(false); showToast("Touch-up request received! We’ll review it shortly."); };
   if (selectedRequest) {
     const activeRequest = selectedRequest === "active";
     return <section className="touchups-page request-detail-page">
