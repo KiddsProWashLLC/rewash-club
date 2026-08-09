@@ -89,6 +89,8 @@ export default function Home() {
             <PhotosView filter={photoFilter} setFilter={setPhotoFilter} compareAt={compareAt} setCompareAt={setCompareAt} openPhoto={() => setLightbox(true)} />
           ) : active === "Touch-Ups" ? (
             <TouchUpsView showToast={showToast} />
+          ) : active === "My Home" ? (
+            <MyHomeView showToast={showToast} />
           ) : (
           <>
           <div className="welcome-row">
@@ -286,5 +288,25 @@ function TouchUpsView({ showToast }: { showToast: (message: string) => void }) {
       <article className="past-request"><div className="past-check">✓</div><div><span>COMPLETED · MAY 22, 2026</span><h3>Spider webs around front entry</h3><p>Front porch, light fixtures, and entry trim detailed.</p></div><div><span>TECHNICIAN</span><b>Marcus T.</b></div><button onClick={() => showToast("Opening completed touch-up report…")}>View report →</button></article>
       <div className="touchup-note"><span>i</span><p><strong>How touch-ups work:</strong> Requests are intended for quick maintenance between quarterly visits and include up to one hour of service. If more time is needed, we’ll always let you know first.</p></div>
     </>}
+  </section>;
+}
+
+function MyHomeView({ showToast }: { showToast: (message: string) => void }) {
+  const health = [["Siding",96,"Excellent"],["Roof",89,"Good"],["Gutters",91,"Excellent"],["Concrete",86,"Good"],["Windows",95,"Excellent"],["Deck / Fence",84,"Watch"]] as const;
+  const maintenance = [["House wash","Mar 14, 2026","Next: Sep 18, 2026","⌂"],["Roof treatment","Dec 8, 2025","Next: Dec 10, 2026","⌃"],["Gutter cleaning","Mar 14, 2026","Next: Sep 18, 2026","∪"],["Window cleaning","Mar 14, 2026","Next: Sep 18, 2026","◇"],["Concrete cleaning","Jun 12, 2026","Next: Sep 18, 2026","▱"]];
+  return <section className="home-page">
+    <div className="page-title-row"><div><p className="eyebrow">YOUR PROPERTY</p><h1>My Home</h1><p>Your exterior maintenance record—all in one place.</p></div><span className="protected-pill"><span>✓</span> HOME PROTECTED</span></div>
+    <article className="property-hero"><div className="home-symbol"><span>⌂</span></div><div className="property-copy"><small>PRIMARY CARE PROPERTY</small><h2>1287 Hamilton Mill Parkway</h2><p>Dacula, Georgia 30019</p><div><span>CARE Member since <b>May 2026</b></span><span>Plan <b>Signature CARE</b></span></div></div><div className="property-stat"><span>2,840</span><small>EST. SQ. FT.</small><b>North Georgia Home</b></div><button onClick={() => showToast("Property details are ready to update.")}>•••</button></article>
+    <div className="home-section-title"><div><p className="eyebrow">MAINTENANCE RECORD</p><h2>Your home’s care history</h2></div><span>Updated June 12, 2026</span></div>
+    <div className="maintenance-grid">{maintenance.map(([title,date,next,icon]) => <article key={title}><div className="maintenance-icon">{icon}</div><small>LAST {title.toUpperCase()}</small><h3>{date}</h3><p>{next}</p><span>✓ UP TO DATE</span></article>)}</div>
+    <div className="home-health-grid">
+      <article className="home-health-report"><div className="home-health-head"><div><p className="eyebrow">HOME HEALTH</p><h2>Your exterior is looking great.</h2><p>Overall condition improved by 6 points after your Q2 CARE visit.</p></div><div className="home-score"><strong>92</strong><span>/100</span><small>EXCELLENT</small></div></div><div className="health-bars">{health.map(([label,score,rating]) => <div key={label}><div><span>{label}</span><b className={rating === "Watch" ? "watch" : ""}>{rating}</b></div><div className="health-track"><i style={{width:`${score}%`}}/></div><small>{score}</small></div>)}</div><button onClick={() => showToast("Opening your complete Home Health report…")}>View full health report <span>→</span></button></article>
+      <aside className="home-insights"><article className="watching-panel"><div className="insight-icon">⌁</div><span>THINGS WE’RE WATCHING</span><h3>Rear retaining wall</h3><p>Minor organic growth is beginning near the lower left corner. Your active touch-up request covers this area.</p><div><b>WATCH</b><small>Not urgent</small></div></article><article className="next-service-panel"><span>RECOMMENDED NEXT SERVICE</span><h3>Q3 Home Exterior Refresh</h3><p>House washing, gutters, protective coating, and exterior floor cleaning.</p><div><b>SEP 18</b><small>Confirmed · 8–10 AM</small></div><button onClick={() => showToast("Opening your Q3 visit…")}>View visit →</button></article></aside>
+    </div>
+    <div className="home-section-title timeline-title"><div><p className="eyebrow">PROPERTY MAINTENANCE TIMELINE</p><h2>A home that’s always taken CARE of.</h2></div></div>
+    <article className="maintenance-timeline">
+      {[{date:"SEP 18",year:"2026",title:"Home Exterior Refresh",copy:"Your next quarterly CARE visit",type:"upcoming",services:"7 services"},{date:"JUN 12",year:"2026",title:"Outdoor Living Refresh",copy:"Patio, porch, fence, upholstery, and floors",type:"complete",services:"6 services · 14 photos"},{date:"MAY 22",year:"2026",title:"Priority Touch-Up",copy:"Front-entry cobweb removal",type:"touchup",services:"Completed in 38 min"},{date:"MAR 14",year:"2026",title:"Winter Reset",copy:"House, gutters, coating, floors, and cans",type:"complete",services:"7 services · 18 photos"},{date:"DEC 08",year:"2025",title:"Roof & Property Care",copy:"Roof softwash and preservation treatment",type:"complete",services:"5 services · 12 photos"}].map((item,index) => <div className={`timeline-event ${item.type}`} key={item.date+item.title}><div className="timeline-date"><strong>{item.date}</strong><span>{item.year}</span></div><i>{item.type === "upcoming" ? index+1 : "✓"}</i><div className="timeline-copy"><span>{item.type === "upcoming" ? "UPCOMING" : item.type === "touchup" ? "CARE TOUCH-UP" : "COMPLETED VISIT"}</span><h3>{item.title}</h3><p>{item.copy}</p></div><b>{item.services}</b><button onClick={() => showToast(`Opening ${item.title}…`)}>→</button></div>)}
+    </article>
+    <article className="home-footer-card"><img src="/kidds-prowash-logo.png" alt=""/><div><small>THE KIDD’S STANDARD</small><h2>Your home is protected until your next visit.</h2><p>Everything looks good—we’ll keep an eye on it.</p></div><span>92 <small>HOME HEALTH</small></span></article>
   </section>;
 }
