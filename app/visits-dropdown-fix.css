@@ -1,0 +1,4 @@
+.visit-select label{min-width:min(430px,100%)}
+.visit-select select{width:100%;min-height:44px;background:#fff;color:#174857;cursor:pointer}
+.visit-select select:disabled{cursor:not-allowed;opacity:.65}
+@media(max-width:600px){.visit-select{display:block}.visit-select span{display:block;margin-top:10px}.visit-select select,.visit-form-grid select{font-size:16px}}
