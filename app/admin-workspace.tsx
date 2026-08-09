@@ -4,7 +4,7 @@ import "./admin-complete.css";
 import {useEffect,useMemo,useState} from "react";
 import {createClient} from "@supabase/supabase-js";
 const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
-const SERVICES=["House washing","Inside gutter cleaning","Gutter brightening","Protective coating","Exterior floor wash","Weed removal","Garbage can cleaning","Roof softwash","Roof preservation","Screened porch / decks","Walls / fence cleaning","Outdoor upholstery"];
+const SERVICES=["House washing","Inside gutter cleaning","Gutter brightening","Re-apply protective coating","Exterior floor wash","Guaranteed weed removal","Garbage can cleaning","Roof softwash","Roof preservation","Screened-in porch / decks","Walls and/or fence cleaning","Outdoor upholstery cleaning"];
 const QUARTERS=["Winter Reset","Outdoor Living Refresh","Home Exterior Refresh","Roof & Property Care"];
 type Props={showToast:(s:string)=>void};
 
