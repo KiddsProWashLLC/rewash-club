@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { createClient, type Session } from "@supabase/supabase-js";
-import AdminWorkspace from "./admin-workspace";
 
 const supabase = createClient("https://fnanozxzisjryotyntwl.supabase.co", "sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 
@@ -98,7 +97,7 @@ export default function Home() {
 
   if (authLoading || (session && !memberChecked)) return <div className="portal-loading"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><span/><p>Preparing your CARE portal…</p></div>;
   if (!session) return <AuthScreen email={authEmail} setEmail={setAuthEmail} codeSent={codeSent} error={authError} requestLink={requestCode} />;
-  if (isAdmin) return <AdminOnlyShell email={session.user.email || "CARE Admin"} showToast={showToast} toast={toast} signOut={() => supabase.auth.signOut()} />;
+  if (isAdmin) return <AdminRedirect />;
   if (!member) return <NotInvited email={session.user.email || "this email"} signOut={() => supabase.auth.signOut()} />;
 
   return (
@@ -115,7 +114,6 @@ export default function Home() {
               <span>{icon}</span>{label}{label === "Touch-Ups" && <i>1</i>}
             </button>
           ))}
-          {isAdmin && <button className={active === "Admin" ? "nav-item active admin-link" : "nav-item admin-link"} onClick={() => navigate("Admin")}><span>⚙</span>CARE Admin<i>STAFF</i></button>}
         </nav>
         <div className="sidebar-bottom">
           <button className="concierge" onClick={openConcierge}>
@@ -152,8 +150,6 @@ export default function Home() {
             <RewardsView showToast={showToast} />
           ) : active === "Profile" ? (
             <ProfileView member={member} onSaved={setMember} showToast={showToast} signOut={() => supabase.auth.signOut()} />
-          ) : active === "Admin" && isAdmin ? (
-            <AdminWorkspace showToast={showToast} />
           ) : (
           <>
           <div className="welcome-row">
@@ -257,9 +253,7 @@ export default function Home() {
   );
 }
 
-function AdminOnlyShell({email,showToast,toast,signOut}:{email:string;showToast:(message:string)=>void;toast:string;signOut:()=>void}) {
-  return <main className="app-shell"><aside className="sidebar"><div className="brand"><img className="brand-logo" src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><span><strong>CARE</strong><small>ADMIN PORTAL</small></span></div><div className="nav-label">OPERATIONS</div><nav><button className="nav-item active admin-link"><span>⚙</span>CARE Admin<i>STAFF</i></button></nav><div className="sidebar-bottom"><div className="profile-mini"><div className="avatar">KP</div><span><strong>Kidd’s ProWash</strong><small>{email}</small></span><button aria-label="Sign out" onClick={signOut}>↪</button></div></div></aside><section className="content"><header className="topbar"><div className="mobile-brand"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><strong>CARE <em>ADMIN</em></strong></div><div className="top-actions"><button className="text-button" onClick={signOut}>Sign out</button><div className="avatar desktop-avatar">KP</div></div></header><div className="page"><AdminWorkspace showToast={showToast}/></div></section>{toast&&<div className="toast"><span>✓</span>{toast}</div>}</main>;
-}
+function AdminRedirect() { useEffect(() => { window.location.replace("/admin"); }, []); return <div className="portal-loading"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><span/><p>Opening CARE Admin…</p></div>; }
 
 function AuthScreen({ email, setEmail, codeSent, error, requestLink }: { email: string; setEmail: (value: string) => void; codeSent: boolean; error: string; requestLink: (event: React.FormEvent) => void }) {
   return <main className="auth-page"><section className="auth-brand"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><div><small>CARE MEMBER PORTAL</small><h1>Your home,<br/>taken care of.</h1><p>Visits, service photos, touch-ups, rewards, and your complete CARE history—all in one secure place.</p></div><span>✓ Available exclusively to active CARE members</span></section><section className="auth-card"><div><p className="eyebrow">SECURE MEMBER ACCESS</p><h2>{codeSent ? "Check your email" : "Welcome to CARE"}</h2><p>{codeSent ? `We sent a secure, one-time sign-in link to ${email}. Click it to open your CARE portal.` : "Enter the email address connected to your CARE membership."}</p></div>{!codeSent ? <form onSubmit={requestLink}><label htmlFor="member-email">Email address</label><input id="member-email" type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com"/><button>Send secure sign-in link →</button></form> : <form onSubmit={requestLink}><button>Send the link again</button><button type="button" className="text-button" onClick={() => window.location.reload()}>Use a different email</button></form>}{error && <div className="auth-error">{error}</div>}<div className="auth-help"><b>Not invited yet?</b><span>Your Kidd’s ProWash CARE team creates your account when membership begins.</span><a href="mailto:kiddsprowash@gmail.com">Contact CARE support</a></div></section></main>;
