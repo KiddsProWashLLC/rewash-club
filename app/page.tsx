@@ -284,6 +284,7 @@ function PhotosView({ filter, setFilter, compareAt, setCompareAt, openPhoto }: {
 
 function TouchUpsView({ showToast }: { showToast: (message: string) => void }) {
   const [requesting, setRequesting] = useState(false);
+  const [selectedRequest, setSelectedRequest] = useState<"active" | "past" | null>(null);
   const [issue, setIssue] = useState("Green algae");
   const [description, setDescription] = useState("");
   const [preferredDay, setPreferredDay] = useState("Weekdays");
@@ -292,6 +293,26 @@ function TouchUpsView({ showToast }: { showToast: (message: string) => void }) {
   const [submitted, setSubmitted] = useState(false);
   const issueTypes = [["Green algae","⌁"],["Spider webs","✣"],["Dirty siding","⌂"],["Window issue","◇"],["Gutter issue","∪"],["Patio / porch","▱"],["Other","•••"]];
   const submitRequest = (event: React.FormEvent) => { event.preventDefault(); setSubmitted(true); setRequesting(false); showToast("Touch-up request received! We’ll review it shortly."); };
+  if (selectedRequest) {
+    const activeRequest = selectedRequest === "active";
+    return <section className="touchups-page request-detail-page">
+      <button className="back-link" onClick={() => setSelectedRequest(null)}>← Back to touch-ups</button>
+      <article className={activeRequest ? "touch-report-hero active" : "touch-report-hero complete"}>
+        <div><p className="eyebrow">CARE PRIORITY TOUCH-UP</p><h1>{activeRequest ? (submitted ? issue : "Green algae on rear retaining wall") : "Front entry refresh"}</h1><p>{activeRequest ? "Your request is approved and waiting for a service time." : "This touch-up was completed and documented by your CARE team."}</p></div>
+        <span>{activeRequest ? "APPROVED" : "✓ COMPLETED"}</span>
+      </article>
+      <div className="touch-detail-grid">
+        <div>
+          <article className="touch-detail-card"><p className="eyebrow">REQUEST DETAILS</p><h2>{activeRequest ? "What we’re taking care of" : "Work completed"}</h2><div className="detail-facts"><span><small>REQUEST NUMBER</small><b>{activeRequest ? `#${submitted ? "1031" : "1028"}` : "#0974"}</b></span><span><small>{activeRequest ? "SUBMITTED" : "COMPLETED"}</small><b>{activeRequest ? (submitted ? "Today" : "August 6, 2026") : "May 22, 2026"}</b></span><span><small>LOCATION</small><b>{activeRequest ? "Rear retaining wall" : "Front entry"}</b></span><span><small>CARE TECHNICIAN</small><b>{activeRequest ? "To be assigned" : "Marcus T."}</b></span></div><div className="touch-description"><i>{activeRequest ? "⌁" : "✣"}</i><div><b>{activeRequest ? "Organic growth" : "Spider webs and entry detail"}</b><p>{activeRequest ? (submitted ? description : "Small area of organic growth beginning near the lower left corner.") : "Removed spider webs from the porch ceiling, light fixtures, door surround, and entry trim."}</p></div></div></article>
+          {!activeRequest && <article className="touch-detail-card"><p className="eyebrow">SERVICE PROOF</p><h2>Everything looks clean.</h2><div className="touch-proof"><div><span>BEFORE</span><small>Front entry</small></div><div><span>AFTER</span><small>Front entry</small></div></div></article>}
+        </div>
+        <aside>
+          <article className="touch-status-card"><p className="eyebrow">{activeRequest ? "CURRENT STATUS" : "SERVICE SUMMARY"}</p><h2>{activeRequest ? "Approved for priority service" : "Completed in 38 minutes"}</h2><p>{activeRequest ? "We’re finding the best time for your touch-up. You’ll receive a message as soon as it’s scheduled." : "The front entry was detailed and inspected. No follow-up work is needed."}</p>{activeRequest && <div className="mini-tracker">{["Received","Reviewed","Approved","Scheduled"].map((step,index) => <span className={index < 3 ? "done" : ""} key={step}><i>{index < 3 ? "✓" : "4"}</i><b>{step}</b></span>)}</div>}</article>
+          <button className="message-team" onClick={() => showToast("Your CARE team has been notified.")}>{activeRequest ? "Ask about scheduling" : "Ask about this service"} <span>→</span></button>
+        </aside>
+      </div>
+    </section>;
+  }
   return <section className="touchups-page">
     <div className="page-title-row"><div><p className="eyebrow">CARE MEMBER PRIORITY</p><h1>Touch-Ups</h1><p>Quick help between quarterly visits—because little things shouldn’t have to wait.</p></div><span className="priority-pill">✦ PRIORITY SERVICE</span></div>
     {!requesting && <article className="touchup-hero"><div className="touchup-spark">✦</div><div><small>YOUR CARE BENEFIT</small><h2>Need a quick touch-up?</h2><p>CARE members receive priority service between scheduled visits. Tell us what you noticed and we’ll take it from there.</p><div className="benefit-row"><span>✓ Monthly requests</span><span>✓ Priority scheduling</span><span>✓ Up to one hour included</span></div></div><button onClick={() => setRequesting(true)}>Request a touch-up <span>→</span></button></article>}
@@ -305,9 +326,9 @@ function TouchUpsView({ showToast }: { showToast: (message: string) => void }) {
     </form>}
     {!requesting && <>
       <div className="touch-section-title"><div><p className="eyebrow">ACTIVE REQUEST</p><h2>We’re on it.</h2></div><span>1 active</span></div>
-      <article className="active-request"><div className="request-summary"><div className="request-icon">⌁</div><div><span>REQUEST #{submitted ? "1031" : "1028"} · {submitted ? "JUST NOW" : "AUGUST 6"}</span><h3>{submitted ? issue : "Green algae on rear retaining wall"}</h3><p>{submitted ? description : "Small area of organic growth beginning near the lower left corner."}</p></div><b>{submitted ? "RECEIVED" : "APPROVED"}</b></div><div className="request-tracker">{["Received","Reviewing","Approved","Scheduled","Completed"].map((step,index) => <div key={step} className={index <= (submitted ? 0 : 2) ? "done" : ""}><i>{index <= (submitted ? 0 : 2) ? "✓" : index+1}</i><span>{step}</span>{index < 4 && <b/>}</div>)}</div><div className="request-update"><span>{submitted ? "✓" : "◷"}</span><div><b>{submitted ? "Request received" : "Approved for priority service"}</b><p>{submitted ? "Our CARE team will review your request and send an update shortly." : "We’re finding the best time for your touch-up. You’ll receive a scheduling message soon."}</p></div><button onClick={() => showToast("Opening request details…")}>View details →</button></div></article>
+      <article className="active-request"><div className="request-summary"><div className="request-icon">⌁</div><div><span>REQUEST #{submitted ? "1031" : "1028"} · {submitted ? "JUST NOW" : "AUGUST 6"}</span><h3>{submitted ? issue : "Green algae on rear retaining wall"}</h3><p>{submitted ? description : "Small area of organic growth beginning near the lower left corner."}</p></div><b>{submitted ? "RECEIVED" : "APPROVED"}</b></div><div className="request-tracker">{["Received","Reviewing","Approved","Scheduled","Completed"].map((step,index) => <div key={step} className={index <= (submitted ? 0 : 2) ? "done" : ""}><i>{index <= (submitted ? 0 : 2) ? "✓" : index+1}</i><span>{step}</span>{index < 4 && <b/>}</div>)}</div><div className="request-update"><span>{submitted ? "✓" : "◷"}</span><div><b>{submitted ? "Request received" : "Approved for priority service"}</b><p>{submitted ? "Our CARE team will review your request and send an update shortly." : "We’re finding the best time for your touch-up. You’ll receive a scheduling message soon."}</p></div><button onClick={() => setSelectedRequest("active")}>View details →</button></div></article>
       <div className="touch-section-title history"><div><p className="eyebrow">REQUEST HISTORY</p><h2>Past touch-ups</h2></div></div>
-      <article className="past-request"><div className="past-check">✓</div><div><span>COMPLETED · MAY 22, 2026</span><h3>Spider webs around front entry</h3><p>Front porch, light fixtures, and entry trim detailed.</p></div><div><span>TECHNICIAN</span><b>Marcus T.</b></div><button onClick={() => showToast("Opening completed touch-up report…")}>View report →</button></article>
+      <article className="past-request"><div className="past-check">✓</div><div><span>COMPLETED · MAY 22, 2026</span><h3>Spider webs around front entry</h3><p>Front porch, light fixtures, and entry trim detailed.</p></div><div><span>TECHNICIAN</span><b>Marcus T.</b></div><button onClick={() => setSelectedRequest("past")}>View report →</button></article>
       <div className="touchup-note"><span>i</span><p><strong>How touch-ups work:</strong> Requests are intended for quick maintenance between quarterly visits and include up to one hour of service. If more time is needed, we’ll always let you know first.</p></div>
     </>}
   </section>;
