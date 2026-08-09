@@ -36,6 +36,9 @@ export default function Home() {
   const [toast, setToast] = useState("");
   const [visitTab, setVisitTab] = useState("Upcoming");
   const [selectedVisit, setSelectedVisit] = useState<string | null>(null);
+  const [photoFilter, setPhotoFilter] = useState("All");
+  const [compareAt, setCompareAt] = useState(50);
+  const [lightbox, setLightbox] = useState(false);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -82,6 +85,8 @@ export default function Home() {
         <div className="page">
           {active === "Visits" ? (
             selectedVisit ? <VisitDetail visit={visitRecords.find(v => v.id === selectedVisit)!} onBack={() => setSelectedVisit(null)} showToast={showToast} /> : <VisitsView tab={visitTab} setTab={setVisitTab} onOpen={setSelectedVisit} />
+          ) : active === "Photos" ? (
+            <PhotosView filter={photoFilter} setFilter={setPhotoFilter} compareAt={compareAt} setCompareAt={setCompareAt} openPhoto={() => setLightbox(true)} />
           ) : (
           <>
           <div className="welcome-row">
@@ -178,6 +183,7 @@ export default function Home() {
         {nav.slice(0,5).map(([label, icon]) => <button key={label} onClick={() => { setActive(label); setSelectedVisit(null); }} className={active === label ? "active" : ""}><span>{icon}</span>{label === "Touch-Ups" ? "Touch-up" : label}</button>)}
       </nav>
       {toast && <div className="toast"><span>✓</span>{toast}</div>}
+      {lightbox && <div className="photo-lightbox" role="dialog" aria-modal="true" aria-label="Enlarged service photo" onClick={() => setLightbox(false)}><button aria-label="Close photo">×</button><img src="/care-before-after.png" alt="Before and after house washing comparison"/><div><strong>Rear patio & siding</strong><span>Q2 Outdoor Living Refresh · June 12, 2026</span></div></div>}
     </main>
   );
 }
@@ -219,5 +225,33 @@ function VisitDetail({ visit, onBack, showToast }: { visit: typeof visitRecords[
         <button className="message-team" onClick={() => showToast("Opening CARE Concierge…")}>Message the CARE team <span>→</span></button>
       </aside>
     </div>
+  </section>;
+}
+
+function PhotosView({ filter, setFilter, compareAt, setCompareAt, openPhoto }: { filter: string; setFilter: (filter: string) => void; compareAt: number; setCompareAt: (value: number) => void; openPhoto: () => void }) {
+  const filters = ["All", "House", "Gutters", "Windows", "Patio", "Fence"];
+  const albums = [
+    { quarter: "Q2", date: "June 12, 2026", title: "Outdoor Living Refresh", count: 14, categories: ["Patio", "Fence", "House"], completed: true },
+    { quarter: "Q1", date: "March 14, 2026", title: "Winter Reset", count: 18, categories: ["House", "Gutters", "Windows"], completed: true },
+  ].filter(album => filter === "All" || album.categories.includes(filter));
+  return <section className="photos-page">
+    <div className="page-title-row"><div><p className="eyebrow">YOUR PROPERTY, DOCUMENTED</p><h1>Photos</h1><p>Every CARE visit includes professional before-and-after proof.</p></div><span className="photo-count">32 <small>PHOTOS</small></span></div>
+    <div className="photo-filter" aria-label="Photo categories">{filters.map(item => <button className={filter === item ? "active" : ""} key={item} onClick={() => setFilter(item)}>{item}</button>)}</div>
+    <article className="compare-card">
+      <div className="compare-heading"><div><span className="latest-pill">LATEST COMPARISON</span><h2>Rear patio & siding</h2><p>Q2 Outdoor Living Refresh · June 12, 2026</p></div><button onClick={openPhoto}>Open full screen ↗</button></div>
+      <div className="comparison" style={{"--compare": `${compareAt}%`} as React.CSSProperties}>
+        <div className="compare-image before-image"/><div className="compare-image after-image"/>
+        <span className="compare-label before-label">BEFORE</span><span className="compare-label after-label">AFTER</span>
+        <div className="compare-line"><i>↔</i></div>
+        <input aria-label="Drag to compare before and after" type="range" min="5" max="95" value={compareAt} onChange={event => setCompareAt(Number(event.target.value))}/>
+      </div>
+      <div className="compare-caption"><span><i>✓</i><b>House washing</b><small>Organic growth removed from siding and trim</small></span><span><i>✓</i><b>Exterior floor wash</b><small>Patio surface cleaned and refreshed</small></span><strong>Drag to compare</strong></div>
+    </article>
+    <div className="album-heading"><div><p className="eyebrow">VISIT ALBUMS</p><h2>{filter === "All" ? "Your CARE photo history" : `${filter} photos`}</h2></div><span>{albums.length} albums</span></div>
+    {albums.length ? <div className="album-grid">{albums.map((album, albumIndex) => <article className="album-card" key={album.quarter}>
+      <button className="album-cover" onClick={openPhoto} aria-label={`Open ${album.title} album`}><div className={`album-shot shot-${albumIndex}-a`}/><div className={`album-shot shot-${albumIndex}-b`}/><div className={`album-shot shot-${albumIndex}-c`}/><span>{album.count} PHOTOS</span></button>
+      <div className="album-info"><div><span>{album.quarter} · {album.date}</span><h3>{album.title}</h3><p>{album.categories.join(" · ")}</p></div><button onClick={openPhoto}>→</button></div>
+    </article>)}</div> : <div className="empty-albums"><span>▧</span><h3>No {filter.toLowerCase()} photos yet</h3><p>Photos in this category will appear after a completed CARE visit.</p><button onClick={() => setFilter("All")}>View all photos</button></div>}
+    <div className="photo-promise"><span>✦</span><div><small>THE CARE PHOTO PROMISE</small><h3>Proof you can see. Care you can trust.</h3><p>We document your property during every visit so you always know what was cleaned, what improved, and what we’re watching.</p></div></div>
   </section>;
 }
