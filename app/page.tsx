@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient, type Session } from "@supabase/supabase-js";
+import AdminWorkspace from "./admin-workspace";
 
 const supabase = createClient("https://fnanozxzisjryotyntwl.supabase.co", "sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 
@@ -150,7 +151,7 @@ export default function Home() {
           ) : active === "Profile" ? (
             <ProfileView member={member} onSaved={setMember} showToast={showToast} signOut={() => supabase.auth.signOut()} />
           ) : active === "Admin" && isAdmin ? (
-            <AdminView showToast={showToast} />
+            <AdminWorkspace showToast={showToast} />
           ) : (
           <>
           <div className="welcome-row">
