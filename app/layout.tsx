@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://care.kiddsprowash.com"),
   title: "Kidd’s ProWash CARE | Member Home",
   description: "Your premium exterior home maintenance membership dashboard.",
-  icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
+  icons: { icon: "/kidds-prowash-logo.png", shortcut: "/kidds-prowash-logo.png", apple: "/kidds-prowash-logo.png" },
   openGraph: {
     title: "Kidd’s ProWash CARE",
     description: "Your home, taken care of.",

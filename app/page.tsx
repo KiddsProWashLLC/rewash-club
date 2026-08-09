@@ -28,8 +28,8 @@ export default function Home() {
     <main className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">K</span>
-          <span><strong>KIDD’S</strong><small>PROWASH CARE</small></span>
+          <img className="brand-logo" src="/kidds-prowash-logo.png" alt="Kidd’s ProWash" />
+          <span><strong>CARE</strong><small>MEMBER PORTAL</small></span>
         </div>
         <div className="nav-label">YOUR CARE</div>
         <nav aria-label="Primary navigation">
@@ -54,7 +54,7 @@ export default function Home() {
 
       <section className="content">
         <header className="topbar">
-          <div className="mobile-brand"><span className="brand-mark">K</span><strong>KIDD’S <em>CARE</em></strong></div>
+          <div className="mobile-brand"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash" /><strong>CARE <em>MEMBER</em></strong></div>
           <div className="top-actions">
             <button className="icon-btn" aria-label="Notifications" onClick={() => setNotices(0)}>♢{notices > 0 && <b>{notices}</b>}</button>
             <div className="avatar desktop-avatar">CK</div>
@@ -89,7 +89,7 @@ export default function Home() {
 
             <article className="member-card">
               <div className="member-shine" />
-              <div className="member-top"><span className="care-monogram">C</span><span className="member-label">CARE MEMBER</span></div>
+              <div className="member-top"><img className="card-logo" src="/kidds-prowash-logo.png" alt="" /><span className="member-label">CARE MEMBER</span></div>
               <div className="member-copy"><small>THE KIDD’S STANDARD</small><h2>Your home,<br/>taken care of.</h2></div>
               <div className="member-meta"><span><small>MEMBER</small><strong>Chase Kidd</strong></span><span><small>MEMBER NO.</small><strong>#0047</strong></span><span><small>SINCE</small><strong>May 2026</strong></span></div>
             </article>
