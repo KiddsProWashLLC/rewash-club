@@ -121,7 +121,7 @@ export default function Home() {
             <span><strong>CARE Concierge</strong><small>We’re here when you need us</small></span>
           </button>
           <div className="profile-mini">
-            <div className="avatar">CK</div>
+            <div className="avatar">{member.first_name[0]}{member.last_name[0]}</div>
             <span><strong>{member.first_name} {member.last_name}</strong><small>Member #{member.member_number}</small></span>
             <button aria-label="Open profile" onClick={() => navigate("Profile")}>•••</button>
           </div>
@@ -133,7 +133,7 @@ export default function Home() {
           <div className="mobile-brand"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash" /><strong>CARE <em>MEMBER</em></strong></div>
           <div className="top-actions">
             <button className="icon-btn" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen(value => !value); setNotices(0); }}>♢{notices > 0 && <b>{notices}</b>}</button>
-            <div className="avatar desktop-avatar">CK</div>
+            <div className="avatar desktop-avatar">{member.first_name[0]}{member.last_name[0]}</div>
           </div>
         </header>
 
@@ -145,7 +145,7 @@ export default function Home() {
           ) : active === "Touch-Ups" ? (
             <TouchUpsView showToast={showToast} member={member} />
           ) : active === "My Home" ? (
-            <MyHomeView showToast={showToast} navigate={navigate} />
+            <MyHomeView showToast={showToast} navigate={navigate} member={member} />
           ) : active === "Rewards" ? (
             <RewardsView showToast={showToast} />
           ) : active === "Profile" ? (
@@ -155,7 +155,7 @@ export default function Home() {
           <div className="welcome-row">
             <div>
               <p className="eyebrow">SUNDAY, AUGUST 9</p>
-              <h1>Good morning, Chase <span>👋</span></h1>
+              <h1>Good morning, {member.first_name} <span>👋</span></h1>
               <p className="lede">Your home is protected by CARE.</p>
             </div>
             <div className="protected-pill"><span>✓</span> HOME PROTECTED</div>
@@ -181,7 +181,7 @@ export default function Home() {
               <div className="member-shine" />
               <div className="member-top"><img className="card-logo" src="/kidds-prowash-logo.png" alt="" /><span className="member-label">CARE MEMBER</span></div>
               <div className="member-copy"><small>THE KIDD’S STANDARD</small><h2>Your home,<br/>taken care of.</h2></div>
-              <div className="member-meta"><span><small>MEMBER</small><strong>Chase Kidd</strong></span><span><small>MEMBER NO.</small><strong>#0047</strong></span><span><small>SINCE</small><strong>May 2026</strong></span></div>
+              <div className="member-meta"><span><small>MEMBER</small><strong>{member.first_name} {member.last_name}</strong></span><span><small>MEMBER NO.</small><strong>#{member.member_number}</strong></span><span><small>SINCE</small><strong>{member.memberships?.[0]?.started_on ? new Date(`${member.memberships[0].started_on}T12:00:00`).toLocaleDateString("en-US",{month:"long",year:"numeric"}) : "CARE Member"}</strong></span></div>
             </article>
           </section>
 
@@ -399,12 +399,13 @@ function TouchUpsView({ showToast, member }: { showToast: (message: string) => v
   </section>;
 }
 
-function MyHomeView({ showToast, navigate }: { showToast: (message: string) => void; navigate: (page: string, visitId?: string) => void }) {
+function MyHomeView({ showToast, navigate, member }: { showToast: (message: string) => void; navigate: (page: string, visitId?: string) => void; member: MemberRecord }) {
+  const property=member.properties?.[0],membership=member.memberships?.[0];
   const health = [["Siding",96,"Excellent"],["Roof",89,"Good"],["Gutters",91,"Excellent"],["Concrete",86,"Good"],["Windows",95,"Excellent"],["Deck / Fence",84,"Watch"]] as const;
   const maintenance = [["House wash","Mar 14, 2026","Next: Sep 18, 2026","⌂"],["Roof treatment","Dec 8, 2025","Next: Dec 10, 2026","⌃"],["Gutter cleaning","Mar 14, 2026","Next: Sep 18, 2026","∪"],["Window cleaning","Mar 14, 2026","Next: Sep 18, 2026","◇"],["Concrete cleaning","Jun 12, 2026","Next: Sep 18, 2026","▱"]];
   return <section className="home-page">
     <div className="page-title-row"><div><p className="eyebrow">YOUR PROPERTY</p><h1>My Home</h1><p>Your exterior maintenance record—all in one place.</p></div><span className="protected-pill"><span>✓</span> HOME PROTECTED</span></div>
-    <article className="property-hero"><div className="home-symbol"><span>⌂</span></div><div className="property-copy"><small>PRIMARY CARE PROPERTY</small><h2>1287 Hamilton Mill Parkway</h2><p>Dacula, Georgia 30019</p><div><span>CARE Member since <b>May 2026</b></span><span>Plan <b>Signature CARE</b></span></div></div><div className="property-stat"><span>2,840</span><small>EST. SQ. FT.</small><b>North Georgia Home</b></div><button onClick={() => showToast("Property details are ready to update.")}>•••</button></article>
+    <article className="property-hero"><div className="home-symbol"><span>⌂</span></div><div className="property-copy"><small>PRIMARY CARE PROPERTY</small><h2>{property?.address_line1||"Property address pending"}</h2><p>{property?`${property.city}, ${property.state} ${property.postal_code}`:"Contact CARE to add your property"}</p><div><span>CARE Member since <b>{membership?.started_on?new Date(`${membership.started_on}T12:00:00`).toLocaleDateString("en-US",{month:"long",year:"numeric"}):"—"}</b></span><span>Plan <b>{membership?.plan_name||"CARE"}</b></span></div></div><div className="property-stat"><span>{property?.square_feet?.toLocaleString()||"—"}</span><small>EST. SQ. FT.</small><b>{property?.home_health?`${property.home_health}% Home Health`:"CARE Property"}</b></div><button onClick={() => navigate("Profile")}>•••</button></article>
     <div className="home-section-title"><div><p className="eyebrow">MAINTENANCE RECORD</p><h2>Your home’s care history</h2></div><span>Updated June 12, 2026</span></div>
     <div className="maintenance-grid">{maintenance.map(([title,date,next,icon]) => <article key={title}><div className="maintenance-icon">{icon}</div><small>LAST {title.toUpperCase()}</small><h3>{date}</h3><p>{next}</p><span>✓ UP TO DATE</span></article>)}</div>
     <div className="home-health-grid">
