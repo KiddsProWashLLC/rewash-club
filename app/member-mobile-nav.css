@@ -8,7 +8,7 @@
  .live-side{padding:12px 12px 10px}
  .live-brand{padding:2px 4px 10px}
  .live-brand img{width:46px}
- .live-side nav{display:flex;grid-template-columns:none;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+ .live-side nav{display:flex;grid-template-columns:none;gap:6px;overflow-x:auto;padding:2px 18px 6px 0;scrollbar-width:thin;scrollbar-color:#8ccfda transparent;mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 22px),transparent)}
  .live-side nav::-webkit-scrollbar{display:none}
  .live-side nav button,.live-side nav button:nth-child(n+5){display:flex;flex:0 0 auto;justify-content:center;min-width:88px;padding:9px 10px;gap:6px;font-size:10px}
  .live-side nav button span{display:inline}
@@ -26,4 +26,5 @@
  .live-mobile-brand b{display:none}
  .live-form input,.live-form select,.live-form textarea{font-size:16px;min-height:44px;box-sizing:border-box;width:100%}
  .live-form button{min-height:46px}
+ .live-link{align-items:stretch;flex-direction:column}.live-link span{overflow-wrap:anywhere;word-break:break-word}
 }
