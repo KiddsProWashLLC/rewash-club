@@ -9,7 +9,7 @@ import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
 const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 const SERVICES=["House washing","Inside gutter cleaning","Gutter brightening","Re-apply protective coating","Exterior floor wash","Guaranteed weed removal","Garbage can cleaning","Roof softwash","Roof preservation","Screened-in porch / decks","Walls and/or fence cleaning","Outdoor upholstery cleaning"];
-const QUARTERS=["Winter Reset","Outdoor Living Refresh","Home Exterior Refresh","Roof & Property Care"];
+const QUARTERS=["Initial Visit","Second Visit","Third Visit","Fourth Visit"];
 type Props={showToast:(s:string)=>void};
 
 export default function AdminWorkspace({showToast}:Props){
