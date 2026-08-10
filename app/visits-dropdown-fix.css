@@ -1,4 +1,16 @@
-.visit-select label{min-width:min(430px,100%)}
-.visit-select select{width:100%;min-height:44px;background:#fff;color:#174857;cursor:pointer}
-.visit-select select:disabled{cursor:not-allowed;opacity:.65}
-@media(max-width:600px){.visit-select{display:block}.visit-select span{display:block;margin-top:10px}.visit-select select,.visit-form-grid select{font-size:16px}}
+.organized-visit-picker{background:#fff;border:1px solid #dbe7ea;border-radius:17px;padding:20px;margin:18px 0;box-shadow:0 10px 30px rgba(5,61,76,.05)}
+.picker-member{display:grid;grid-template-columns:minmax(260px,1fr) 1fr;gap:20px;align-items:end}
+.picker-member label{display:flex;flex-direction:column;gap:7px;font-size:9px;font-weight:900;color:#617a81}
+.picker-member select{width:100%;min-height:46px;border:1px solid #cbdde1;border-radius:10px;padding:10px;background:#fff;color:#174857;font:inherit;font-size:13px}
+.picker-member>span{display:flex;flex-direction:column;padding:11px 14px;border-radius:10px;background:#edf7f8}
+.picker-member b{color:#073e4d}.picker-member small{color:#71878d;margin-top:4px}
+.picker-quarters{margin-top:18px;padding-top:17px;border-top:1px solid #e5edef}
+.picker-quarters>p{font-size:9px;font-weight:900;color:#617a81;margin:0 0 10px}
+.picker-quarters>div{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.picker-quarters button{display:flex;flex-direction:column;gap:5px;min-width:0;text-align:left;border:1px solid #dbe7ea;background:#f8fbfc;border-radius:12px;padding:13px;color:#536d74;cursor:pointer}
+.picker-quarters button:hover{border-color:#6fc6d6}.picker-quarters button.active{background:#073e4d;border-color:#073e4d;color:#fff;box-shadow:0 8px 22px rgba(5,61,76,.18)}
+.picker-quarters button b{font-size:18px;color:#078ba4}.picker-quarters button.active b{color:#67d6e8}.picker-quarters button span{font-size:10px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.picker-quarters button small{font-size:8px;opacity:.72}.picker-quarters button em{font-style:normal;text-transform:uppercase;font-size:7px;font-weight:900;color:#26805b}.picker-quarters button.active em{color:#9de7c5}
+.schedule-help{margin:13px 0 0;padding:10px 12px;border-radius:9px;background:#fff5d9;color:#725e22;font-size:9px;line-height:1.5}
+.visit-photo-controls textarea{border:1px solid #cbdde1;border-radius:9px;padding:9px;font:inherit;resize:vertical}
+@media(max-width:760px){.picker-member{grid-template-columns:1fr}.picker-quarters>div{grid-template-columns:1fr 1fr}.picker-quarters button{min-height:95px}.picker-member select,.visit-form-grid select{font-size:16px}}
+@media(max-width:430px){.picker-quarters>div{grid-template-columns:1fr}.picker-quarters button{min-height:auto}}
