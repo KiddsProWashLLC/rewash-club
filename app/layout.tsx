@@ -5,6 +5,7 @@ import "./workspace-settings.css";
 import "./platform-brand.css";
 import "./logo-uploader.css";
 import "./tenant-theme.css";
+import "./onboarding-guide.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://care.kiddsprowash.com"),
