@@ -21,6 +21,7 @@ html{font-size:16px;scroll-behavior:smooth;-webkit-text-size-adjust:100%}body{fo
 
 /* Profile controls stay inside the card at every width. */
 .profile-form,.profile-side article{min-width:0}.profile-fields>*{min-width:0}.preference-toggle{min-width:0;gap:16px;align-items:flex-start}.preference-toggle span{min-width:0;flex:1;overflow-wrap:anywhere}.preference-toggle small{font-size:12px;line-height:1.45}.preference-toggle input{flex:0 0 24px;width:24px;height:24px;margin:0}.profile-side p:not(.eyebrow){font-size:14px}.profile-side article>span{font-size:12px}
+.live-form .live-check-option{display:flex!important;flex-direction:row!important;align-items:center!important;gap:10px;min-width:0;max-width:100%;width:100%;white-space:normal;overflow-wrap:anywhere}.live-form .live-check-option input[type="checkbox"]{flex:0 0 24px!important;width:24px!important;min-width:24px!important;max-width:24px!important;height:24px!important;min-height:24px!important;margin:0!important;padding:0!important}
 
 /* Home Health no longer pushes the page sideways at tablet/mobile widths. */
 .health-admin-grid,.health-member-select,.health-area-row,.health-score-editor,.health-area-editor,.health-watch-editor{min-width:0;max-width:100%}.health-member-select select{min-width:0;max-width:100%}.health-area-row{grid-template-columns:minmax(120px,1fr) minmax(140px,2fr)!important}.health-area-row>*{min-width:0}
