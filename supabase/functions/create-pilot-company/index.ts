@@ -11,7 +11,7 @@ Deno.serve(async(req)=>{
   const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const token=auth.replace("Bearer ","");
   const{data:{user},error:userError}=await admin.auth.getUser(token);
-  if(userError||!user||user.app_metadata?.platform_role!=="owner")return json({error:"ReWash Club owner access required."},403);
+  if(userError||!user||user.app_metadata?.platform_role!=="owner"||user.email?.toLowerCase()!=="kiddsprowash@gmail.com")return json({error:"Kidd’s ProWash platform-owner access required."},403);
   const body=await req.json();
   const origin=String(body.origin||"").replace(/\/$/,"");
 
