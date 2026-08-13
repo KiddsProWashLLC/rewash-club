@@ -8,16 +8,16 @@ import "./tenant-theme.css";
 import "./onboarding-guide.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://care.kiddsprowash.com"),
-  title: "Kidd’s ProWash CARE | Member Home",
-  description: "Your premium exterior home maintenance membership dashboard.",
+  metadataBase: new URL("https://rewashclub.com"),
+  title: "ReWash Club | Service Plan Portal",
+  description: "A premium service-plan operations and member portal for exterior cleaning companies.",
   icons: { icon: "/kidds-prowash-logo.png", shortcut: "/kidds-prowash-logo.png", apple: "/kidds-prowash-logo.png" },
   openGraph: {
-    title: "Kidd’s ProWash CARE",
-    description: "Your home, taken care of.",
+    title: "ReWash Club",
+    description: "Service plans, beautifully managed.",
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "Kidd’s ProWash CARE member dashboard" }],
   },
-  twitter: { card: "summary_large_image", title: "Kidd’s ProWash CARE", description: "Your home, taken care of.", images: ["/og.png"] },
+  twitter: { card: "summary_large_image", title: "ReWash Club", description: "Service plans, beautifully managed.", images: ["/og.png"] },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
