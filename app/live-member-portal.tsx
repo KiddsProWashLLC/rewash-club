@@ -492,7 +492,7 @@ export default function LiveMemberPortal({
             <Home member={member} visits={visits} touches={touchups} go={go} />
           )}{" "}
           {page === "Agreements" && (
-            <MemberAgreements member={member} show={show} />
+            <MemberAgreements member={member} show={show} onAccepted={load} />
           )}{" "}
           {page === "Rewards" && (
             <Rewards member={member} referrals={referrals} show={show} />

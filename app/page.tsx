@@ -18,7 +18,7 @@ export default function Home({tenantSlug}:{tenantSlug?:string}={}){
  if(!session)return <Auth brand={brand} email={email} setEmail={setEmail} sent={sent} setSent={setSent} error={error} signIn={signIn}/>;
  if(session.user.app_metadata?.role==="admin")return <RedirectAdmin/>;
  if(!member)return <NotInvited brand={brand} email={session.user.email||"this email"} signOut={()=>supabase.auth.signOut()}/>;
- if(member.status==="invited")return <AgreementEnrollment brand={brand} member={member} refresh={async()=>{const{data}=await supabase.from("members").select("*,properties(*),memberships(*)").eq("id",member.id).single();if(data)setMember(data as MemberRecord)}} signOut={()=>supabase.auth.signOut()}/>;
+ if(member.status==="invited")return <LiveMemberPortal member={member} session={session} onMemberChange={setMember} signOut={()=>supabase.auth.signOut()}/>;
  if(member.status!=="active"||member.memberships?.[0]?.status!=="active")return <Inactive brand={brand} member={member} signOut={()=>supabase.auth.signOut()}/>;
  return <LiveMemberPortal member={member} session={session} onMemberChange={setMember} signOut={()=>supabase.auth.signOut()}/>;
 }
