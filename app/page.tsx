@@ -3,15 +3,18 @@ import {useEffect,useState} from "react";
 import {createClient,type Session} from "@supabase/supabase-js";
 import LiveMemberPortal from "./live-member-portal";
 import MemberAgreements from "./member-agreements";
+import {FALLBACK_BRAND,useTenantBrandDom,type TenantBrand} from "./tenant-brand";
 const supabase=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 type MemberRecord={id:string;email:string;first_name:string;last_name:string;phone:string|null;member_number:string;status:string;onboarding_complete:boolean;notification_email:boolean;auth_user_id?:string|null;properties?:any[];memberships?:any[]};
 
 export default function Home({tenantSlug}:{tenantSlug?:string}={}){
- const[session,setSession]=useState<Session|null>(null),[authLoading,setAuthLoading]=useState(true),[member,setMember]=useState<MemberRecord|null>(null),[checked,setChecked]=useState(false),[email,setEmail]=useState(""),[sent,setSent]=useState(false),[error,setError]=useState("");
+ const[session,setSession]=useState<Session|null>(null),[authLoading,setAuthLoading]=useState(true),[member,setMember]=useState<MemberRecord|null>(null),[checked,setChecked]=useState(false),[email,setEmail]=useState(""),[sent,setSent]=useState(false),[error,setError]=useState(""),[brand,setBrand]=useState<TenantBrand>(FALLBACK_BRAND),[brandChecked,setBrandChecked]=useState(!tenantSlug);
  useEffect(()=>{supabase.auth.getSession().then(({data})=>{setSession(data.session);setAuthLoading(false)});const{data}=supabase.auth.onAuthStateChange((_e,s)=>{setSession(s);setAuthLoading(false)});return()=>data.subscription.unsubscribe()},[]);
- useEffect(()=>{if(!session){setMember(null);setChecked(false);return}if(session.user.app_metadata?.role==="admin"){setChecked(true);return}supabase.from("members").select("*,properties(*),memberships(*)").eq("email",session.user.email||"").maybeSingle().then(async({data})=>{if(data&&!data.auth_user_id){const{data:claimed}=await supabase.from("members").update({auth_user_id:session.user.id,updated_at:new Date().toISOString()}).eq("id",data.id).is("auth_user_id",null).select("*,properties(*),memberships(*)").maybeSingle();setMember((claimed||data) as MemberRecord)}else setMember(data as MemberRecord|null);setChecked(true)})},[session]);
+ useEffect(()=>{if(!tenantSlug)return;supabase.rpc("get_tenant_brand",{tenant_slug:tenantSlug}).maybeSingle().then(({data,error})=>{if(data)setBrand(data as TenantBrand);else setError(error?.message||"This company portal could not be found.");setBrandChecked(true)})},[tenantSlug]);
+ useTenantBrandDom(brand,Boolean(tenantSlug&&brand.id));
+ useEffect(()=>{if(!session){setMember(null);setChecked(false);return}if(session.user.app_metadata?.role==="admin"){setChecked(true);return}if(tenantSlug&&!brand.id)return;let query=supabase.from("members").select("*,properties(*),memberships(*)").eq("email",session.user.email||"");if(brand.id)query=query.eq("organization_id",brand.id);query.maybeSingle().then(async({data})=>{if(data&&!data.auth_user_id){const{data:claimed}=await supabase.from("members").update({auth_user_id:session.user.id,updated_at:new Date().toISOString()}).eq("id",data.id).is("auth_user_id",null).select("*,properties(*),memberships(*)").maybeSingle();setMember((claimed||data) as MemberRecord)}else setMember(data as MemberRecord|null);setChecked(true)})},[session,tenantSlug,brand.id]);
  const signIn=async(e:React.FormEvent)=>{e.preventDefault();setError("");const returnTo=tenantSlug?`${window.location.origin}/portal/${tenantSlug}`:window.location.origin;const{error}=await supabase.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:returnTo}});if(error)setError(error.message);else setSent(true)};
- if(authLoading||(session&&!checked))return <Loading copy="Preparing your CARE portal…"/>;
+ if(authLoading||!brandChecked||(session&&!checked))return <Loading copy={`Preparing your ${brand.program_name} portal…`}/>;
  if(!session)return <Auth email={email} setEmail={setEmail} sent={sent} setSent={setSent} error={error} signIn={signIn}/>;
  if(session.user.app_metadata?.role==="admin")return <RedirectAdmin/>;
  if(!member)return <NotInvited email={session.user.email||"this email"} signOut={()=>supabase.auth.signOut()}/>;
