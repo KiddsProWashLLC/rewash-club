@@ -19,9 +19,9 @@ export default function Home({tenantSlug}:{tenantSlug?:string}={}){
  if(!session)return <Auth brand={brand} email={email} setEmail={setEmail} sent={sent} setSent={setSent} error={error} signIn={signIn}/>;
  if(session.user.app_metadata?.role==="admin")return <RedirectAdmin/>;
  if(!member)return <NotInvited brand={brand} email={session.user.email||"this email"} signOut={()=>supabase.auth.signOut()}/>;
- if(member.status==="invited")return <LiveMemberPortal member={member} session={session} onMemberChange={setMember} signOut={()=>supabase.auth.signOut()}/>;
+ if(member.status==="invited")return <LiveMemberPortal brand={brand} member={member} session={session} onMemberChange={setMember} signOut={()=>supabase.auth.signOut()}/>;
  if(member.status!=="active"||member.memberships?.[0]?.status!=="active")return <Inactive brand={brand} member={member} signOut={()=>supabase.auth.signOut()}/>;
- return <LiveMemberPortal member={member} session={session} onMemberChange={setMember} signOut={()=>supabase.auth.signOut()}/>;
+ return <LiveMemberPortal brand={brand} member={member} session={session} onMemberChange={setMember} signOut={()=>supabase.auth.signOut()}/>;
 }
 
 function Loading({copy}:{copy:string}){return <div className="portal-loading"><img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash"/><span/><p>{copy}</p></div>}

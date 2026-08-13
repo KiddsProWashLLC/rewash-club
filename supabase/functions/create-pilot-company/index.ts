@@ -1,0 +1,53 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type"};
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
+
+Deno.serve(async(req)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
+ try{
+  const auth=req.headers.get("Authorization")||"";
+  const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const token=auth.replace("Bearer ","");
+  const{data:{user},error:userError}=await admin.auth.getUser(token);
+  if(userError||!user||user.app_metadata?.platform_role!=="owner")return json({error:"ReWash Club owner access required."},403);
+  const body=await req.json();
+  const origin=String(body.origin||"").replace(/\/$/,"");
+
+  if(body.action==="switch_context"){
+   const organizationId=String(body.organization_id||"");
+   const{data:org,error:orgError}=await admin.from("organizations").select("id,name,slug").eq("id",organizationId).single();
+   if(orgError||!org)return json({error:"Company workspace could not be found."},404);
+   const appMetadata={...user.app_metadata,role:"admin",platform_role:"owner",organization_id:org.id};
+   const{error:metaError}=await admin.auth.admin.updateUserById(user.id,{app_metadata:appMetadata});
+   if(metaError)return json({error:"Company context could not be selected."},400);
+   return json({organization:org});
+  }
+
+  if(body.action==="resend"){
+   const organizationId=String(body.organization_id||"");
+   const{data:org,error:orgError}=await admin.from("organizations").select("id,name,support_email").eq("id",organizationId).single();
+   if(orgError||!org)return json({error:"Pilot company could not be found."},404);
+   const ownerEmail=String(org.support_email||"").trim().toLowerCase();
+   if(!ownerEmail)return json({error:"This pilot company does not have an owner email."},400);
+   const{error:emailError}=await admin.auth.signInWithOtp({email:ownerEmail,options:{shouldCreateUser:false,emailRedirectTo:`${origin}/admin`,data:{company_name:org.name,organization_id:org.id}}});
+   if(emailError)return json({error:emailError.message},400);
+   return json({owner_email:ownerEmail});
+  }
+
+  const name=String(body.name||"").trim(),ownerEmail=String(body.owner_email||"").trim().toLowerCase(),programName=String(body.program_name||"Service Plan").trim();
+  const slug=String(body.slug||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  if(!name||!ownerEmail||slug.length<3)return json({error:"Company name, owner email, and a valid URL name are required."},400);
+  const{data:org,error:orgError}=await admin.from("organizations").insert({name,slug,program_name:programName,primary_color:body.primary_color||"#0797b4",accent_color:body.accent_color||"#ef4050",support_email:ownerEmail,subscription_status:"founding",subscription_plan:"pilot"}).select().single();
+  if(orgError)return json({error:orgError.code==="23505"?"That company URL is already in use.":orgError.message},400);
+  const{error:templateError}=await admin.from("organization_templates").insert({organization_id:org.id});
+  if(templateError){await admin.from("organizations").delete().eq("id",org.id);return json({error:templateError.message},400)}
+  const{data:invite,error:inviteError}=await admin.auth.admin.inviteUserByEmail(ownerEmail,{redirectTo:`${origin}/admin`,data:{company_name:name,organization_id:org.id}});
+  if(inviteError||!invite.user){await admin.from("organizations").delete().eq("id",org.id);return json({error:inviteError?.message||"Owner invitation could not be created."},400)}
+  const{error:metaError}=await admin.auth.admin.updateUserById(invite.user.id,{app_metadata:{role:"admin",organization_id:org.id}});
+  const{error:staffError}=await admin.from("organization_users").insert({organization_id:org.id,auth_user_id:invite.user.id,role:"owner"});
+  if(metaError||staffError){await admin.auth.admin.deleteUser(invite.user.id);await admin.from("organizations").delete().eq("id",org.id);return json({error:metaError?.message||staffError?.message},400)}
+  return json({organization:org,owner_email:ownerEmail,portal_url:`${origin}/portal/${slug}`});
+ }catch(error){return json({error:error instanceof Error?error.message:"Unexpected error"},500)}
+});

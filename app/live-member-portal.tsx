@@ -4,6 +4,7 @@ import "./premium-member.css";
 import "./member-health-premium.css";
 import "./member-mobile-nav.css";
 import MemberAgreements from "./member-agreements";
+import {FALLBACK_BRAND,initials,type TenantBrand} from "./tenant-brand";
 import "./rewards-polish.css";
 import "./photo-sections.css";
 import MemberPhotos from "./member-photos";
@@ -124,11 +125,13 @@ const greeting = () => {
       : "Good evening";
 };
 export default function LiveMemberPortal({
+  brand=FALLBACK_BRAND,
   member,
   session,
   onMemberChange,
   signOut,
 }: {
+  brand?: TenantBrand;
   member: any;
   session: Session;
   onMemberChange: (m: any) => void;
@@ -375,9 +378,9 @@ export default function LiveMemberPortal({
           </button>
         </div>
         <div className="live-brand">
-          <img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash" />
+          {brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}
           <span>
-            <b>CARE</b>
+            <b>{brand.program_name}</b>
             <small>MEMBER PORTAL</small>
           </span>
         </div>
@@ -402,8 +405,8 @@ export default function LiveMemberPortal({
         >
           ◌{" "}
           <span>
-            <b>CARE Concierge</b>
-            <small>Message your CARE team</small>
+            <b>{brand.program_name} Concierge</b>
+            <small>Message your {brand.program_name} team</small>
           </span>
         </button>
         <div className="live-user">
@@ -430,8 +433,8 @@ export default function LiveMemberPortal({
             ☰
           </button>
           <div className="live-mobile-brand">
-            <img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash" />
-            <b>CARE</b>
+            {brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<span className="avatar">{initials(brand.name)}</span>}
+            <b>{brand.program_name}</b>
           </div>
           <div className="live-header-actions">
             <button
@@ -492,7 +495,7 @@ export default function LiveMemberPortal({
             <Home member={member} visits={visits} touches={touchups} go={go} />
           )}{" "}
           {page === "Agreements" && (
-            <MemberAgreements member={member} show={show} onAccepted={load} />
+            <MemberAgreements brand={brand} member={member} show={show} onAccepted={load} />
           )}{" "}
           {page === "Rewards" && (
             <Rewards member={member} referrals={referrals} show={show} />
