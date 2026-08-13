@@ -15,6 +15,40 @@ Deno.serve(async(req)=>{
   const body=await req.json();
   const origin=String(body.origin||"").replace(/\/$/,"");
 
+  if(body.action==="delete_company"){
+   const organizationId=String(body.organization_id||"");
+   const confirmationName=String(body.confirmation_name||"").trim();
+   const{data:org,error:orgError}=await admin.from("organizations").select("id,name,slug").eq("id",organizationId).single();
+   if(orgError||!org)return json({error:"Company workspace could not be found."},404);
+   if(org.name==="Kidd's ProWash")return json({error:"The Kidd’s ProWash workspace is protected and cannot be deleted."},400);
+   if(confirmationName!==org.name)return json({error:"Type the exact company name to confirm deletion."},400);
+
+   const[{data:memberRows,error:memberError},{data:staffRows,error:staffError},{data:photoRows,error:photoError}]=await Promise.all([
+    admin.from("members").select("id,auth_user_id").eq("organization_id",org.id),
+    admin.from("organization_users").select("auth_user_id").eq("organization_id",org.id),
+    admin.from("photos").select("storage_path,members!inner(organization_id)").eq("members.organization_id",org.id),
+   ]);
+   if(memberError||staffError||photoError)return json({error:"Company records could not be prepared for deletion."},400);
+   const paths=(photoRows||[]).map((row:any)=>row.storage_path).filter(Boolean);
+   if(paths.length){const{error:storageError}=await admin.storage.from("care-photos").remove(paths);if(storageError)return json({error:"Company photos could not be removed. No records were deleted."},400)}
+
+   const{error:membersDeleteError}=await admin.from("members").delete().eq("organization_id",org.id);
+   if(membersDeleteError)return json({error:membersDeleteError.message},400);
+   const{error:organizationDeleteError}=await admin.from("organizations").delete().eq("id",org.id);
+   if(organizationDeleteError)return json({error:organizationDeleteError.message},400);
+
+   const authIds=[...new Set([...(memberRows||[]).map((row:any)=>row.auth_user_id),...(staffRows||[]).map((row:any)=>row.auth_user_id)].filter(Boolean))];
+   for(const authUserId of authIds){
+    if(authUserId===user.id)continue;
+    const[{count:otherMembers},{count:otherStaff}]=await Promise.all([
+     admin.from("members").select("id",{count:"exact",head:true}).eq("auth_user_id",authUserId),
+     admin.from("organization_users").select("organization_id",{count:"exact",head:true}).eq("auth_user_id",authUserId),
+    ]);
+    if((otherMembers||0)===0&&(otherStaff||0)===0)await admin.auth.admin.deleteUser(authUserId);
+   }
+   return json({company_name:org.name});
+  }
+
   if(body.action==="switch_context"){
    const organizationId=String(body.organization_id||"");
    const{data:org,error:orgError}=await admin.from("organizations").select("id,name,slug").eq("id",organizationId).single();
