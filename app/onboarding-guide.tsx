@@ -9,7 +9,7 @@ type Step={key:StepKey;number:string;title:string;description:string;action:stri
 const STEPS:Step[]=[
  {key:"branding",number:"01",title:"Add your brand",description:"Upload your logo and choose the colors customers will see.",action:"Open branding",destination:"Workspace",automatic:true},
  {key:"program",number:"02",title:"Name your service plan",description:"Use the membership name your company already sells.",action:"Set program name",destination:"Workspace",automatic:true},
- {key:"visits",number:"03",title:"Review visit services",description:"Confirm what your quarterly visits include before adding customers.",action:"Review visits",destination:"Visits"},
+ {key:"visits",number:"03",title:"Customize your template",description:"Set quarterly visit names, services, benefits, rewards, agreement terms, and property-health areas.",action:"Open templates",destination:"Templates"},
  {key:"agreement",number:"04",title:"Review your agreement",description:"Check terms, service schedule, pricing, and customer acceptance flow.",action:"Open agreements",destination:"Agreements"},
  {key:"touchups",number:"05",title:"Set the touch-up workflow",description:"See how requests move from submitted to scheduled and completed.",action:"Open operations",destination:"Operations"},
  {key:"rewards",number:"06",title:"Review member rewards",description:"Confirm referral and loyalty rewards for your program.",action:"Open members",destination:"Members"},
