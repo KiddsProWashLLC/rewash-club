@@ -3,6 +3,8 @@ import "./globals.css";
 import "./ui-polish.css";
 import "./workspace-settings.css";
 import "./platform-brand.css";
+import "./logo-uploader.css";
+import "./tenant-theme.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://care.kiddsprowash.com"),
