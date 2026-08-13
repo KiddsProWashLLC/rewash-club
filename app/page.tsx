@@ -6,11 +6,11 @@ import MemberAgreements from "./member-agreements";
 const supabase=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 type MemberRecord={id:string;email:string;first_name:string;last_name:string;phone:string|null;member_number:string;status:string;onboarding_complete:boolean;notification_email:boolean;auth_user_id?:string|null;properties?:any[];memberships?:any[]};
 
-export default function Home(){
+export default function Home({tenantSlug}:{tenantSlug?:string}={}){
  const[session,setSession]=useState<Session|null>(null),[authLoading,setAuthLoading]=useState(true),[member,setMember]=useState<MemberRecord|null>(null),[checked,setChecked]=useState(false),[email,setEmail]=useState(""),[sent,setSent]=useState(false),[error,setError]=useState("");
  useEffect(()=>{supabase.auth.getSession().then(({data})=>{setSession(data.session);setAuthLoading(false)});const{data}=supabase.auth.onAuthStateChange((_e,s)=>{setSession(s);setAuthLoading(false)});return()=>data.subscription.unsubscribe()},[]);
  useEffect(()=>{if(!session){setMember(null);setChecked(false);return}if(session.user.app_metadata?.role==="admin"){setChecked(true);return}supabase.from("members").select("*,properties(*),memberships(*)").eq("email",session.user.email||"").maybeSingle().then(async({data})=>{if(data&&!data.auth_user_id){const{data:claimed}=await supabase.from("members").update({auth_user_id:session.user.id,updated_at:new Date().toISOString()}).eq("id",data.id).is("auth_user_id",null).select("*,properties(*),memberships(*)").maybeSingle();setMember((claimed||data) as MemberRecord)}else setMember(data as MemberRecord|null);setChecked(true)})},[session]);
- const signIn=async(e:React.FormEvent)=>{e.preventDefault();setError("");const{error}=await supabase.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:window.location.origin}});if(error)setError(error.message);else setSent(true)};
+ const signIn=async(e:React.FormEvent)=>{e.preventDefault();setError("");const returnTo=tenantSlug?`${window.location.origin}/portal/${tenantSlug}`:window.location.origin;const{error}=await supabase.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:returnTo}});if(error)setError(error.message);else setSent(true)};
  if(authLoading||(session&&!checked))return <Loading copy="Preparing your CARE portal…"/>;
  if(!session)return <Auth email={email} setEmail={setEmail} sent={sent} setSent={setSent} error={error} signIn={signIn}/>;
  if(session.user.app_metadata?.role==="admin")return <RedirectAdmin/>;
