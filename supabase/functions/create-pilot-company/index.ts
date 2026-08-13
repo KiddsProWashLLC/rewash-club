@@ -15,6 +15,28 @@ Deno.serve(async(req)=>{
   const body=await req.json();
   const origin=String(body.origin||"").replace(/\/$/,"");
 
+  if(body.action==="pilot_statuses"){
+   const[{data:organizations,error:organizationsError},{data:owners,error:ownersError}]=await Promise.all([
+    admin.from("organizations").select("id,onboarding_steps,onboarding_completed_at"),
+    admin.from("organization_users").select("organization_id,auth_user_id,created_at").eq("role","owner"),
+   ]);
+   if(organizationsError||ownersError)return json({error:"Pilot status could not be loaded."},400);
+   const ownerByOrganization=new Map((owners||[]).map((row:any)=>[row.organization_id,row]));
+   const statuses=await Promise.all((organizations||[]).map(async(org:any)=>{
+    const owner:any=ownerByOrganization.get(org.id);
+    let lastSignInAt:string|null=null;
+    if(owner?.auth_user_id){
+     const{data:authUser}=await admin.auth.admin.getUserById(owner.auth_user_id);
+     lastSignInAt=authUser.user?.last_sign_in_at||null;
+    }
+    const steps=org.onboarding_steps&&typeof org.onboarding_steps==="object"?org.onboarding_steps:{};
+    const setupStarted=Object.values(steps).some(Boolean);
+    const status=org.onboarding_completed_at?"ready":setupStarted?"setup_started":lastSignInAt?"signed_in":"invited";
+    return{organization_id:org.id,status,last_sign_in_at:lastSignInAt};
+   }));
+   return json({statuses});
+  }
+
   if(body.action==="delete_company"){
    const organizationId=String(body.organization_id||"");
    const confirmationName=String(body.confirmation_name||"").trim();
