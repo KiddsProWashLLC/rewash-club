@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import {supabase as db} from "./supabase";
+import PhotoLightbox from "./photo-lightbox";
 
 export default function MemberPhotos({photos}:any){
  const[visits,setVisits]=useState<any[]>([]),[touchups,setTouchups]=useState<any[]>([]);
@@ -8,4 +9,4 @@ export default function MemberPhotos({photos}:any){
  const visit=(q:number)=>visits.find(v=>v.quarter===q),groups=[1,2,3,4].map(q=>({key:`q${q}`,title:`Quarter ${q}`,copy:visit(q)?.title||"CARE visit",items:photos.filter((p:any)=>p.visit_id===visit(q)?.id)})).concat([{key:"touchups",title:"Touch-Ups",copy:"Photos from monthly touch-up service",items:photos.filter((p:any)=>p.touchup_id)}]);
  return <div className="member-photo-sections">{groups.map((g:any)=><section className="live-card" key={g.key}><div className="live-card-head"><div><p>SERVICE PHOTOS</p><h2>{g.title}</h2><span>{g.copy}</span></div><b>{g.items.length}</b></div><div className="live-photo-grid">{g.items.length?g.items.map((p:any)=><MemberPhoto key={p.id} photo={p}/>):<div className="live-empty"><i>▧</i><h3>No photos yet</h3><p>Photos attached to this service will appear here.</p></div>}</div></section>)}</div>}
 
-function MemberPhoto({photo}:any){const[url,setUrl]=useState("");useEffect(()=>{db.storage.from("care-photos").createSignedUrl(photo.storage_path,3600).then(({data})=>setUrl(data?.signedUrl||""))},[photo.storage_path]);return <figure>{url?<img src={url} alt={photo.caption||"CARE service photo"}/>:<div/>}<figcaption><b>{photo.caption||"Service photo"}</b><span>{photo.stage||"other"} · {new Date(photo.created_at).toLocaleDateString()}</span></figcaption></figure>}
+function MemberPhoto({photo}:any){const[url,setUrl]=useState(""),[downloadUrl,setDownloadUrl]=useState(""),[open,setOpen]=useState(false),caption=photo.caption||"Service photo",meta=`${photo.stage||"other"} · ${new Date(photo.created_at).toLocaleDateString()}`;useEffect(()=>{Promise.all([db.storage.from("care-photos").createSignedUrl(photo.storage_path,3600),db.storage.from("care-photos").createSignedUrl(photo.storage_path,3600,{download:true})]).then(([view,download])=>{setUrl(view.data?.signedUrl||"");setDownloadUrl(download.data?.signedUrl||"")})},[photo.storage_path]);return <><figure>{url?<button className="photo-open-button" onClick={()=>setOpen(true)} aria-label={`View full photo: ${caption}`}><img style={{height:210,objectFit:"cover"}} src={url} alt={caption}/></button>:<div/>}<figcaption><b>{caption}</b><span>{meta} · Tap to view</span></figcaption></figure>{open&&url&&<PhotoLightbox url={url} downloadUrl={downloadUrl} caption={caption} meta={meta} close={()=>setOpen(false)}/>}</>}
