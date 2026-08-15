@@ -378,7 +378,7 @@ export default function LiveMemberPortal({
       )}
       <aside className={`live-side ${menu ? "mobile-open" : ""}`}>
         <div className="member-mobile-menu-head">
-          <b>Member menu</b>
+          <span><small>YOUR ACCOUNT</small><b>Member portal</b></span>
           <button aria-label="Close menu" onClick={() => setMenu(false)}>
             ×
           </button>
@@ -390,6 +390,7 @@ export default function LiveMemberPortal({
             <small>MEMBER PORTAL</small>
           </span>
         </div>
+        <p className="member-nav-label">EXPLORE</p>
         <nav aria-label="Member portal sections">
           {NAV.map(([p, i]) => (
             <button
@@ -405,6 +406,7 @@ export default function LiveMemberPortal({
             </button>
           ))}
         </nav>
+        <p className="member-nav-label member-support-label">SUPPORT</p>
         <button
           className="live-concierge"
           onClick={() => setPanels({ ...panels, messages: true })}
@@ -427,6 +429,7 @@ export default function LiveMemberPortal({
             <small>Member #{member.member_number}</small>
           </div>
         </div>
+        <button className="member-drawer-signout" onClick={signOut}><i>↪</i><span><b>Sign out</b><small>Securely end this session</small></span></button>
       </aside>
       <section className="live-main">
         <header>
@@ -464,6 +467,7 @@ export default function LiveMemberPortal({
           </div>
         </header>
         <div className="live-page">
+          {page !== "Dashboard" && <button className="member-page-back" onClick={() => go("Dashboard")}><i>←</i><span>Back to dashboard</span></button>}
           {page === "Dashboard" && (
             <Dashboard
               member={member}
