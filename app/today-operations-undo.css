@@ -1,0 +1,20 @@
+.today-actions button.undo {
+  margin-left: auto !important;
+  background: #fff7e5 !important;
+  border-color: #ead6aa !important;
+  color: #8d6419 !important;
+}
+
+.today-actions button.undo + button {
+  margin-left: 0 !important;
+}
+
+.today-confirm-icon.undo-icon {
+  background: #e8f3f5;
+  color: var(--tenant-primary, #078da7);
+}
+
+.today-confirm > div:last-child .undo-confirm {
+  background: var(--tenant-primary, #078da7);
+  color: #fff;
+}

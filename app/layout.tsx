@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./ui-polish.css";
 import "./workspace-settings.css";
+import "./workspace-domain.css";
 import "./platform-brand.css";
 import "./logo-uploader.css";
 import "./tenant-theme.css";
