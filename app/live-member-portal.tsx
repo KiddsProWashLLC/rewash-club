@@ -467,7 +467,7 @@ export default function LiveMemberPortal({
           </div>
         </header>
         <div className="live-page">
-          {page !== "Dashboard" && <button className="member-page-back" onClick={() => go("Dashboard")}><i>←</i><span>Back to dashboard</span></button>}
+          {page !== "Dashboard" && !selected && <button className="member-page-back" onClick={() => go("Dashboard")}><i>←</i><span>Dashboard</span></button>}
           {page === "Dashboard" && (
             <Dashboard
               member={member}
@@ -721,8 +721,8 @@ function Visits({ visits, selected, setSelected, property, go }: any) {
   if (selected)
     return (
       <section>
-        <button className="live-back" onClick={() => setSelected(null)}>
-          ← Back to visits
+        <button className="member-page-back" onClick={() => setSelected(null)}>
+          <i>←</i><span>All visits</span>
         </button>
         <article className="live-report">
           <p>Q{selected.quarter} CARE VISIT</p>
@@ -777,8 +777,8 @@ function Visits({ visits, selected, setSelected, property, go }: any) {
                 "A service note will appear here when your technician adds one."}
             </span>
             {selected.status === "completed" && (
-              <button onClick={() => go("Photos")}>
-                View service photos →
+              <button className="visit-photo-action" onClick={() => go("Photos")}>
+                <i aria-hidden="true">▧</i><span>View service photos</span><strong aria-hidden="true">→</strong>
               </button>
             )}
           </article>
