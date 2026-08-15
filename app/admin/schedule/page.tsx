@@ -1,11 +1,11 @@
 "use client";
 import {useEffect,useState} from "react";
-import type {Session} from "@supabase/supabase-js";
 import {supabase} from "../../supabase";
+import {useAuthSession} from "../../use-auth-session";
 import {FALLBACK_BRAND,useTenantBrandDom,type TenantBrand} from "../../tenant-brand";
 export default function AdminSchedulePage(){
- const[session,setSession]=useState<Session|null>(null),[loading,setLoading]=useState(true),[brandLoading,setBrandLoading]=useState(false),[toast,setToast]=useState(""),[brand,setBrand]=useState<TenantBrand>(FALLBACK_BRAND);
- useEffect(()=>{supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)});const{data}=supabase.auth.onAuthStateChange((_event,next)=>{setSession(next);setLoading(false)});return()=>data.subscription.unsubscribe()},[]);
+ const{session,loading}=useAuthSession();
+ const[brandLoading,setBrandLoading]=useState(false),[toast,setToast]=useState(""),[brand,setBrand]=useState<TenantBrand>(FALLBACK_BRAND);
  useEffect(()=>{if(!session||session.user.app_metadata?.role!=="admin")return;const organizationId=session.user.app_metadata?.organization_id;setBrandLoading(true);if(!organizationId){setBrandLoading(false);return}supabase.from("organizations").select("id,name,slug,program_name,logo_url,primary_color,accent_color,support_email").eq("id",organizationId).single().then(({data})=>{if(data)setBrand(data as TenantBrand);setBrandLoading(false)})},[session]);
  useTenantBrandDom(brand,Boolean(session));
  const showToast=(message:string)=>{setToast(message);setTimeout(()=>setToast(""),2800)};

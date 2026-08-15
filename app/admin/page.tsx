@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import type {Session} from "@supabase/supabase-js";
 import {supabase} from "../supabase";
+import {useAuthSession} from "../use-auth-session";
 import AdminWorkspace from "../admin-workspace";
 import HealthAdmin from "../health-admin";
 import AdminDashboard from "../admin-dashboard";
@@ -19,8 +19,9 @@ const NAV=[["Getting Started","◎"],["Dashboard","⌂"],["Today","▶"],["Sched
 
 export default function AdminPage(){
  const onboardingOpened=useRef(false);
- const[session,setSession]=useState<Session|null>(null),[loading,setLoading]=useState(true),[email,setEmail]=useState(""),[sent,setSent]=useState(false),[error,setError]=useState(""),[toast,setToast]=useState(""),[section,setSection]=useState("Dashboard"),[history,setHistory]=useState<string[]>([]),[menu,setMenu]=useState(false),[brand,setBrand]=useState<TenantBrand>(FALLBACK_BRAND),[brandLoading,setBrandLoading]=useState(false);
- useEffect(()=>{supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)});const{data}=supabase.auth.onAuthStateChange((_event,next)=>{setSession(next);setLoading(false)});return()=>data.subscription.unsubscribe()},[]);
+ const{session,loading,callbackError}=useAuthSession();
+ const[email,setEmail]=useState(""),[sent,setSent]=useState(false),[error,setError]=useState(""),[toast,setToast]=useState(""),[section,setSection]=useState("Dashboard"),[history,setHistory]=useState<string[]>([]),[menu,setMenu]=useState(false),[brand,setBrand]=useState<TenantBrand>(FALLBACK_BRAND),[brandLoading,setBrandLoading]=useState(false);
+ useEffect(()=>{if(callbackError)setError(callbackError)},[callbackError]);
  useEffect(()=>{if(!session||session.user.app_metadata?.role!=="admin")return;setBrandLoading(true);void(async()=>{let organizationId=session.user.app_metadata?.organization_id as string|undefined;if(!organizationId){const{data:membership}=await supabase.from("organization_users").select("organization_id").eq("auth_user_id",session.user.id).limit(1).maybeSingle();organizationId=membership?.organization_id}if(!organizationId){setError("Your company workspace could not be found.");setBrandLoading(false);return}const{data,error}=await supabase.from("organizations").select("id,name,slug,program_name,logo_url,primary_color,accent_color,support_email,onboarding_steps,onboarding_completed_at").eq("id",organizationId).single();if(data)setBrand(data as TenantBrand);if(error)setError("Your company branding could not be loaded: "+error.message);setBrandLoading(false)})()},[session]);
  useEffect(()=>{if(brand.id&&!brand.onboarding_completed_at&&!onboardingOpened.current){onboardingOpened.current=true;setSection("Getting Started")}},[brand.id,brand.onboarding_completed_at]);
  useTenantBrandDom(brand,Boolean(session));
