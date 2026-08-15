@@ -168,7 +168,7 @@ export default function LiveMemberPortal({
         .single(),
       db
         .from("visits")
-        .select("*,visit_services(*)")
+        .select("*,visit_services!visit_services_visit_id_fkey(*)")
         .eq("member_id", member.id)
         .order("quarter"),
       db
