@@ -1,10 +1,9 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
+import {supabase as db} from "./supabase";
 import LocalDateTimeInput,{formatCareDateTime} from "./local-date-time-input";
 import "./schedule-admin.css";
 
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 const DAYS=["SUN","MON","TUE","WED","THU","FRI","SAT"],STATUSES=["unscheduled","scheduled","confirmed","on_the_way","in_progress","completed","cancelled"];
 type View="day"|"week"|"month";
 const dayKey=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;

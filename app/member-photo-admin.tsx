@@ -1,7 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
+import {supabase as db} from "./supabase";
 
 export default function MemberPhotoAdmin({member,property,visits,touchups,photos,reload,showToast}:any){
  const[target,setTarget]=useState("q1"),[stage,setStage]=useState("before"),[description,setDescription]=useState(""),[uploading,setUploading]=useState(false);

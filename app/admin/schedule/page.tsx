@@ -1,8 +1,8 @@
 "use client";
 import {useEffect,useState} from "react";
-import {createClient,type Session} from "@supabase/supabase-js";
+import type {Session} from "@supabase/supabase-js";
+import {supabase} from "../../supabase";
 import {FALLBACK_BRAND,useTenantBrandDom,type TenantBrand} from "../../tenant-brand";
-const supabase=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 export default function AdminSchedulePage(){
  const[session,setSession]=useState<Session|null>(null),[loading,setLoading]=useState(true),[brandLoading,setBrandLoading]=useState(false),[toast,setToast]=useState(""),[brand,setBrand]=useState<TenantBrand>(FALLBACK_BRAND);
  useEffect(()=>{supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)});const{data}=supabase.auth.onAuthStateChange((_event,next)=>{setSession(next);setLoading(false)});return()=>data.subscription.unsubscribe()},[]);

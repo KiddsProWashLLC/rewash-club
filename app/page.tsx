@@ -1,11 +1,11 @@
 "use client";
 import {useEffect,useState} from "react";
-import {createClient,type Session} from "@supabase/supabase-js";
+import type {Session} from "@supabase/supabase-js";
+import {supabase} from "./supabase";
 import LiveMemberPortal from "./live-member-portal";
 import MemberAgreements from "./member-agreements";
 import MarketingSite from "./marketing-site";
 import {FALLBACK_BRAND,useTenantBrandDom,type TenantBrand} from "./tenant-brand";
-const supabase=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 type MemberRecord={id:string;organization_id?:string;email:string;first_name:string;last_name:string;phone:string|null;member_number:string;status:string;onboarding_complete:boolean;notification_email:boolean;auth_user_id?:string|null;properties?:any[];memberships?:any[]};
 
 export default function Home({tenantSlug}:{tenantSlug?:string}={}){

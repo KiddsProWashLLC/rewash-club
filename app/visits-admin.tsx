@@ -2,9 +2,8 @@
 import "./visits-admin.css";
 import "./visits-dropdown-fix.css";
 import {useEffect,useMemo,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
+import {supabase as db} from "./supabase";
 import LocalDateTimeInput,{formatCareDateTime} from "./local-date-time-input";
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 const STATUSES=["unscheduled","scheduled","confirmed","on_the_way","in_progress","completed","cancelled"];
 const fmt=(d?:string|null)=>d?formatCareDateTime(d,{month:"short",day:"numeric",year:"numeric"}):"Date not set";
 

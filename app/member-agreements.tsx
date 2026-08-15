@@ -1,10 +1,9 @@
 "use client";
 import "./member-agreements.css";
 import {useEffect,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
+import {supabase as db} from "./supabase";
 import {CARE_SERVICES,CARE_TERMS,DEFAULT_BENEFITS,DEFAULT_SCHEDULE} from "./agreement-content";
 import {FALLBACK_BRAND,type TenantBrand} from "./tenant-brand";
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 const money=(n:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(n||0);
 export default function MemberAgreements({brand=FALLBACK_BRAND,member,show,onAccepted}:{brand?:TenantBrand;member:any;show:(s:string)=>void;onAccepted?:()=>void}){
  const[items,setItems]=useState<any[]>([]),[selected,setSelected]=useState<any>(null),[name,setName]=useState(member.first_name+" "+member.last_name),[agree,setAgree]=useState(false),[busy,setBusy]=useState(false);

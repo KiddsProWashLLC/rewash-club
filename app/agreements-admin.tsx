@@ -2,9 +2,8 @@
 import "./agreements-admin.css";
 import "./agreements-filters.css";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
+import {supabase as db} from "./supabase";
 import {CARE_SERVICES,CARE_TERMS,DEFAULT_BENEFITS,DEFAULT_SCHEDULE} from "./agreement-content";
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 const money=(n:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(n||0);
 const monthly=(a:any)=>Number(a.recurring_amount||0)*({monthly:1,quarterly:1/3,annual:1/12}[a.billing_frequency as "monthly"]||1);
 const annual=(a:any)=>a.annual_recurring_value===""||a.annual_recurring_value==null?monthly(a)*12:Number(a.annual_recurring_value);

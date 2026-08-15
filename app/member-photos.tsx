@@ -1,7 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
+import {supabase as db} from "./supabase";
 
 export default function MemberPhotos({photos}:any){
  const[visits,setVisits]=useState<any[]>([]),[touchups,setTouchups]=useState<any[]>([]);

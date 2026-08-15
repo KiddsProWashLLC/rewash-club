@@ -11,11 +11,8 @@ import "./photo-sections.css";
 import MemberPhotos from "./member-photos";
 import { formatCareDateTime } from "./local-date-time-input";
 import { useEffect, useMemo, useState } from "react";
-import { createClient, type Session } from "@supabase/supabase-js";
-const db = createClient(
-  "https://fnanozxzisjryotyntwl.supabase.co",
-  "sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg",
-);
+import type { Session } from "@supabase/supabase-js";
+import { supabase as db } from "./supabase";
 const NAV = [
   ["Dashboard", "⌂"],
   ["Visits", "⌁"],

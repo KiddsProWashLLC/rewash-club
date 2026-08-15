@@ -2,10 +2,9 @@
 import "./today-operations.css";
 import "./today-operations-undo.css";
 import {useEffect,useMemo,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
+import {supabase as db} from "./supabase";
 import {formatCareDateTime} from "./local-date-time-input";
 
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 const EASTERN="America/New_York";
 const statusLabel=(value:string)=>value.replaceAll("_"," ").replace(/\b\w/g,x=>x.toUpperCase());
 const memberName=(visit:any)=>`${visit.members?.first_name||""} ${visit.members?.last_name||""}`.trim()||"Service-plan member";

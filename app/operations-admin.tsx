@@ -1,9 +1,8 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
+import {supabase as db} from "./supabase";
 import "./operations-admin.css";
 
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 const TOUCH_STATUSES=["received","reviewing","approved","scheduled","on_the_way","in_progress","completed","declined","paid_service_recommended"];
 const fmt=(d:string)=>d?new Date(d).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"—";
 

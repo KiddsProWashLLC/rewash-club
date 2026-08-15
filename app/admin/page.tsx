@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {createClient,type Session} from "@supabase/supabase-js";
+import type {Session} from "@supabase/supabase-js";
+import {supabase} from "../supabase";
 import AdminWorkspace from "../admin-workspace";
 import HealthAdmin from "../health-admin";
 import AdminDashboard from "../admin-dashboard";
@@ -14,7 +15,6 @@ import ScheduleAdmin from "../schedule-admin";
 import TodayOperations from "../today-operations";
 import {FALLBACK_BRAND,initials,useTenantBrandDom,type TenantBrand} from "../tenant-brand";
 
-const supabase=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 const NAV=[["Getting Started","◎"],["Dashboard","⌂"],["Today","▶"],["Schedule","▦"],["Members","⚙"],["Agreements","▤"],["Visits","⌁"],["Operations","◌"],["Home Health","♥"],["Templates","◇"],["Workspace","✦"]];
 
 export default function AdminPage(){

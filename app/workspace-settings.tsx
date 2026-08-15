@@ -1,7 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
-const supabase=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
+import {supabase} from "./supabase";
 type Workspace={id:string;name:string;slug:string;program_name:string;logo_url:string|null;primary_color:string;accent_color:string;support_email:string|null;custom_domain:string|null};
 
 export default function WorkspaceSettings({organizationId,showToast,onBrandChange}:{organizationId:string;showToast:(message:string)=>void;onBrandChange?:(workspace:Workspace)=>void}){

@@ -3,8 +3,7 @@ import "./health-admin.css";
 import "./health-admin-v2.css";
 import "./health-admin-v3.css";
 import {useEffect,useMemo,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
+import {supabase as db} from "./supabase";
 const AREAS=["Siding","Roof","Gutters","Concrete","Windows","Deck / Fence"];
 export default function HealthAdmin({showToast}:{showToast:(s:string)=>void}){
  const[members,setMembers]=useState<any[]>([]),[memberId,setMemberId]=useState(""),[property,setProperty]=useState<any>(null),[items,setItems]=useState<any[]>([]),[areas,setAreas]=useState<string[]>(AREAS),[form,setForm]=useState({summary:"",watch_title:"",watch_note:""});

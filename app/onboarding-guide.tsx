@@ -1,9 +1,8 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {createClient} from "@supabase/supabase-js";
+import {supabase} from "./supabase";
 import type {TenantBrand} from "./tenant-brand";
 
-const supabase=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 type StepKey="branding"|"program"|"visits"|"agreement"|"touchups"|"rewards"|"preview"|"first_member";
 type Step={key:StepKey;number:string;title:string;description:string;action:string;destination:string;automatic?:boolean};
 const STEPS:Step[]=[

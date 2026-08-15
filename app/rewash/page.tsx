@@ -1,8 +1,8 @@
 "use client";
 import {useEffect,useState} from "react";
-import {createClient,type Session} from "@supabase/supabase-js";
+import type {Session} from "@supabase/supabase-js";
+import {supabase as db} from "../supabase";
 import "./rewash-owner.css";
-const db=createClient("https://fnanozxzisjryotyntwl.supabase.co","sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg");
 const PLATFORM_OWNER_EMAIL="kiddsprowash@gmail.com";
 type PilotStatus="invited"|"signed_in"|"setup_started"|"ready";
 type Org={id:string;name:string;slug:string;program_name:string;subscription_status:string;support_email:string;created_at:string;pilot_status?:PilotStatus;last_sign_in_at?:string|null};
