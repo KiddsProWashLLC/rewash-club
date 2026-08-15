@@ -65,11 +65,11 @@
 }
 .showcase-card-mark img {
   position: absolute;
-  width: 170px;
-  height: 170px;
+  width: 170px !important;
+  height: 170px !important;
   left: -41px;
   top: -43px;
-  max-width: none;
+  max-width: none !important;
   transform: none;
 }
 .showcase-frame .ops-kpis article > i,
