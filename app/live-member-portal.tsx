@@ -144,6 +144,7 @@ export default function LiveMemberPortal({
   signOut: () => void;
 }) {
   const [page, setPage] = useState("Dashboard"),
+    [pageHistory, setPageHistory] = useState<string[]>([]),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [photos, setPhotos] = useState<any[]>([]),
@@ -343,7 +344,18 @@ export default function LiveMemberPortal({
       setTimeout(() => setToast(""), 2500);
     },
     go = (p: string) => {
+      if (p === "Dashboard") setPageHistory([]);
+      else if (p !== page) setPageHistory((items) => [...items, page]);
       setPage(p);
+      setSelected(null);
+      setMenu(false);
+      setPanels({ messages: false, notices: false });
+      window.scrollTo(0, 0);
+    },
+    goBack = () => {
+      const previous = pageHistory.at(-1) || "Dashboard";
+      setPageHistory((items) => items.slice(0, -1));
+      setPage(previous);
       setSelected(null);
       setMenu(false);
       setPanels({ messages: false, notices: false });
@@ -467,7 +479,7 @@ export default function LiveMemberPortal({
           </div>
         </header>
         <div className="live-page">
-          {page !== "Dashboard" && !selected && <button className="member-page-back" onClick={() => go("Dashboard")}><i>←</i><span>Dashboard</span></button>}
+          {page !== "Dashboard" && !selected && <button className="member-page-back" onClick={goBack}><i>←</i><span>Back to {pageHistory.at(-1) || "Dashboard"}</span></button>}
           {page === "Dashboard" && (
             <Dashboard
               member={member}
@@ -479,8 +491,10 @@ export default function LiveMemberPortal({
               brand={brand}
               go={go}
               openVisit={(v: any) => {
+                if (page !== "Visits") setPageHistory((items) => [...items, page]);
                 setSelected(v);
                 setPage("Visits");
+                window.scrollTo(0, 0);
               }}
             />
           )}
