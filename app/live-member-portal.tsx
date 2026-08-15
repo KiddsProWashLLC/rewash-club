@@ -8,6 +8,7 @@ import MemberAgreements from "./member-agreements";
 import {FALLBACK_BRAND,initials,type TenantBrand} from "./tenant-brand";
 import "./rewards-polish.css";
 import "./photo-sections.css";
+import "./service-plan-custom.css";
 import MemberPhotos from "./member-photos";
 import { formatCareDateTime } from "./local-date-time-input";
 import { useEffect, useMemo, useState } from "react";
@@ -767,9 +768,9 @@ function Visits({ visits, selected, setSelected, property, go }: any) {
             </h2>
             {selected.visit_services?.length ? (
               selected.visit_services.map((s: any) => (
-                <div className="live-check" key={s.id}>
+                <div className={`live-check ${s.deferred_reason?"deferred":""}`} key={s.id}>
                   <i>{s.completed ? "✓" : "○"}</i>
-                  <span>{s.service_name}</span>
+                  <div><span>{s.service_name}</span>{s.deferred_reason&&<small>Moved from an earlier visit: {s.deferred_reason}</small>}</div>
                 </div>
               ))
             ) : (
