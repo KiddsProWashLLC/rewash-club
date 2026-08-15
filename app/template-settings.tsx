@@ -1,29 +1,317 @@
 "use client";
 import "./template-service-editor.css";
-import {useEffect,useState} from "react";
-import {supabase as db} from "./supabase";
+import "./template-schedule-labels.css";
+import { useEffect, useState } from "react";
+import { supabase as db } from "./supabase";
 
-const lines=(value:string)=>value.split("\n").map(item=>item.trim()).filter(Boolean);
+const lines = (value: string) =>
+  value
+    .split("\n")
+    .map((item) => item.trim())
+    .filter(Boolean);
 
-function QuarterServices({quarter,services,onChange}:{quarter:number;services:string[];onChange:(services:string[])=>void}){
- const[value,setValue]=useState("");
- const add=()=>{const name=value.trim();if(!name||services.some(item=>item.toLowerCase()===name.toLowerCase()))return;onChange([...services,name]);setValue("")};
- return <div className="template-service-editor">
-  <div className="template-service-list">{services.map((service,index)=><div key={`${service}-${index}`}><span>{service}</span><button type="button" aria-label={`Remove ${service} from quarter ${quarter}`} onClick={()=>onChange(services.filter((_,i)=>i!==index))}>Remove</button></div>)}{!services.length&&<small>No services added to this visit.</small>}</div>
-  <div className="template-service-add"><input value={value} placeholder="New service name" onChange={e=>setValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add()}}}/><button type="button" onClick={add} disabled={!value.trim()}>+ Add service</button></div>
- </div>
+function QuarterServices({
+  quarter,
+  services,
+  onChange,
+}: {
+  quarter: number;
+  services: string[];
+  onChange: (services: string[]) => void;
+}) {
+  const [value, setValue] = useState("");
+  const add = () => {
+    const name = value.trim();
+    if (
+      !name ||
+      services.some((item) => item.toLowerCase() === name.toLowerCase())
+    )
+      return;
+    onChange([...services, name]);
+    setValue("");
+  };
+  return (
+    <div className="template-service-editor">
+      <div className="template-service-list">
+        {services.map((service, index) => (
+          <div key={`${service}-${index}`}>
+            <span>{service}</span>
+            <button
+              type="button"
+              aria-label={`Remove ${service} from quarter ${quarter}`}
+              onClick={() => onChange(services.filter((_, i) => i !== index))}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        {!services.length && <small>No services added to this visit.</small>}
+      </div>
+      <div className="template-service-add">
+        <input
+          value={value}
+          placeholder="New service name"
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <button type="button" onClick={add} disabled={!value.trim()}>
+          + Add service
+        </button>
+      </div>
+    </div>
+  );
 }
 
-export default function TemplateSettings({organizationId,programName,showToast}:{organizationId:string;programName:string;showToast:(message:string)=>void}){
- const[form,setForm]=useState<any>(null),[saving,setSaving]=useState(false),[error,setError]=useState("");
- useEffect(()=>{if(!organizationId)return;db.from("organization_templates").select("*").eq("organization_id",organizationId).maybeSingle().then(async result=>{if(result.error){setError(result.error.message);return}if(result.data){setForm(result.data);return}const{data,error}=await db.from("organization_templates").insert({organization_id:organizationId}).select().single();if(error)setError(error.message);else setForm(data)})},[organizationId]);
- const set=(key:string,value:any)=>setForm((current:any)=>({...current,[key]:value}));
- const save=async(event:React.FormEvent)=>{event.preventDefault();setSaving(true);const{error}=await db.from("organization_templates").upsert({...form,organization_id:organizationId,updated_at:new Date().toISOString()});setSaving(false);if(error)return setError(error.message);setError("");showToast(`${programName} starter template saved`)};
- if(!form)return <section className="template-settings"><p className="eyebrow">COMPANY TEMPLATE</p><h1>{error||"Loading starter template…"}</h1></section>;
- return <section className="template-settings"><div className="section-heading"><div><p className="eyebrow">REWASH CLUB · COMPANY TEMPLATE</p><h1>Build your service-plan playbook.</h1><p>These defaults apply to new agreements and members. Existing customer records are never overwritten.</p></div><span className="saas-badge">{programName.toUpperCase()}</span></div><form onSubmit={save}><div className="template-grid">
-  <article><p>01 · QUARTERLY VISITS</p><h2>Visit names and services</h2>{[0,1,2,3].map(index=>{const quarter=String(index+1);return <div className="template-visit" key={quarter}><label>Q{quarter} name<input value={form.visit_titles?.[index]||""} onChange={e=>{const next=[...(form.visit_titles||[])];next[index]=e.target.value;set("visit_titles",next)}}/></label><label>Included services <small>Add or remove services for this quarter</small><QuarterServices quarter={index+1} services={form.visit_services?.[quarter]||[]} onChange={services=>set("visit_services",{...form.visit_services,[quarter]:services})}/></label></div>})}</article>
-  <article><p>02 · MEMBER BENEFITS</p><h2>Touch-ups and rewards</h2><div className="template-pair"><label>Touch-ups per month<input type="number" min="0" max="12" value={form.touchup_limit_per_month} onChange={e=>set("touchup_limit_per_month",Number(e.target.value))}/></label><label>Time allowance (minutes)<input type="number" min="15" max="480" step="15" value={form.touchup_duration_minutes} onChange={e=>set("touchup_duration_minutes",Number(e.target.value))}/></label></div><label>Included benefits <small>One per line</small><textarea rows={5} value={(form.included_benefits||[]).join("\n")} onChange={e=>set("included_benefits",lines(e.target.value))}/></label><label>Rewards <small>One per line</small><textarea rows={5} value={(form.rewards||[]).join("\n")} onChange={e=>set("rewards",lines(e.target.value))}/></label></article>
-  <article><p>03 · AGREEMENT</p><h2>Default customer terms</h2><label>Agreement terms<textarea rows={16} value={form.agreement_terms||""} onChange={e=>set("agreement_terms",e.target.value)}/></label></article>
-  <article><p>04 · PROPERTY HEALTH</p><h2>Assessment categories</h2><label>Six member-facing areas <small>One per line</small><textarea rows={10} value={(form.health_categories||[]).join("\n")} onChange={e=>set("health_categories",lines(e.target.value).slice(0,6))}/></label><div className="template-note">Keep six categories so the overall property score remains an even average.</div></article>
- </div>{error&&<div className="auth-error">{error}</div>}<div className="template-save"><span>Changes affect future members and agreements.</span><button className="primary" disabled={saving}>{saving?"Saving template…":"Save company template"}</button></div></form></section>
+export default function TemplateSettings({
+  organizationId,
+  programName,
+  showToast,
+}: {
+  organizationId: string;
+  programName: string;
+  showToast: (message: string) => void;
+}) {
+  const [form, setForm] = useState<any>(null),
+    [saving, setSaving] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    if (!organizationId) return;
+    db.from("organization_templates")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .maybeSingle()
+      .then(async (result) => {
+        if (result.error) {
+          setError(result.error.message);
+          return;
+        }
+        if (result.data) {
+          setForm(result.data);
+          return;
+        }
+        const { data, error } = await db
+          .from("organization_templates")
+          .insert({ organization_id: organizationId })
+          .select()
+          .single();
+        if (error) setError(error.message);
+        else setForm(data);
+      });
+  }, [organizationId]);
+  const set = (key: string, value: any) =>
+    setForm((current: any) => ({ ...current, [key]: value }));
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    const { error } = await db
+      .from("organization_templates")
+      .upsert({
+        ...form,
+        organization_id: organizationId,
+        updated_at: new Date().toISOString(),
+      });
+    setSaving(false);
+    if (error) return setError(error.message);
+    setError("");
+    showToast(`${programName} starter template saved`);
+  };
+  if (!form)
+    return (
+      <section className="template-settings">
+        <p className="eyebrow">COMPANY TEMPLATE</p>
+        <h1>{error || "Loading starter template…"}</h1>
+      </section>
+    );
+  return (
+    <section className="template-settings">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">REWASH CLUB · COMPANY TEMPLATE</p>
+          <h1>Build your service-plan playbook.</h1>
+          <p>
+            These defaults apply to new agreements and members. Existing
+            customer records are never overwritten.
+          </p>
+        </div>
+        <span className="saas-badge">{programName.toUpperCase()}</span>
+      </div>
+      <form onSubmit={save}>
+        <div className="template-grid">
+          <article>
+            <p>01 · QUARTERLY VISITS</p>
+            <h2>Visit names and services</h2>
+            <div className="template-schedule-labels">
+              <div>
+                <b>Schedule labels</b>
+                <small>
+                  Optional: keep Q1–Q4 or use names such as Spring, Summer,
+                  Fall, and Winter.
+                </small>
+              </div>
+              {[0, 1, 2, 3].map((index) => (
+                <label key={index}>
+                  Visit {index + 1}
+                  <input
+                    value={
+                      form.visit_services?._labels?.[index] || `Q${index + 1}`
+                    }
+                    onChange={(e) => {
+                      const labels = [
+                        ...(form.visit_services?._labels || [
+                          "Q1",
+                          "Q2",
+                          "Q3",
+                          "Q4",
+                        ]),
+                      ];
+                      labels[index] = e.target.value;
+                      set("visit_services", {
+                        ...form.visit_services,
+                        _labels: labels,
+                      });
+                    }}
+                  />
+                </label>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  set("visit_services", {
+                    ...form.visit_services,
+                    _labels: ["Q1", "Q2", "Q3", "Q4"],
+                  })
+                }
+              >
+                Reset to Q1–Q4
+              </button>
+            </div>
+            {[0, 1, 2, 3].map((index) => {
+              const quarter = String(index + 1),
+                label = form.visit_services?._labels?.[index] || `Q${quarter}`;
+              return (
+                <div className="template-visit" key={quarter}>
+                  <label>
+                    {label} visit title
+                    <input
+                      value={form.visit_titles?.[index] || ""}
+                      onChange={(e) => {
+                        const next = [...(form.visit_titles || [])];
+                        next[index] = e.target.value;
+                        set("visit_titles", next);
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Included services{" "}
+                    <small>Add or remove services for {label}</small>
+                    <QuarterServices
+                      quarter={index + 1}
+                      services={form.visit_services?.[quarter] || []}
+                      onChange={(services) =>
+                        set("visit_services", {
+                          ...form.visit_services,
+                          [quarter]: services,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+              );
+            })}
+          </article>
+          <article>
+            <p>02 · MEMBER BENEFITS</p>
+            <h2>Touch-ups and rewards</h2>
+            <div className="template-pair">
+              <label>
+                Touch-ups per month
+                <input
+                  type="number"
+                  min="0"
+                  max="12"
+                  value={form.touchup_limit_per_month}
+                  onChange={(e) =>
+                    set("touchup_limit_per_month", Number(e.target.value))
+                  }
+                />
+              </label>
+              <label>
+                Time allowance (minutes)
+                <input
+                  type="number"
+                  min="15"
+                  max="480"
+                  step="15"
+                  value={form.touchup_duration_minutes}
+                  onChange={(e) =>
+                    set("touchup_duration_minutes", Number(e.target.value))
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              Included benefits <small>One per line</small>
+              <textarea
+                rows={5}
+                value={(form.included_benefits || []).join("\n")}
+                onChange={(e) =>
+                  set("included_benefits", lines(e.target.value))
+                }
+              />
+            </label>
+            <label>
+              Rewards <small>One per line</small>
+              <textarea
+                rows={5}
+                value={(form.rewards || []).join("\n")}
+                onChange={(e) => set("rewards", lines(e.target.value))}
+              />
+            </label>
+          </article>
+          <article>
+            <p>03 · AGREEMENT</p>
+            <h2>Default customer terms</h2>
+            <label>
+              Agreement terms
+              <textarea
+                rows={16}
+                value={form.agreement_terms || ""}
+                onChange={(e) => set("agreement_terms", e.target.value)}
+              />
+            </label>
+          </article>
+          <article>
+            <p>04 · PROPERTY HEALTH</p>
+            <h2>Assessment categories</h2>
+            <label>
+              Six member-facing areas <small>One per line</small>
+              <textarea
+                rows={10}
+                value={(form.health_categories || []).join("\n")}
+                onChange={(e) =>
+                  set("health_categories", lines(e.target.value).slice(0, 6))
+                }
+              />
+            </label>
+            <div className="template-note">
+              Keep six categories so the overall property score remains an even
+              average.
+            </div>
+          </article>
+        </div>
+        {error && <div className="auth-error">{error}</div>}
+        <div className="template-save">
+          <span>Changes affect future members and agreements.</span>
+          <button className="primary" disabled={saving}>
+            {saving ? "Saving template…" : "Save company template"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
 }
