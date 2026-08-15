@@ -1,0 +1,70 @@
+.tour-side .tour-mark {
+  height: 76px;
+  border-bottom: 1px solid #ffffff20;
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  overflow: visible;
+}
+.tour-side .tour-mark > span {
+  position: relative;
+  display: block;
+  width: 166px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #fff;
+}
+.tour-side .tour-mark img {
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  left: 28px;
+  top: -24px;
+  max-width: none;
+  filter: none;
+}
+.member-home-content { padding-top: 24px; }
+.member-title { margin-bottom: 16px; }
+.member-active { background: #e8f7ed !important; color: #278050; font-size: 8px !important; font-weight: 900 !important; }
+.member-hero { display: grid; grid-template-columns: 1.55fr .75fr; gap: 14px; margin-bottom: 14px; }
+.member-hero > article { border-radius: 18px; padding: 21px 24px; background: linear-gradient(135deg,#111820,#176f80); color: #fff; }
+.member-hero > article > small { color: #bff05a; font-size: 8px; letter-spacing: .1em; font-weight: 900; }
+.member-hero > article h2 { font-size: 27px; margin: 11px 0 3px; }
+.member-hero > article h3 { font-size: 14px; margin: 0 0 10px; }
+.member-hero > article > span { display: inline-block; background: #ffffff1f; border-radius: 99px; padding: 6px 9px; font-size: 7px; font-weight: 900; }
+.member-hero > article > div { display: flex; gap: 7px; margin: 13px 0; }
+.member-hero > article > div b { background: #ffffff16; border: 1px solid #ffffff28; border-radius: 7px; padding: 7px; font-size: 8px; }
+.member-hero > article button { border: 0; background: #16a9c2; color: #fff; border-radius: 8px; padding: 9px 12px; font-size: 8px; font-weight: 900; }
+.member-hero > aside { border-radius: 18px; background: #fff; border: 1px solid #dbe5e7; padding: 19px; }
+.member-card-logo { position: relative; width: 150px; height: 72px; overflow: hidden; }
+.member-card-logo img { position: absolute; width: 130px; height: 130px; left: 10px; top: -29px; }
+.member-hero > aside > small { font-size: 7px; letter-spacing: .12em; color: #1595ad; font-weight: 900; }
+.member-hero > aside h2 { font-size: 20px; margin: 8px 0; }
+.member-hero > aside p { font-size: 9px; color: #7d9196; }
+.member-kpis { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 14px; }
+.member-kpis article { background: #fff; border: 1px solid #dbe5e7; border-radius: 14px; padding: 14px; }
+.member-kpis small { font-size: 7px; letter-spacing: .1em; color: #73888d; font-weight: 900; }
+.member-kpis b { display: block; font-size: 22px; margin: 6px 0; }
+.member-kpis span { font-size: 8px; color: #829398; }
+.member-year > div { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px; padding-top: 12px; }
+.member-year > div article { background: #f4f8f8; border-radius: 10px; padding: 12px; }
+.member-year > div article > * { display: block; }
+.member-year > div b { font-size: 9px; color: #1595ad; }
+.member-year > div span { font-size: 11px; font-weight: 850; margin: 6px 0; }
+.member-year > div small { font-size: 8px; color: #7c9095; }
+.dashboard-content { padding-top: 30px; }
+.dashboard-kpis { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 15px; }
+.dashboard-kpis article { background: #fff; border: 1px solid #dbe5e7; border-radius: 15px; padding: 17px; }
+.dashboard-kpis small { font-size: 7px; letter-spacing: .11em; color: #72868b; font-weight: 900; }
+.dashboard-kpis b { display: block; font-size: 28px; margin: 8px 0; }
+.dashboard-kpis span { font-size: 8px; color: #819398; }
+.dashboard-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.dashboard-row { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid #edf1f2; }
+.dashboard-row i { font-style: normal; background: #e8f6f8; color: #118ca4; border-radius: 8px; padding: 10px 7px; text-align: center; font-size: 8px; font-weight: 900; }
+.dashboard-row div > * { display: block; }
+.dashboard-row b { font-size: 12px; }
+.dashboard-row small { color: #829398; font-size: 8px; margin-top: 4px; }
+.dashboard-row em { font-style: normal; color: #398060; font-size: 7px; font-weight: 900; }
+.dashboard-link { width: 100%; border: 0; background: #f1f7f8; color: #118ca4; border-radius: 8px; padding: 10px; margin-top: 10px; font-size: 8px; font-weight: 900; }
