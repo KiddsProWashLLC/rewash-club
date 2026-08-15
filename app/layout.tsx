@@ -8,7 +8,6 @@ import "./logo-uploader.css";
 import "./tenant-theme.css";
 import "./onboarding-guide.css";
 import "./template-settings.css";
-import LegacyHostRedirect from "./legacy-host-redirect";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://rewashclub.com"),
@@ -24,5 +23,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body><LegacyHostRedirect/>{children}</body></html>;
+  return <html lang="en"><head><script dangerouslySetInnerHTML={{__html:`(function(){var h=location.hostname.toLowerCase();if(h.endsWith('.chatgpt.site')){var u=new URL(location.href);u.protocol='https:';u.host='app.rewashclub.com';location.replace(u.toString())}})();`}}/></head><body>{children}</body></html>;
 }
