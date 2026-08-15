@@ -5,11 +5,11 @@ import "./demo.css";
 
 const pages = [
   {name:"Dashboard",area:"Admin",image:"/rewash-admin-dashboard.png",title:"Start with a clear command center.",copy:"See today’s visits, missed work, open touch-ups, and member messages the moment you sign in.",path:"admin · dashboard",spot:"38% 37%"},
-  {name:"Today",area:"Admin",image:"/rewash-admin-dashboard.png",title:"Move every job through the day.",copy:"Crews can mark on the way, start work, complete services, and keep every customer update connected.",path:"admin · today",spot:"45% 68%"},
-  {name:"Schedule",area:"Admin",image:"/rewash-admin-dashboard.png",title:"Know what is scheduled—and what is not.",copy:"Quarterly visits, overdue work, and jobs needing dates stay visible so recurring revenue never gets forgotten.",path:"admin · schedule",spot:"77% 67%"},
+  {name:"Today",area:"Admin",image:"/rewash-today.png",title:"Move every job through the day.",copy:"Crews can mark on the way, start work, complete services, and keep every customer update connected.",path:"admin · today",spot:"50% 65%"},
+  {name:"Schedule",area:"Admin",image:"/rewash-schedule.png",title:"Know what is scheduled—and what is not.",copy:"Quarterly visits, overdue work, and jobs needing dates stay visible so recurring revenue never gets forgotten.",path:"admin · schedule",spot:"55% 56%"},
   {name:"Agreements",area:"Admin",image:"/rewash-agreements.png",title:"Turn a plan into signed recurring revenue.",copy:"Create pricing, send the service agreement, follow acceptance, and understand MRR and ARR from the real agreement workspace.",path:"admin · agreements",spot:"71% 49%"},
   {name:"Member home",area:"Member",image:"/rewash-member-portal.png",title:"Make the plan feel valuable all year.",copy:"Members instantly see their next visit, completed work, home health, rewards, and available touch-ups.",path:"member · home",spot:"52% 42%"},
-  {name:"Photos & reports",area:"Member",image:"/rewash-member-portal.png",title:"Prove the work after every visit.",copy:"Service photos, descriptions, checklists, and published reports give members a permanent record of the care delivered.",path:"member · visits & photos",spot:"19% 31%"},
+  {name:"Photos & reports",area:"Member",image:"/rewash-photos.png",title:"Prove the work after every visit.",copy:"Service photos, descriptions, checklists, and published reports give members a permanent record of the service delivered.",path:"member · visits & photos",spot:"70% 67%"},
 ] as const;
 
 export default function DemoPage(){
