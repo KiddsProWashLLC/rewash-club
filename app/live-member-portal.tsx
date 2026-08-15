@@ -10,6 +10,8 @@ import "./rewards-polish.css";
 import "./photo-sections.css";
 import "./service-plan-custom.css";
 import MemberPhotos from "./member-photos";
+import MemberServiceApprovals from "./member-service-approvals";
+import ServiceMovementHistory from "./service-movement-history";
 import { formatCareDateTime } from "./local-date-time-input";
 import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
@@ -498,6 +500,7 @@ export default function LiveMemberPortal({
           )}
           {page === "Visits" && (
             <Visits
+              memberId={member.id}
               visits={visits}
               selected={selected}
               setSelected={setSelected}
@@ -646,7 +649,7 @@ function Dashboard({
             <span>{visitStatus(upcoming).toUpperCase()}</span>
             <div>
               {services.map((s: any) => (
-                <small key={s.id}>✓ {s.service_name}</small>
+                <small key={s.id}>{s.approval_status==="pending"?"◷ Pending approval":"✓"} {s.service_name}</small>
               ))}
             </div>
             <button onClick={() => openVisit(upcoming)}>View visit →</button>
@@ -670,6 +673,7 @@ function Dashboard({
           </div>
         </article>
       </div>
+      <MemberServiceApprovals memberId={member.id} programName={brand.program_name}/>
       <div className="live-kpis">
         <article>
           <small>VISITS COMPLETE</small>
@@ -729,7 +733,7 @@ function Dashboard({
     </>
   );
 }
-function Visits({ visits, selected, setSelected, property, go }: any) {
+function Visits({ memberId, visits, selected, setSelected, property, go }: any) {
   if (selected)
     return (
       <section>
@@ -770,7 +774,7 @@ function Visits({ visits, selected, setSelected, property, go }: any) {
               selected.visit_services.map((s: any) => (
                 <div className={`live-check ${s.deferred_reason?"deferred":""}`} key={s.id}>
                   <i>{s.completed ? "✓" : "○"}</i>
-                  <div><span>{s.service_name}</span>{s.deferred_reason&&<small>Moved from an earlier visit: {s.deferred_reason}</small>}</div>
+                  <div><span>{s.service_name}</span>{s.approval_status==="pending"&&<small>Pending your approval · {s.price_delta_cents>0?"+":"−"}${(Math.abs(s.price_delta_cents)/100).toFixed(2)}</small>}{s.deferred_reason&&<small>Moved from an earlier visit: {s.deferred_reason}</small>}</div>
                 </div>
               ))
             ) : (
@@ -833,6 +837,7 @@ function Visits({ visits, selected, setSelected, property, go }: any) {
           />
         )}
       </div>
+      <ServiceMovementHistory memberId={memberId} visits={visits} memberView/>
     </section>
   );
 }
