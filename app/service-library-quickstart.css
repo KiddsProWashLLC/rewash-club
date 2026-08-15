@@ -1,0 +1,22 @@
+.library-quickstart {
+  margin: 14px 0;
+  padding: 15px;
+  border: 1px solid color-mix(in srgb, var(--tenant-primary, #078da7) 18%, white);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--tenant-primary, #078da7) 7%, white);
+}
+
+.library-quickstart > b,
+.library-quickstart > span { display: block; }
+.library-quickstart > b { color: #315761; font-size: 13px; }
+.library-quickstart > span { margin-top: 4px; color: #71868b; font-size: 10px; }
+.library-quickstart > div { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
+.library-quickstart button {
+  border: 1px solid color-mix(in srgb, var(--tenant-primary, #078da7) 24%, white);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--tenant-primary, #078da7);
+  padding: 9px 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
