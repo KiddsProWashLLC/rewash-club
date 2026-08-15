@@ -3,58 +3,26 @@
 import { useState } from "react";
 import "./demo.css";
 
-const views = {
-  admin: {
-    label: "Admin workspace",
-    image: "/rewash-admin-dashboard.png",
-    steps: [
-      ["Today at a glance", "See visits, missed work, touch-ups, and messages without hunting through menus."],
-      ["Run the route", "Open today’s jobs, update status, complete checklists, and keep the office informed."],
-      ["Know what needs attention", "Upcoming visits and exceptions stay visible so recurring work never slips."],
-    ],
-  },
-  member: {
-    label: "Member portal",
-    image: "/rewash-member-portal.png",
-    steps: [
-      ["Make the plan feel valuable", "Members immediately see their next service, completed visits, and year-round benefits."],
-      ["Keep everything together", "Reports, photos, touch-ups, rewards, and agreements live in one branded home."],
-      ["Give customers confidence", "Clear visit status and service details reduce questions while making the experience feel premium."],
-    ],
-  },
-} as const;
+const pages = [
+  {name:"Dashboard",area:"Admin",image:"/rewash-admin-dashboard.png",title:"Start with a clear command center.",copy:"See today’s visits, missed work, open touch-ups, and member messages the moment you sign in.",path:"admin · dashboard",spot:"38% 37%"},
+  {name:"Today",area:"Admin",image:"/rewash-admin-dashboard.png",title:"Move every job through the day.",copy:"Crews can mark on the way, start work, complete services, and keep every customer update connected.",path:"admin · today",spot:"45% 68%"},
+  {name:"Schedule",area:"Admin",image:"/rewash-admin-dashboard.png",title:"Know what is scheduled—and what is not.",copy:"Quarterly visits, overdue work, and jobs needing dates stay visible so recurring revenue never gets forgotten.",path:"admin · schedule",spot:"77% 67%"},
+  {name:"Agreements",area:"Admin",image:"/rewash-admin-dashboard.png",title:"Turn a plan into signed recurring revenue.",copy:"Create pricing, send the service agreement, follow acceptance, and understand MRR and ARR from one workspace.",path:"admin · agreements",spot:"14% 43%"},
+  {name:"Member home",area:"Member",image:"/rewash-member-portal.png",title:"Make the plan feel valuable all year.",copy:"Members instantly see their next visit, completed work, home health, rewards, and available touch-ups.",path:"member · home",spot:"52% 42%"},
+  {name:"Photos & reports",area:"Member",image:"/rewash-member-portal.png",title:"Prove the work after every visit.",copy:"Service photos, descriptions, checklists, and published reports give members a permanent record of the care delivered.",path:"member · visits & photos",spot:"19% 31%"},
+] as const;
 
-export default function DemoPage() {
-  const [view, setView] = useState<keyof typeof views>("admin");
-  const [step, setStep] = useState(0);
-  const current = views[view];
-  const changeView = (next: keyof typeof views) => { setView(next); setStep(0); };
-  return <main className="demo-page">
-    <header className="demo-topbar">
-      <a href="/" className="demo-brand"><img src="/rewash-club-logo.png" alt="ReWash Club"/></a>
-      <div><span>INTERACTIVE PRODUCT TOUR</span><b>Explore ReWash Club</b></div>
-      <a href="/">← Back to website</a>
-    </header>
-    <section className="demo-intro">
-      <div><p>NO LOGIN · NO REAL CUSTOMER DATA</p><h1>See how the whole experience fits together.</h1></div>
-      <div className="demo-switch" role="tablist" aria-label="Demo view">
-        {(Object.keys(views) as (keyof typeof views)[]).map(key => <button role="tab" aria-selected={view===key} className={view===key?"active":""} onClick={()=>changeView(key)} key={key}>{views[key].label}</button>)}
-      </div>
-    </section>
-    <section className="demo-stage">
-      <div className="demo-browser">
-        <header><i/><i/><i/><span>app.rewashclub.com · demo</span></header>
-        <img src={current.image} alt={`${current.label} demo`}/>
-        <button className={`demo-hotspot spot-${step+1}`} aria-label={`Tour point ${step+1}`} onClick={()=>setStep((step+1)%current.steps.length)}>{step+1}</button>
-      </div>
-      <aside className="demo-guide">
-        <p>{current.label.toUpperCase()} · {step+1} OF {current.steps.length}</p>
-        <h2>{current.steps[step][0]}</h2>
-        <span>{current.steps[step][1]}</span>
-        <div>{current.steps.map((_,i)=><button aria-label={`Open step ${i+1}`} className={i===step?"active":""} onClick={()=>setStep(i)} key={i}>{i+1}</button>)}</div>
-        <button className="demo-next" onClick={()=>setStep((step+1)%current.steps.length)}>Next highlight →</button>
-      </aside>
-    </section>
-    <footer className="demo-footer"><div><p>Ready to see it with your own brand?</p><h2>Launch a pilot workspace.</h2></div><a href="mailto:kiddsprowash@gmail.com?subject=ReWash%20Club%20Pilot">Request pilot access →</a></footer>
-  </main>;
+export default function DemoPage(){
+ const[index,setIndex]=useState(0),current=pages[index];
+ const go=(next:number)=>setIndex((next+pages.length)%pages.length);
+ return <main className="demo-page">
+  <header className="demo-topbar"><a href="/" className="demo-brand"><img src="/rewash-club-logo.png" alt="ReWash Club"/></a><div><span>INTERACTIVE PRODUCT TOUR</span><b>Explore ReWash Club</b></div><a href="/">← Back to website</a></header>
+  <section className="demo-intro"><div><p>NO LOGIN · NO REAL CUSTOMER DATA</p><h1>Walk through the complete service-plan experience.</h1><span>Use Next to move from the office dashboard all the way to the customer’s finished service record.</span></div><b>{index+1} / {pages.length}</b></section>
+  <nav className="demo-path" aria-label="Demo pages">{pages.map((page,i)=><button className={i===index?"active":i<index?"complete":""} onClick={()=>setIndex(i)} key={page.name}><i>{i<index?"✓":i+1}</i><span><small>{page.area}</small>{page.name}</span></button>)}</nav>
+  <section className="demo-stage">
+   <div className="demo-browser"><header><i/><i/><i/><span>app.rewashclub.com · {current.path}</span></header><div className="demo-screen"><img src={current.image} alt={`Full ReWash Club ${current.name} interface`}/><button className="demo-hotspot" style={{left:current.spot.split(" ")[0],top:current.spot.split(" ")[1]}} aria-label="Highlighted feature">{index+1}</button></div></div>
+   <aside className="demo-guide"><p>{current.area.toUpperCase()} EXPERIENCE · PAGE {index+1}</p><h2>{current.title}</h2><span>{current.copy}</span><div className="demo-page-actions"><button onClick={()=>go(index-1)} disabled={index===0}>← Previous</button><button className="demo-next" onClick={()=>go(index+1)}>{index===pages.length-1?"Restart tour ↻":"Next page →"}</button></div></aside>
+  </section>
+  <footer className="demo-footer"><div><p>That is the complete loop.</p><h2>Sell it. Schedule it. Deliver it. Prove it.</h2><span>One polished system for your team and every service-plan member.</span></div><a href="mailto:kiddsprowash@gmail.com?subject=ReWash%20Club%20Pilot">Request pilot access →</a></footer>
+ </main>
 }

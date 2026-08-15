@@ -74,3 +74,5 @@
 }
 .showcase-frame .ops-kpis article > i,
 .showcase-frame .ops-head > span { background: #e6f7fa !important; color: #078ba3 !important; }
+.showcase-page { padding: 0; gap: 0; }
+.showcase-frame { width: 100vw; height: 100vh; box-shadow: none; }
