@@ -3,6 +3,7 @@ import "./live-member-portal.css";
 import "./premium-member.css";
 import "./member-health-premium.css";
 import "./member-mobile-nav.css";
+import "./member-portal-clean.css";
 import MemberAgreements from "./member-agreements";
 import {FALLBACK_BRAND,initials,type TenantBrand} from "./tenant-brand";
 import "./rewards-polish.css";
@@ -101,9 +102,14 @@ const fmt = (d?: string | null, options?: Intl.DateTimeFormatOptions) =>
         options || { month: "short", day: "numeric", year: "numeric" },
       )
     : "Not scheduled";
+const careDay = (value:string|Date) => new Date(value).toLocaleDateString("en-CA",{timeZone:"America/New_York"});
 const visitStatus = (visit: any) =>
   visit?.is_preview
     ? "plan preview"
+    : visit?.scheduled_start &&
+        careDay(visit.scheduled_start) < careDay(new Date()) &&
+        !["completed", "cancelled", "in_progress", "on_the_way"].includes(visit?.status)
+      ? "missed"
     : !visit?.scheduled_start &&
         ["scheduled", "confirmed", "on_the_way", "in_progress"].includes(
           visit?.status,
@@ -360,7 +366,7 @@ export default function LiveMemberPortal({
     openTouches = realTouches.filter(
       (t) => !["completed", "declined"].includes(t.status),
     ).length;
-  if (loading) return <Loading />;
+  if (loading) return <Loading brand={brand} />;
   return (
     <main className="live-shell">
       {menu && (
@@ -466,6 +472,7 @@ export default function LiveMemberPortal({
               completed={completed}
               touches={openTouches}
               referrals={referrals}
+              brand={brand}
               go={go}
               openVisit={(v: any) => {
                 setSelected(v);
@@ -531,12 +538,12 @@ export default function LiveMemberPortal({
     </main>
   );
 }
-function Loading() {
+function Loading({brand=FALLBACK_BRAND}:{brand?:TenantBrand}) {
   return (
     <div className="portal-loading">
-      <img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash" />
+      {brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}
       <span />
-      <p>Loading your CARE records…</p>
+      <p>Loading your {brand.program_name} records…</p>
     </div>
   );
 }
@@ -581,6 +588,7 @@ function Dashboard({
   completed,
   touches,
   referrals,
+  brand,
   go,
   openVisit,
 }: any) {
@@ -604,12 +612,12 @@ function Dashboard({
               : `Membership status: ${membership?.status || member.status}`
           }
         />
-        <b>✓ HOME PROTECTED</b>
+        <b>✓ {membership?.status === "active" ? "PLAN ACTIVE" : "MEMBER ACCESS"}</b>
       </div>
       <div className="live-hero">
         {upcoming ? (
           <article className="live-next">
-            <p>Q{upcoming.quarter} · NEXT CARE VISIT</p>
+            <p>Q{upcoming.quarter} · {visitStatus(upcoming)==="missed"?"NEEDS ATTENTION":"NEXT VISIT"}</p>
             <h2>{upcoming.title}</h2>
             <h3>
               {fmt(upcoming.scheduled_start, {
@@ -635,14 +643,14 @@ function Dashboard({
           />
         )}
         <article className="live-member-card">
-          <img src="/kidds-prowash-logo.png" alt="" />
-          <small>CARE MEMBER</small>
+          {brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}
+          <small>{brand.program_name.toUpperCase()} MEMBER</small>
           <h2>
             {member.first_name} {member.last_name}
           </h2>
           <div>
             <span>#{member.member_number}</span>
-            <span>{membership?.plan_name || "CARE"}</span>
+            <span>{membership?.plan_name || brand.program_name}</span>
           </div>
         </article>
       </div>
@@ -670,6 +678,12 @@ function Dashboard({
           </button>
         </article>
       </div>
+      <section className="portal-quick-actions" aria-label="Member shortcuts">
+        <button onClick={() => go("Visits")}><i>⌁</i><span><b>Visits</b><small>Schedule & reports</small></span><strong>→</strong></button>
+        <button onClick={() => go("Touch-Ups")}><i>✦</i><span><b>Request a touch-up</b><small>One benefit each month</small></span><strong>→</strong></button>
+        <button onClick={() => go("Photos")}><i>▧</i><span><b>Service photos</b><small>Before & after records</small></span><strong>→</strong></button>
+        <button onClick={() => go("Agreements")}><i>▤</i><span><b>Agreement</b><small>Review your plan</small></span><strong>→</strong></button>
+      </section>
       <section className="live-card">
         <div className="live-card-head">
           <div>
