@@ -10,11 +10,16 @@
 }
 
 .showcase-logo img {
-  width: 150px;
-  transform: scale(1.28);
+  position: absolute;
+  width: 161px;
+  height: 161px;
+  left: -38px;
+  top: -40px;
+  transform: none;
   filter: invert(1);
   mix-blend-mode: screen;
 }
+.showcase-logo { position: relative; }
 
 .showcase-sidebar > span.active,
 .showcase-member-side > span.active {
@@ -27,13 +32,23 @@
   background: #16a9c2;
 }
 
-.showcase-member-logo img {
-  width: 72px;
-  height: 58px;
-  object-fit: contain;
-  filter: invert(1);
-  transform: scale(1.35);
+.showcase-mark {
+  position: relative;
+  width: 70px;
+  height: 60px;
+  flex: 0 0 70px;
+  overflow: hidden;
 }
+.showcase-mark img {
+  position: absolute;
+  width: 130px;
+  height: 130px;
+  left: -31px;
+  top: -32px;
+  max-width: none;
+  transform: none;
+}
+.showcase-mark.light img { filter: invert(1); }
 
 .showcase-member-logo b { font-size: 17px; }
 .showcase-member-side footer { border-color: #40515a; background: #1a242c; }
@@ -41,6 +56,21 @@
 .showcase-frame .live-next button { background: #16a9c2 !important; border-color: #16a9c2 !important; }
 .showcase-frame .live-next { background: linear-gradient(135deg, #111820, #126e81) !important; }
 .showcase-frame .live-next > p { color: #bff05a !important; }
-.showcase-frame .live-member-card img { width: 120px; height: 80px; object-fit: contain; }
+.showcase-card-mark {
+  position: relative;
+  width: 108px;
+  height: 78px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.showcase-card-mark img {
+  position: absolute;
+  width: 170px;
+  height: 170px;
+  left: -41px;
+  top: -43px;
+  max-width: none;
+  transform: none;
+}
 .showcase-frame .ops-kpis article > i,
 .showcase-frame .ops-head > span { background: #e6f7fa !important; color: #078ba3 !important; }
