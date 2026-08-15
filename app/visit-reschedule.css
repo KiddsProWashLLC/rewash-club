@@ -1,0 +1,20 @@
+.reschedule-box {
+  margin: 15px;
+  padding: 14px;
+  border: 1px solid #bfe1e7;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #f1fbfc, #fff);
+}
+.reschedule-box p { margin: 0; color: #078da7; font-size: 7px; letter-spacing: .12em; font-weight: 900; }
+.reschedule-box h3 { margin: 6px 0 4px; color: #153f49; font-size: 14px; }
+.reschedule-box > span { display: block; color: #70878d; font-size: 8px; line-height: 1.45; }
+.reschedule-box > div { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 11px; }
+.reschedule-box button { border: 1px solid #c8dfe3; border-radius: 8px; background: #fff; color: #167d91; padding: 9px; font-size: 8px; font-weight: 900; cursor: pointer; }
+.service-move-help { margin: -5px 0 14px; color: #71868c; font-size: 9px; line-height: 1.5; }
+.visit-service-list > .movable-service { grid-template-columns: 20px minmax(120px,1fr) minmax(115px,.7fr) 25px; }
+.movable-service select { min-width: 0; width: 100%; border: 1px solid #cbdde1; border-radius: 9px; padding: 10px 8px; color: #315c66; background: #f7fbfb; font: inherit; }
+@media (max-width: 620px) {
+  .visit-service-list > .movable-service { grid-template-columns: 20px minmax(0,1fr) 25px; }
+  .movable-service select { grid-column: 2 / 4; }
+  .visit-add-service { display: grid; grid-template-columns: 1fr; }
+}
