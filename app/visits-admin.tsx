@@ -196,8 +196,8 @@ export default function VisitsAdmin({
     }
     setSaving(false);
     showToast(
-      draft.quarter === 1
-        ? "Q1 saved. Future quarters were scheduled three months apart."
+      draft.scheduled_start
+        ? "Visit saved. Unscheduled follow-ups were placed three months apart."
         : "Visit saved and member notified.",
     );
     await load(draft.id);
@@ -469,10 +469,11 @@ function VisitPicker({
           ))}
         </div>
       </div>
-      {draft?.quarter === 1 && (
+      {draft && memberVisits.every((visit: any) => !visit.scheduled_start) && (
         <p className="schedule-help">
-          Set the first visit here. Q2–Q4 will automatically schedule three
-          months apart, with weekend dates moved to Monday.
+          Choose the quarter when service begins. That quarter becomes the
+          member&apos;s first visit, and the remaining visits schedule three months
+          apart in calendar order.
         </p>
       )}
     </section>
