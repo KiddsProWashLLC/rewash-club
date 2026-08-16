@@ -1,0 +1,24 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {authenticateAdmin,configurationRequired,cors,json,twilioConfigured,twilioRequest} from "../_shared/messaging.ts";
+Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response("ok",{headers:cors});try{const auth=await authenticateAdmin(req,true);if("error" in auth)return auth.error;const{admin,user,organizationId}=auth,body=await req.json(),action=String(body.action||"");
+ if(!twilioConfigured())return configurationRequired();const sid=Deno.env.get("TWILIO_ACCOUNT_SID")!;
+ if(action==="search_numbers"){
+  const area=String(body.area_code||"");if(!/^\d{3}$/.test(area))return json({ok:false,error:{code:"invalid_area_code",message:"Enter a 3-digit US area code."}},400);
+  const data=await twilioRequest(`/2010-04-01/Accounts/${sid}/AvailablePhoneNumbers/US/Local.json?AreaCode=${area}&SmsEnabled=true&Limit=12`);
+  return json({ok:true,numbers:(data.available_phone_numbers||[]).map((n:any)=>({phone_number:n.phone_number,friendly_name:n.friendly_name,locality:n.locality,region:n.region,capabilities:n.capabilities}))});
+ }
+ if(action==="provision_number"){
+  const{count}=await admin.from("organization_phone_numbers").select("id",{count:"exact",head:true}).eq("organization_id",organizationId).eq("is_primary",true).neq("status","released");if(count)return json({ok:false,error:{code:"number_exists",message:"This company already has a primary business number."}},409);
+  const phone=String(body.phone_number||"");if(!/^\+1\d{10}$/.test(phone))return json({ok:false,error:{code:"invalid_number",message:"Choose a valid number from the search results."}},400);
+  const base=(Deno.env.get("TWILIO_WEBHOOK_BASE_URL")||`${Deno.env.get("SUPABASE_URL")}/functions/v1`).replace(/\/$/,"");
+  const purchased=await twilioRequest(`/2010-04-01/Accounts/${sid}/IncomingPhoneNumbers.json`,{method:"POST",body:new URLSearchParams({PhoneNumber:phone,SmsUrl:`${base}/twilio-inbound`,SmsMethod:"POST"})});
+  let service:any;try{service=await twilioRequest(`/v1/Services`,{method:"POST",body:new URLSearchParams({FriendlyName:`ReWash ${organizationId}`})});await twilioRequest(`/v1/Services/${service.sid}/PhoneNumbers`,{method:"POST",body:new URLSearchParams({PhoneNumberSid:purchased.sid})})}catch(error){await twilioRequest(`/2010-04-01/Accounts/${sid}/IncomingPhoneNumbers/${purchased.sid}.json`,{method:"DELETE"}).catch(()=>null);throw error}
+  const{data:number,error}=await admin.from("organization_phone_numbers").insert({organization_id:organizationId,provider_number_sid:purchased.sid,phone_number:purchased.phone_number,formatted_number:purchased.friendly_name,capabilities:purchased.capabilities||{sms:true},status:"active",provisioned_at:new Date().toISOString()}).select().single();if(error)throw error;
+  await admin.from("organization_messaging_settings").upsert({organization_id:organizationId,status:"pending",onboarding_step:5,messaging_service_sid:service.sid,updated_at:new Date().toISOString()});await admin.from("messaging_audit_events").insert({organization_id:organizationId,actor_auth_user_id:user.id,event_type:"phone_number_provisioned",target_type:"phone_number",target_id:number.id,metadata:{phone_number:phone}});return json({ok:true,number});
+ }
+ if(action==="submit_registration"){
+  const{data:settings}=await admin.from("organization_messaging_settings").select("*").eq("organization_id",organizationId).single();const{data:number}=await admin.from("organization_phone_numbers").select("*").eq("organization_id",organizationId).eq("is_primary",true).eq("status","active").maybeSingle();if(!number||!settings?.messaging_use_cases?.length||!settings?.consent_methods?.length)return json({ok:false,error:{code:"setup_incomplete",message:"Complete business details, messaging use cases, consent, and number selection first."}},400);
+  const{data:registration,error}=await admin.from("messaging_registrations").upsert({organization_id:organizationId,overall_status:"action_required",business_status:"draft",brand_status:"not_started",campaign_status:"not_started",rejection_reason:"Carrier registration automation is not configured for this Twilio account. A ReWash platform administrator must connect the compliance profile before submission.",last_synced_at:new Date().toISOString()},{onConflict:"organization_id,provider"}).select().single();if(error)throw error;await admin.from("organization_messaging_settings").update({status:"action_required",provider_last_error:registration.rejection_reason,outbound_enabled:false,inbound_enabled:true,updated_at:new Date().toISOString()}).eq("organization_id",organizationId);return json({ok:true,registration});
+ }
+ return json({ok:false,error:{code:"unsupported_action",message:"Unsupported messaging action."}},400);
+}catch(error){return json({ok:false,error:{code:"provider_error",message:error instanceof Error?error.message:"Unexpected provider error."}},502)}});

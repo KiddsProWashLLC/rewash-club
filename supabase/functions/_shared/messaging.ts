@@ -1,0 +1,22 @@
+import {createClient} from "npm:@supabase/supabase-js@2.57.4";
+export const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS"};
+export const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
+export const adminClient=()=>createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+export const twilioConfigured=()=>Boolean(Deno.env.get("TWILIO_ACCOUNT_SID")&&Deno.env.get("TWILIO_AUTH_TOKEN"));
+export const twilioRequest=async(path:string,init:RequestInit={})=>{
+ const sid=Deno.env.get("TWILIO_ACCOUNT_SID")!,token=Deno.env.get("TWILIO_AUTH_TOKEN")!,headers=new Headers(init.headers);
+ headers.set("Authorization",`Basic ${btoa(`${sid}:${token}`)}`);if(init.body&&!headers.has("Content-Type"))headers.set("Content-Type","application/x-www-form-urlencoded");
+ const response=await fetch(`https://api.twilio.com${path}`,{...init,headers}),data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data?.message||`Twilio request failed (${response.status}).`);return data;
+};
+export const normalizePhone=(value:string)=>{const digits=value.replace(/\D/g,"");if(digits.length===10)return `+1${digits}`;if(digits.length===11&&digits.startsWith("1"))return `+${digits}`;if(value.startsWith("+")&&digits.length>=10)return `+${digits}`;return ""};
+export const authenticateAdmin=async(req:Request,manage=false)=>{
+ const admin=adminClient(),token=(req.headers.get("Authorization")||"").replace("Bearer ","");const{data:{user},error}=await admin.auth.getUser(token);
+ if(error||!user||user.app_metadata?.role!=="admin")return{error:json({ok:false,error:{code:"unauthorized",message:"Admin access required."}},403)};
+ let organizationId=String(user.app_metadata?.organization_id||"");let role="";
+ const{data:membership}=await admin.from("organization_users").select("organization_id,role").eq("auth_user_id",user.id).eq("organization_id",organizationId||"00000000-0000-0000-0000-000000000000").maybeSingle();
+ if(membership){organizationId=membership.organization_id;role=membership.role}else if(user.app_metadata?.platform_role==="owner"&&organizationId)role="owner";
+ if(!organizationId||!role||(manage&&!['owner','admin'].includes(role)))return{error:json({ok:false,error:{code:"forbidden",message:"You do not have permission to manage company messaging."}},403)};
+ return{admin,user,organizationId,role};
+};
+export const configurationRequired=()=>json({ok:false,error:{code:"provider_configuration_required",message:"Twilio provider credentials have not been configured for ReWash yet. Add the server-side account SID and auth token, then try again."}},503);
