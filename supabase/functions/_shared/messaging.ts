@@ -6,7 +6,8 @@ export const twilioConfigured=()=>Boolean(Deno.env.get("TWILIO_ACCOUNT_SID")&&De
 export const twilioRequest=async(path:string,init:RequestInit={})=>{
  const sid=Deno.env.get("TWILIO_ACCOUNT_SID")!,token=Deno.env.get("TWILIO_AUTH_TOKEN")!,headers=new Headers(init.headers);
  headers.set("Authorization",`Basic ${btoa(`${sid}:${token}`)}`);if(init.body&&!headers.has("Content-Type"))headers.set("Content-Type","application/x-www-form-urlencoded");
- const response=await fetch(`https://api.twilio.com${path}`,{...init,headers}),data=await response.json().catch(()=>({}));
+ const origin=path.startsWith("/v1/Services")?"https://messaging.twilio.com":"https://api.twilio.com";
+ const response=await fetch(`${origin}${path}`,{...init,headers}),data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data?.message||`Twilio request failed (${response.status}).`);return data;
 };
 export const normalizePhone=(value:string)=>{const digits=value.replace(/\D/g,"");if(digits.length===10)return `+1${digits}`;if(digits.length===11&&digits.startsWith("1"))return `+${digits}`;if(value.startsWith("+")&&digits.length>=10)return `+${digits}`;return ""};
