@@ -1,5 +1,6 @@
 "use client";
 import "./member-agreements.css";
+import "./member-agreement-consent.css";
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import {
@@ -41,6 +42,8 @@ export default function MemberAgreements({
     [selected, setSelected] = useState<any>(null),
     [name, setName] = useState(member.first_name + " " + member.last_name),
     [agree, setAgree] = useState(false),
+    [smsOptIn, setSmsOptIn] = useState(false),
+    [mobilePhone, setMobilePhone] = useState(member.phone || ""),
     [busy, setBusy] = useState(false);
   const load = async () => {
     const { data, error } = await db
@@ -60,10 +63,14 @@ export default function MemberAgreements({
   }, [member.id]);
   const accept = async () => {
     if (!agree) return show("Confirm that you agree to the terms.");
+    if (smsOptIn && mobilePhone.replace(/\D/g, "").length < 10)
+      return show("Enter a valid mobile number to opt in to text messages.");
     setBusy(true);
-    const { error } = await db.rpc("care_accept_agreement", {
+    const { error } = await db.rpc("care_accept_agreement_with_sms", {
       p_agreement_id: selected.id,
       p_name: name,
+      p_sms_opt_in: smsOptIn,
+      p_mobile_phone: smsOptIn ? mobilePhone : null,
     });
     setBusy(false);
     if (error) return show(error.message);
@@ -240,6 +247,19 @@ export default function MemberAgreements({
                 schedule, pricing, and included benefits, and I agree to these
                 terms.
               </label>
+              <div className="agreement-sms-consent">
+                <label>
+                  Mobile number
+                  <input type="tel" autoComplete="tel" placeholder="(555) 555-5555" value={mobilePhone} onChange={(e) => setMobilePhone(e.target.value)} />
+                </label>
+                <label>
+                  <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} />{" "}
+                  I agree to receive service-related text messages from {brand.name}, including appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and support replies. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase.
+                </label>
+                <p>
+                  Review the <a href={`/legal/${brand.slug}/privacy`} target="_blank" rel="noreferrer">Privacy Policy</a> and <a href={`/legal/${brand.slug}/sms-terms`} target="_blank" rel="noreferrer">SMS Terms</a>.
+                </p>
+              </div>
               <div>
                 <button className="secondary" disabled={busy} onClick={decline}>
                   Decline

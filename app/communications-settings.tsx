@@ -46,7 +46,7 @@ const generated = (company: string, slug: string) => ({
     `${company}: Your service visit is complete. View your report and photos at https://app.rewashclub.com/portal/${slug}. Reply STOP to opt out.`,
     `${company}: Your appointment has moved to [New Date] at [New Time]. Reply with questions or STOP to opt out.`,
   ],
-  optIn: `Customers opt in while completing a ${company} service agreement online. The customer enters a mobile number and checks a separate, unchecked box agreeing to receive service-related SMS messages from ${company}. Messages include appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and customer-support replies. Consent is not a condition of purchase. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Privacy Policy: https://rewashclub.com/legal/${slug}/privacy. SMS Terms: https://rewashclub.com/legal/${slug}/sms-terms.`,
+  optIn: `Customers opt in while completing a ${company} service agreement online. The customer enters a mobile number and checks a separate, optional, unchecked box agreeing to receive service-related SMS messages from ${company}. Messages include appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and customer-support replies. Consent is not a condition of purchase. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Privacy Policy: https://rewashclub.com/legal/${slug}/privacy. SMS Terms: https://rewashclub.com/legal/${slug}/sms-terms.`,
 });
 export default function CommunicationsSettings({
   organizationId,
@@ -152,12 +152,15 @@ export default function CommunicationsSettings({
         .from("organization_messaging_settings")
         .upsert(payload);
     setSaving(false);
-    if (error)
-      return showToast(
+    if (error) {
+      showToast(
         `Communications setup could not be saved: ${error.message}`,
       );
+      return false;
+    }
     setForm(payload);
     showToast("Communications setup saved.");
+    return true;
   };
   const provider = async (action: string, payload: any = {}) => {
     setProviderError("");
@@ -220,7 +223,7 @@ export default function CommunicationsSettings({
     showToast("Campaign answers generated for this company.");
   };
   const startCarrier = async () => {
-    await save(5);
+    if (!(await save(5))) return;
     const data = await provider("start_brand_registration", { tax_id: taxId });
     if (data) {
       setRegistration(data.registration);
@@ -237,6 +240,7 @@ export default function CommunicationsSettings({
     }
   };
   const startCampaign = async () => {
+    if (!(await save(5))) return;
     const data = await provider("start_campaign_registration");
     if (data) {
       setRegistration(data.registration);
@@ -571,7 +575,8 @@ export default function CommunicationsSettings({
                     disabled={
                       !number ||
                       !form.messaging_use_cases.length ||
-                      !form.consent_methods.length
+                      !form.consent_methods.length ||
+                      !form.opt_in_description.trim()
                     }
                   >
                     Open prefilled carrier form →

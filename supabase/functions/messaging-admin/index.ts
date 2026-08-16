@@ -475,12 +475,52 @@ Deno.serve(async (req) => {
         portal = `https://app.rewashclub.com/portal/${slug}`,
         privacy = `https://rewashclub.com/legal/${slug}/privacy`,
         terms = `https://rewashclub.com/legal/${slug}/sms-terms`,
+        optInDescription = `Customers opt in while completing a ${company} service agreement online. The customer enters a mobile number and checks a separate, optional, unchecked box agreeing to receive service-related SMS messages from ${company}. Messages include appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and customer-support replies. Consent is not a condition of purchase. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Privacy Policy: ${privacy}. SMS Terms: ${terms}.`,
         samples = settings.sample_messages?.length
           ? settings.sample_messages
           : [
               `${company}: Your service visit is scheduled for [Date] at [Time]. Reply STOP to opt out.`,
               `${company}: Your technician is on the way and should arrive around [Time]. Reply STOP to opt out.`,
             ];
+      const legalChecks = await Promise.all(
+        [privacy, terms].map(async (url) => {
+          const response = await fetch(url, {
+            headers: { "user-agent": "ReWash-Compliance-Check/1.0" },
+          });
+          return {
+            ok: response.ok,
+            text: (await response.text()).toLowerCase(),
+          };
+        }),
+      );
+      const privacyText = legalChecks[0].text;
+      if (
+        legalChecks.some((page) => !page.ok) ||
+        !privacyText.includes("privacy policy") ||
+        !privacyText.includes("mobile phone") ||
+        !privacyText.includes("messaging consent") ||
+        !privacyText.includes("third parties or affiliates") ||
+        !privacyText.includes("marketing or promotional purposes") ||
+        !privacyText.includes("message frequency") ||
+        !privacyText.includes("message and data rates")
+      )
+        return json(
+          {
+            ok: false,
+            error: {
+              code: "legal_page_not_verifiable",
+              message: "Campaign submission was blocked because the public Privacy Policy or SMS Terms could not be verified. No request was sent to Twilio.",
+            },
+          },
+          409,
+        );
+      await admin
+        .from("organization_messaging_settings")
+        .update({
+          opt_in_description: optInDescription,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("organization_id", organizationId);
       const inquiry = await twilioJsonRequest("/v1/A2PCampaignRegistrations", {
         a2pBrandRegistrationSid: registration.provider_brand_sid,
         messagingServiceSid: settings.messaging_service_sid,
@@ -492,7 +532,7 @@ Deno.serve(async (req) => {
             .map((x: string, i: number) => [`useCaseSampleMessage${i + 1}`, x]),
         ),
         useCaseOptInTypes: ["WEB_FORM"],
-        useCaseOptInDescription: settings.opt_in_description,
+        useCaseOptInDescription: optInDescription,
         hasEmbeddedLinks: true,
         hasEmbeddedPhone: true,
         embeddedUrlSample: portal,
