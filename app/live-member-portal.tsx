@@ -4,6 +4,7 @@ import "./premium-member.css";
 import "./member-health-premium.css";
 import "./member-mobile-nav.css";
 import "./member-portal-clean.css";
+import "./member-apple.css";
 import MemberAgreements from "./member-agreements";
 import {FALLBACK_BRAND,initials,type TenantBrand} from "./tenant-brand";
 import "./rewards-polish.css";
