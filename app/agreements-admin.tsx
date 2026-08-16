@@ -67,15 +67,26 @@ export default function AgreementsAdmin({
   showToast: (s: string) => void;
   programName?: string;
 }) {
+  const draftKey = `rewash:agreement-draft:${organizationId}`;
+  const storedDraft = useRef<any>(
+    (() => {
+      if (typeof window === "undefined") return null;
+      try {
+        return JSON.parse(sessionStorage.getItem(draftKey) || "null");
+      } catch {
+        return null;
+      }
+    })(),
+  ).current;
   const [members, setMembers] = useState<any[]>([]),
     [agreements, setAgreements] = useState<any[]>([]),
-    [form, setForm] = useState<any>({ ...empty }),
+    [form, setForm] = useState<any>(storedDraft?.form || { ...empty }),
     [agreementDefaults, setAgreementDefaults] = useState<any>({ ...empty }),
     [serviceDefinitions, setServiceDefinitions] = useState<
       ReadonlyArray<readonly [string, string]>
     >(DEFAULT_CARE_SERVICES),
     [visitLabels, setVisitLabels] = useState(["Q1", "Q2", "Q3", "Q4"]),
-    [open, setOpen] = useState(false),
+    [open, setOpen] = useState(Boolean(storedDraft?.open)),
     [saving, setSaving] = useState(false),
     [filter, setFilter] = useState("all"),
     [planFilter, setPlanFilter] = useState("all"),
@@ -130,6 +141,11 @@ export default function AgreementsAdmin({
     void load();
   }, [organizationId]);
   useEffect(() => {
+    if (open)
+      sessionStorage.setItem(draftKey, JSON.stringify({ open: true, form }));
+    else sessionStorage.removeItem(draftKey);
+  }, [draftKey, form, open]);
+  useEffect(() => {
     db.from("organization_templates")
       .select("agreement_terms,included_benefits,visit_services")
       .eq("organization_id", organizationId)
@@ -155,7 +171,9 @@ export default function AgreementsAdmin({
           ),
         );
         setForm((current: any) =>
-          current.member_id
+          storedDraft?.open
+            ? current
+            : current.member_id
             ? {
                 ...next,
                 member_id: current.member_id,
