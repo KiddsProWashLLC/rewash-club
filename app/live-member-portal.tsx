@@ -27,6 +27,7 @@ const NAV = [
   ["Rewards", "☆"],
   ["Profile", "●"],
 ];
+const MEMBER_PAGES = new Set(NAV.map(([page]) => page));
 const STATUS_ORDER = [
   "scheduled",
   "confirmed",
@@ -144,7 +145,12 @@ export default function LiveMemberPortal({
   onMemberChange: (m: any) => void;
   signOut: () => void;
 }) {
-  const [page, setPage] = useState("Dashboard"),
+  const memberPageKey = `rewash:member-page:${member.id}`;
+  const [page, setPage] = useState(() => {
+      if (typeof window === "undefined") return "Dashboard";
+      const saved = sessionStorage.getItem(memberPageKey);
+      return saved && MEMBER_PAGES.has(saved) ? saved : "Dashboard";
+    }),
     [pageHistory, setPageHistory] = useState<string[]>([]),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
@@ -160,6 +166,9 @@ export default function LiveMemberPortal({
     [panels, setPanels] = useState({ messages: false, notices: false });
   const property = member.properties?.[0],
     membership = member.memberships?.[0];
+  useEffect(() => {
+    sessionStorage.setItem(memberPageKey, page);
+  }, [memberPageKey, page]);
   const load = async () => {
     const [current, v, t, p, m, n, r, h] = await Promise.all([
       db

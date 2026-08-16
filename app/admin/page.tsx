@@ -17,10 +17,12 @@ import {FALLBACK_BRAND,initials,useTenantBrandDom,type TenantBrand} from "../ten
 
 const NAV=[["Getting Started","Getting Started","◎"],["Dashboard","Dashboard","⌂"],["Today","Today","▶"],["Schedule","Schedule","▦"],["Members","Members","⚙"],["Agreements","Agreements","▤"],["Visits","Visits & Services","⌁"],["Operations","Operations","◌"],["Home Health","Home Health","♥"],["Templates","Templates","◇"],["Workspace","Workspace","✦"]];
 
+const ADMIN_SECTIONS=new Set(NAV.map(([route])=>route)),ADMIN_PAGE_KEY="rewash:admin-page";
+
 export default function AdminPage(){
  const onboardingOpened=useRef(false);
  const{session,loading,callbackError}=useAuthSession();
- const[email,setEmail]=useState(""),[sent,setSent]=useState(false),[error,setError]=useState(""),[toast,setToast]=useState(""),[section,setSection]=useState("Dashboard"),[history,setHistory]=useState<string[]>([]),[menu,setMenu]=useState(false),[brand,setBrand]=useState<TenantBrand>(FALLBACK_BRAND),[brandLoading,setBrandLoading]=useState(false);
+ const[email,setEmail]=useState(""),[sent,setSent]=useState(false),[error,setError]=useState(""),[toast,setToast]=useState(""),[section,setSection]=useState(()=>{if(typeof window==="undefined")return "Dashboard";const saved=sessionStorage.getItem(ADMIN_PAGE_KEY);return saved&&ADMIN_SECTIONS.has(saved)?saved:"Dashboard"}),[history,setHistory]=useState<string[]>([]),[menu,setMenu]=useState(false),[brand,setBrand]=useState<TenantBrand>(FALLBACK_BRAND),[brandLoading,setBrandLoading]=useState(false);
  useEffect(()=>{if(callbackError)setError(callbackError)},[callbackError]);
  useEffect(()=>{if(!session||session.user.app_metadata?.role!=="admin")return;setBrandLoading(true);void(async()=>{let organizationId=session.user.app_metadata?.organization_id as string|undefined;if(!organizationId){const{data:membership}=await supabase.from("organization_users").select("organization_id").eq("auth_user_id",session.user.id).limit(1).maybeSingle();organizationId=membership?.organization_id}if(!organizationId){setError("Your company workspace could not be found.");setBrandLoading(false);return}const{data,error}=await supabase.from("organizations").select("id,name,slug,program_name,logo_url,primary_color,accent_color,support_email,onboarding_steps,onboarding_completed_at").eq("id",organizationId).single();if(data)setBrand(data as TenantBrand);if(error)setError("Your company branding could not be loaded: "+error.message);setBrandLoading(false)})()},[session]);
  useEffect(()=>{if(brand.id&&!brand.onboarding_completed_at&&!onboardingOpened.current){onboardingOpened.current=true;setSection("Getting Started")}},[brand.id,brand.onboarding_completed_at]);
@@ -28,6 +30,7 @@ export default function AdminPage(){
  const signIn=async(event:React.FormEvent)=>{event.preventDefault();setError("");const{error:signInError}=await supabase.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:`${window.location.origin}/admin`}});if(signInError)setError(signInError.message);else setSent(true)};
  const showToast=(message:string)=>{setToast(message);setTimeout(()=>setToast(""),2600)};
  useEffect(()=>{if(window.location.hash==="#schedule")setSection("Schedule")},[]);
+ useEffect(()=>{sessionStorage.setItem(ADMIN_PAGE_KEY,section)},[section]);
  const go=(name:string)=>{if(name!==section)setHistory(current=>[...current,section].slice(-12));setSection(name);window.history.replaceState(null,"",name==="Schedule"?"#schedule":window.location.pathname);setMenu(false)};
  const goBack=()=>{const previous=history.at(-1)||"Dashboard";setHistory(current=>current.slice(0,-1));setSection(previous);window.history.replaceState(null,"",previous==="Schedule"?"#schedule":window.location.pathname);setMenu(false)};
  if(loading||brandLoading)return <Loading brand={brand}/>;
