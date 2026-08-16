@@ -1,41 +1,21 @@
-"use client";
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { supabase } from "./supabase";
 import "./legal.css";
 
 export default function TenantLegal({
   slug,
   type,
+  brand,
 }: {
   slug: string;
   type: "privacy" | "terms";
+  brand: any;
 }) {
-  const [brand, setBrand] = useState<any>(null),
-    [missing, setMissing] = useState(false);
-  useEffect(() => {
-    supabase
-      .rpc("get_tenant_brand", { tenant_slug: slug })
-      .maybeSingle()
-      .then(({ data }) => {
-        setBrand(data);
-        setMissing(!data);
-      });
-  }, [slug]);
-  if (missing)
+  if (!brand)
     return (
       <main className="legal-page">
         <article className="legal-main">
           <h1>Company not found</h1>
           <p className="legal-summary">This legal page is not available.</p>
-        </article>
-      </main>
-    );
-  if (!brand)
-    return (
-      <main className="legal-page">
-        <article className="legal-main">
-          <p className="legal-kicker">LOADING</p>
         </article>
       </main>
     );
@@ -103,8 +83,8 @@ function Privacy({ company, support }: { company: string; support: string }) {
         <div className="legal-callout">
           <p>
             <strong>
-              {company} does not sell, rent, or share mobile phone numbers, SMS
-              consent records, or text-message opt-in data with third parties or
+              We do not share, sell, or otherwise provide your mobile phone
+              number or messaging consent information to any third parties or
               affiliates for marketing or promotional purposes.
             </strong>
           </p>
