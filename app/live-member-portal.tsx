@@ -234,6 +234,11 @@ export default function LiveMemberPortal({
       );
     if (current.data) onMemberChange(current.data);
     setVisits(visitRows.length ? visitRows : PREVIEW_VISITS);
+    setSelected((openVisit: any) =>
+      openVisit
+        ? visitRows.find((visit: any) => visit.id === openVisit.id) || null
+        : null,
+    );
     setTouchups(touchRows.length ? touchRows : PREVIEW_TOUCHUPS);
     setPhotos(
       (p.data || []).filter(
@@ -279,6 +284,15 @@ export default function LiveMemberPortal({
           schema: "public",
           table: "visits",
           filter: `member_id=eq.${member.id}`,
+        },
+        () => void load(),
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "visit_services",
         },
         () => void load(),
       )
