@@ -11,3 +11,9 @@
 /* Keep the account controls reachable above iPhone Safari's moving toolbar. */
 @media(max-width:850px){html body .live-shell .live-side{inset:0 auto auto 0!important;display:block!important;height:100dvh!important;max-height:100dvh!important;min-height:0!important;box-sizing:border-box!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain!important;-webkit-overflow-scrolling:touch;touch-action:pan-y;scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom));padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}html body .live-shell .live-side .live-user{margin-top:20px!important}html body .live-shell .live-side .member-drawer-signout{margin:0 0 8px!important}}
 @supports not (height:100dvh){@media(max-width:850px){html body .live-shell .live-side{height:100vh!important;max-height:100vh!important}}}
+
+/* Home Health should use the same clean card treatment as the other summaries. */
+.live-kpis article:nth-child(2){
+  border-color:#dce6e8;
+  box-shadow:none;
+}
