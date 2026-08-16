@@ -1089,7 +1089,7 @@ function Home({ member, visits, touches, go }: any) {
         title="My Home"
         copy="Your live property, Home Health assessment, and maintenance record."
       />
-      <article className="live-property">
+      <article className="live-property member-home-card">
         <i>⌂</i>
         <div>
           <small>PRIMARY CARE PROPERTY</small>
@@ -1161,7 +1161,7 @@ function Home({ member, visits, touches, go }: any) {
         </div>
       </section>
       <div className="live-two">
-        <article className="live-card">
+        <article className="live-card member-property-details">
           <p>PROPERTY DETAILS</p>
           <dl>
             <div>
