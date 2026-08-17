@@ -9,6 +9,10 @@ import {
   twilioJsonRequest,
   twilioRequest,
 } from "../_shared/messaging.ts";
+import {
+  buildCampaignPayload,
+  safeCampaignDiagnostic,
+} from "../_shared/a2p-campaign.mjs";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -124,25 +128,21 @@ Deno.serve(async (req) => {
         .select()
         .single();
       if (error) throw error;
-      await admin
-        .from("organization_messaging_settings")
-        .upsert({
-          organization_id: organizationId,
-          status: "pending",
-          onboarding_step: 5,
-          messaging_service_sid: service.sid,
-          updated_at: new Date().toISOString(),
-        });
-      await admin
-        .from("messaging_audit_events")
-        .insert({
-          organization_id: organizationId,
-          actor_auth_user_id: user.id,
-          event_type: "phone_number_provisioned",
-          target_type: "phone_number",
-          target_id: number.id,
-          metadata: { phone_number: phone },
-        });
+      await admin.from("organization_messaging_settings").upsert({
+        organization_id: organizationId,
+        status: "pending",
+        onboarding_step: 5,
+        messaging_service_sid: service.sid,
+        updated_at: new Date().toISOString(),
+      });
+      await admin.from("messaging_audit_events").insert({
+        organization_id: organizationId,
+        actor_auth_user_id: user.id,
+        event_type: "phone_number_provisioned",
+        target_type: "phone_number",
+        target_id: number.id,
+        metadata: { phone_number: phone },
+      });
       return json({ ok: true, number });
     }
     if (action === "submit_registration") {
@@ -308,16 +308,14 @@ Deno.serve(async (req) => {
         .select()
         .single();
       if (error) throw error;
-      await admin
-        .from("messaging_audit_events")
-        .insert({
-          organization_id: organizationId,
-          actor_auth_user_id: user.id,
-          event_type: "compliance_brand_started",
-          target_type: "messaging_registration",
-          target_id: registration.id,
-          metadata: { inquiry_id: inquiry.id },
-        });
+      await admin.from("messaging_audit_events").insert({
+        organization_id: organizationId,
+        actor_auth_user_id: user.id,
+        event_type: "compliance_brand_started",
+        target_type: "messaging_registration",
+        target_id: registration.id,
+        metadata: { inquiry_id: inquiry.id },
+      });
       return json({
         ok: true,
         inquiry: {
@@ -467,23 +465,45 @@ Deno.serve(async (req) => {
           },
           409,
         );
+      if (
+        registration.provider_campaign_sid ||
+        [
+          "in_progress",
+          "in_review",
+          "approved",
+          "rejected",
+          "action_required",
+          "failed",
+        ].includes(String(registration.campaign_status || "").toLowerCase())
+      )
+        return json(
+          {
+            ok: false,
+            error: {
+              code: "campaign_already_exists",
+              message:
+                "This company already has a carrier campaign. Edit and resubmit the existing campaign in Twilio instead of creating a duplicate registration.",
+            },
+          },
+          409,
+        );
       const company =
           settings.legal_business_name ||
           organization?.name ||
           "Service company",
         slug = organization?.slug || "company",
-        portal = `https://app.rewashclub.com/portal/${slug}`,
-        privacy = `https://rewashclub.com/legal/${slug}/privacy`,
-        terms = `https://rewashclub.com/legal/${slug}/sms-terms`,
-        optInDescription = `Customers opt in while completing a ${company} service agreement online. The customer enters a mobile number and checks a separate, optional, unchecked box agreeing to receive service-related SMS messages from ${company}. Messages include appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and customer-support replies. Consent is not a condition of purchase. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Privacy Policy: ${privacy}. SMS Terms: ${terms}.`,
-        samples = settings.sample_messages?.length
-          ? settings.sample_messages
-          : [
-              `${company}: Your service visit is scheduled for [Date] at [Time]. Reply STOP to opt out.`,
-              `${company}: Your technician is on the way and should arrive around [Time]. Reply STOP to opt out.`,
-            ];
+        campaignPayload = buildCampaignPayload({
+          brandSid: registration.provider_brand_sid,
+          messagingServiceSid: settings.messaging_service_sid,
+          company,
+          slug,
+          settings,
+        });
       const legalChecks = await Promise.all(
-        [privacy, terms].map(async (url) => {
+        [
+          campaignPayload.privacyPolicyUrl,
+          campaignPayload.termsAndConditionsUrl,
+        ].map(async (url) => {
           const response = await fetch(url, {
             headers: { "user-agent": "ReWash-Compliance-Check/1.0" },
           });
@@ -509,7 +529,8 @@ Deno.serve(async (req) => {
             ok: false,
             error: {
               code: "legal_page_not_verifiable",
-              message: "Campaign submission was blocked because the public Privacy Policy or SMS Terms could not be verified. No request was sent to Twilio.",
+              message:
+                "Campaign submission was blocked because the public Privacy Policy or SMS Terms could not be verified. No request was sent to Twilio.",
             },
           },
           409,
@@ -517,36 +538,18 @@ Deno.serve(async (req) => {
       await admin
         .from("organization_messaging_settings")
         .update({
-          opt_in_description: optInDescription,
+          opt_in_description: campaignPayload.useCaseOptInDescription,
           updated_at: new Date().toISOString(),
         })
         .eq("organization_id", organizationId);
-      const inquiry = await twilioJsonRequest("/v1/A2PCampaignRegistrations", {
-        a2pBrandRegistrationSid: registration.provider_brand_sid,
-        messagingServiceSid: settings.messaging_service_sid,
-        useCaseCategories: ["ACCOUNT_NOTIFICATION", "CUSTOMER_CARE"],
-        useCaseDescription: `${company} sends service-plan customers who have opted in appointment reminders, scheduling changes, technician arrival notifications, work-status updates, service-report links, and replies to customer support requests.`,
-        ...Object.fromEntries(
-          samples
-            .slice(0, 5)
-            .map((x: string, i: number) => [`useCaseSampleMessage${i + 1}`, x]),
-        ),
-        useCaseOptInTypes: ["WEB_FORM"],
-        useCaseOptInDescription: optInDescription,
-        hasEmbeddedLinks: true,
-        hasEmbeddedPhone: true,
-        embeddedUrlSample: portal,
-        directLending: false,
-        ageGated: false,
-        privacyPolicyUrl: privacy,
-        termsAndConditionsUrl: terms,
-        optInKeywords: ["START", "YES", "UNSTOP"],
-        optInMessageSample: `${company}: You’re subscribed to service-related texts. Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to opt out.`,
-        optOutKeywords: ["STOP", "END", "CANCEL", "UNSUBSCRIBE", "QUIT"],
-        optOutMessageSample: `${company}: You have been unsubscribed and will no longer receive text messages. Reply START to subscribe again.`,
-        helpKeywords: ["HELP", "INFO"],
-        helpMessageSample: `${company}: For help, contact ${settings.contact_phone || settings.contact_email}. Reply STOP to opt out.`,
-      });
+      console.info(
+        "a2p_campaign_initialize",
+        JSON.stringify(safeCampaignDiagnostic(organizationId, campaignPayload)),
+      );
+      const inquiry = await twilioJsonRequest(
+        "/v1/A2PCampaignRegistrations",
+        campaignPayload,
+      );
       const { data: updated, error } = await admin
         .from("messaging_registrations")
         .update({

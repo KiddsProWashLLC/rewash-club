@@ -12,16 +12,47 @@ import "./template-settings.css";
 export const metadata: Metadata = {
   metadataBase: new URL("https://rewashclub.com"),
   title: "ReWash Club | Service Plan Portal",
-  description: "A premium service-plan operations and member portal for exterior cleaning companies.",
-  icons: { icon: "/rewash-club-logo.png", shortcut: "/rewash-club-logo.png", apple: "/rewash-club-logo.png" },
+  description:
+    "A premium service-plan operations and member portal for exterior cleaning companies.",
+  robots: { index: true, follow: true },
+  icons: {
+    icon: "/rewash-club-logo.png",
+    shortcut: "/rewash-club-logo.png",
+    apple: "/rewash-club-logo.png",
+  },
   openGraph: {
     title: "ReWash Club",
     description: "Service plans, beautifully managed.",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "ReWash Club service-plan platform" }],
+    images: [
+      {
+        url: "/og.png",
+        width: 1200,
+        height: 630,
+        alt: "ReWash Club service-plan platform",
+      },
+    ],
   },
-  twitter: { card: "summary_large_image", title: "ReWash Club", description: "Service plans, beautifully managed.", images: ["/og.png"] },
+  twitter: {
+    card: "summary_large_image",
+    title: "ReWash Club",
+    description: "Service plans, beautifully managed.",
+    images: ["/og.png"],
+  },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><head><script dangerouslySetInnerHTML={{__html:`(function(){var h=location.hostname.toLowerCase();if(h.endsWith('.chatgpt.site')){var u=new URL(location.href);u.protocol='https:';u.host='app.rewashclub.com';location.replace(u.toString())}})();`}}/></head><body>{children}</body></html>;
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en">
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){var h=location.hostname.toLowerCase();if(h.endsWith('.chatgpt.site')){var u=new URL(location.href);u.protocol='https:';u.host='app.rewashclub.com';location.replace(u.toString())}})();`,
+          }}
+        />
+      </head>
+      <body>{children}</body>
+    </html>
+  );
 }
