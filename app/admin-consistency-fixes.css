@@ -26,6 +26,11 @@
 .member-health-summary,.member-health-areas,.member-health-summary>div,.member-health-areas>div{min-width:0}
 .member-health-summary span,.member-health-areas small{overflow-wrap:anywhere}
 .member-health-areas span{gap:8px}
+.member-home-card,.member-property-details,.watch-card-live,.member-health-card{width:100%;max-width:100%;min-width:0}
+.member-home-card>div,.member-property-details dd,.watch-card-live span{min-width:0;overflow-wrap:anywhere}
+.member-home-card h2,.member-home-card p,.member-home-card span{overflow-wrap:anywhere}
+.member-property-details dl{min-width:0;margin-inline:0}
+.live-two>*{min-width:0}
 
 @media(max-width:800px){
   .member-health-card{grid-template-columns:1fr}
@@ -37,6 +42,14 @@
   .member-health-summary{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px}
   .member-health-ring{width:105px;height:105px;flex-basis:105px;margin:0}
   .member-health-areas{grid-template-columns:1fr}
+  .member-home-card{display:grid!important;grid-template-columns:54px minmax(0,1fr)!important;align-items:start!important;gap:15px!important;padding:20px!important;overflow:hidden}
+  .member-home-card>i{grid-column:1;grid-row:1}
+  .member-home-card>div{grid-column:2;grid-row:1}
+  .member-home-card>strong{grid-column:1/-1!important;grid-row:2;width:100%!important;max-width:100%;margin:0;box-sizing:border-box}
+  .member-property-details dl>div{display:grid!important;grid-template-columns:1fr!important;gap:5px}
+  .member-property-details dd{margin:0;text-align:left!important}
+  .live-timeline{display:grid!important;grid-template-columns:38px minmax(0,1fr);align-items:start}
+  .live-timeline>em{grid-column:2;width:max-content;max-width:100%}
 }
 @media(max-width:390px){
   .member-health-summary{grid-template-columns:1fr}
