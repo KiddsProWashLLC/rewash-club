@@ -307,14 +307,8 @@ export default function TemplateSettings({
             <p>04 · PROPERTY HEALTH</p>
             <h2>Assessment categories</h2>
             <label>
-              Six member-facing areas <small>One per line</small>
-              <textarea
-                rows={10}
-                value={(form.health_categories || []).join("\n")}
-                onChange={(e) =>
-                  set("health_categories", lines(e.target.value).slice(0, 6))
-                }
-              />
+              Six member-facing areas <small>{(form.health_categories || []).length} of 6 added</small>
+              <EditableList items={form.health_categories || []} onChange={items=>set("health_categories",items.slice(0,6))} placeholder={(form.health_categories || []).length>=6?"Remove an area before adding another":"New assessment area"} />
             </label>
             <div className="template-note">
               Keep six categories so the overall property score remains an even

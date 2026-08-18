@@ -92,6 +92,7 @@ export default function AgreementsAdmin({
     [planFilter, setPlanFilter] = useState("all"),
     [minArr, setMinArr] = useState(""),
     [maxArr, setMaxArr] = useState(""),
+    [memberSearch, setMemberSearch] = useState(""),
     [search, setSearch] = useState("");
   const CARE_SERVICES = serviceDefinitions;
   const builderRef = useRef<HTMLFormElement>(null),
@@ -416,6 +417,10 @@ export default function AgreementsAdmin({
             </button>
           </div>
           <div className="agreement-form-grid">
+            <label className="wide">
+              Find customer
+              <input type="search" placeholder="Search name, email, or address" value={memberSearch} onChange={(e)=>setMemberSearch(e.target.value)} />
+            </label>
             <label>
               Customer
               <select
@@ -425,7 +430,7 @@ export default function AgreementsAdmin({
                 onChange={(e) => chooseMember(e.target.value)}
               >
                 <option value="">Choose a member…</option>
-                {members.map((m) => (
+                {members.filter((m)=>`${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1||""}`.toLowerCase().includes(memberSearch.toLowerCase())).map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.first_name} {m.last_name} · {m.email}
                   </option>
