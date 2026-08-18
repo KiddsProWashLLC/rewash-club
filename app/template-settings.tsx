@@ -117,8 +117,30 @@ export default function TemplateSettings({
       });
     setSaving(false);
     if (error) return setError(error.message);
+    const { data: memberRows } = await db.from("members").select("id,properties(id)").eq("organization_id", organizationId);
+    const memberIds = (memberRows || []).map((member: any) => member.id);
+    if (memberIds.length) {
+      const { data: visitRows } = await db.from("visits").select("id,quarter,status").in("member_id", memberIds);
+      for (const visit of visitRows || []) {
+        const services = form.visit_services?.[String(visit.quarter)] || [];
+        await db.from("visits").update({ title: form.visit_titles?.[visit.quarter - 1] || `Visit ${visit.quarter}`, updated_at: new Date().toISOString() }).eq("id", visit.id);
+        if (!["completed", "cancelled"].includes(visit.status)) {
+          await db.from("visit_services").delete().eq("visit_id", visit.id);
+          if (services.length) await db.from("visit_services").insert(services.map((service_name: string, sort_order: number) => ({ visit_id: visit.id, service_name, sort_order, completed: false })));
+        }
+      }
+      for (const member of memberRows || []) {
+        const propertyId = member.properties?.[0]?.id;
+        if (!propertyId) continue;
+        const { data: current } = await db.from("home_health_items").select("id,sort_order").eq("property_id", propertyId);
+        for (let index = 0; index < (form.health_categories || []).length; index++) {
+          const existing = current?.find((item: any) => item.sort_order === index);
+          if (existing) await db.from("home_health_items").update({ label: form.health_categories[index] }).eq("id", existing.id);
+        }
+      }
+    }
     setError("");
-    showToast(`${programName} starter template saved`);
+    showToast(`${programName} template saved and active profiles updated`);
   };
   if (!form)
     return (
@@ -134,8 +156,8 @@ export default function TemplateSettings({
           <p className="eyebrow">REWASH CLUB · COMPANY TEMPLATE</p>
           <h1>Build your service-plan playbook.</h1>
           <p>
-            These defaults apply to new agreements and members. Existing
-            customer records are never overwritten.
+            Changes update future agreements and every open member visit.
+            Completed visit history stays intact.
           </p>
         </div>
         <span className="saas-badge">{programName.toUpperCase()}</span>
@@ -306,7 +328,7 @@ export default function TemplateSettings({
         </div>
         {error && <div className="auth-error">{error}</div>}
         <div className="template-save">
-          <span>Changes affect future members and agreements.</span>
+          <span>Changes update open visits and member-facing profiles.</span>
           <button className="primary" disabled={saving}>
             {saving ? "Saving template…" : "Save company template"}
           </button>

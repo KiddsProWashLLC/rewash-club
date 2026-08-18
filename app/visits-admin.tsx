@@ -57,6 +57,7 @@ export default function VisitsAdmin({
     [category, setCategory] = useState("House"),
     [description, setDescription] = useState(""),
     [saving, setSaving] = useState(false),
+    [search, setSearch] = useState(""),
     [deferService, setDeferService] = useState<any>(null);
   const members = useMemo(() => {
     const map = new Map<string, any>();
@@ -68,12 +69,12 @@ export default function VisitsAdmin({
           address: v.properties?.address_line1,
         });
     });
-    return [...map.values()].sort((a, b) =>
+    return [...map.values()].filter((member) => `${member.first_name} ${member.last_name} ${member.email} ${member.address || ""}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) =>
       `${a.last_name} ${a.first_name}`.localeCompare(
         `${b.last_name} ${b.first_name}`,
       ),
     );
-  }, [visits]);
+  }, [visits, search]);
   const loadPhotos = async (id: string) => {
     const { data } = await db
       .from("photos")
@@ -118,6 +119,21 @@ export default function VisitsAdmin({
   useEffect(() => {
     void load();
   }, []);
+  const resetVisit = async () => {
+    if (!draft || !window.confirm(`Set ${draft.title} back to Needs scheduling?`)) return;
+    const { error } = await db.from("visits").update({ status: "unscheduled", scheduled_start: null, scheduled_end: null, completed_at: null, report_published_at: null, updated_at: new Date().toISOString() }).eq("id", draft.id);
+    if (error) return showToast(`Visit could not be reset: ${error.message}`);
+    await db.from("visit_services").update({ completed: false }).eq("visit_id", draft.id);
+    showToast("Visit moved back to Needs scheduling.");
+    await load(draft.id);
+  };
+  const deleteVisit = async () => {
+    if (!draft || !window.confirm(`Permanently delete ${draft.title}? The member will no longer see it.`)) return;
+    const { error } = await db.from("visits").delete().eq("id", draft.id);
+    if (error) return showToast(`Visit could not be deleted: ${error.message}`);
+    showToast("Visit deleted from admin and member portal.");
+    await load();
+  };
   const save = async () => {
     if (!draft) return;
     if (
@@ -327,6 +343,8 @@ export default function VisitsAdmin({
         draft={draft}
         chooseMember={chooseMember}
         selectVisit={selectVisit}
+        search={search}
+        setSearch={setSearch}
       />
       {draft ? (
         <div className="visit-manager-grid">
@@ -340,6 +358,8 @@ export default function VisitsAdmin({
             setDraft={setDraft}
             saving={saving}
             save={save}
+            resetVisit={resetVisit}
+            deleteVisit={deleteVisit}
           />
           <Checklist
             draft={draft}
@@ -417,6 +437,8 @@ function VisitPicker({
   draft,
   chooseMember,
   selectVisit,
+  search,
+  setSearch,
 }: any) {
   const memberVisits = visits
     .filter((v: any) => v.member_id === draft?.member_id)
@@ -425,7 +447,11 @@ function VisitPicker({
     <section className="organized-visit-picker">
       <div className="picker-member">
         <label>
-          1. Choose member
+          1. Find member
+          <input className="visit-member-search" type="search" placeholder="Search name, email, or address" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        <label>
+          Choose member
           <select
             value={draft?.member_id || ""}
             disabled={!members.length}
@@ -479,7 +505,7 @@ function VisitPicker({
     </section>
   );
 }
-function VisitDetails({ draft, setDraft, saving, save }: any) {
+function VisitDetails({ draft, setDraft, saving, save, resetVisit, deleteVisit }: any) {
   return (
     <article className="visit-editor-card">
       <Head
@@ -564,6 +590,7 @@ function VisitDetails({ draft, setDraft, saving, save }: any) {
       <button className="primary" disabled={saving} onClick={save}>
         {saving ? "Saving…" : "Save visit & notify member"}
       </button>
+      <div className="visit-record-actions"><button type="button" onClick={resetVisit}>Set to Needs scheduling</button><button type="button" className="danger" onClick={deleteVisit}>Delete visit</button></div>
     </article>
   );
 }

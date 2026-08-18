@@ -324,6 +324,13 @@ export default function AgreementsAdmin({
     await load();
   };
   const status = (a: any) => String(a.status).replaceAll("_", " ");
+  const removeAgreement = async (a: any) => {
+    if (!window.confirm(`Permanently delete ${a.title}? The member will immediately lose access.`)) return;
+    const { error } = await db.from("service_agreements").delete().eq("id", a.id);
+    if (error) return showToast(`Agreement could not be deleted: ${error.message}`);
+    showToast("Agreement deleted from admin and member portal.");
+    await load();
+  };
   const startAgreement = () => {
     setOpen(true);
     requestAnimationFrame(() =>
@@ -713,6 +720,7 @@ export default function AgreementsAdmin({
                       : ""}
                   </span>
                 )}
+                <button className="agreement-delete" onClick={() => removeAgreement(a)}>Delete</button>
               </div>
             </div>
           ))

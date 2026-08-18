@@ -8,6 +8,7 @@ import "./logo-uploader.css";
 import "./tenant-theme.css";
 import "./onboarding-guide.css";
 import "./template-settings.css";
+import "./admin-consistency-fixes.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://rewashclub.com"),
