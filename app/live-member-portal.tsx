@@ -25,7 +25,7 @@ const NAV = [
   ["My Home", "◇"],
   ["Agreements", "▤"],
   ["Rewards", "☆"],
-  ["Profile", "●"],
+  ["Settings", "●"],
 ];
 const MEMBER_PAGES = new Set(NAV.map(([page]) => page));
 const STATUS_ORDER = [
@@ -492,18 +492,18 @@ export default function LiveMemberPortal({
             </button>
             <button
               className="live-header-action live-profile-action"
-              onClick={() => go("Profile")}
+              onClick={() => go("Settings")}
             >
               <span>
                 {member.first_name[0]}
                 {member.last_name[0]}
               </span>
-              <b>Profile</b>
+              <b>Settings</b>
             </button>
           </div>
         </header>
         <div className="live-page">
-          {page !== "Dashboard" && !selected && <button className="member-page-back" onClick={goBack}><i>←</i><span>Back to {pageHistory.at(-1) || "Dashboard"}</span></button>}
+          {page !== "Dashboard" && !selected && <div className="admin-page-navigation member-page-navigation"><button className="admin-back-button" onClick={goBack}>← <span>Back</span></button><span>{page}</span></div>}
           {page === "Dashboard" && (
             <Dashboard
               member={member}
@@ -550,7 +550,7 @@ export default function LiveMemberPortal({
           {page === "Rewards" && (
             <Rewards member={member} referrals={referrals} show={show} />
           )}{" "}
-          {page === "Profile" && (
+          {page === "Settings" && (
             <Profile
               member={member}
               onChange={onMemberChange}
@@ -1334,9 +1334,11 @@ function Profile({ member, onChange, show, signOut }: any) {
       notification_email: member.notification_email,
       access_notes: p?.access_notes || "",
     }),
-    [saving, setSaving] = useState(false);
+    [saving, setSaving] = useState(false),[password,setPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState("");
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(password&&password.length<8)return show("Password must be at least 8 characters.");
+    if(password!==confirmPassword)return show("Passwords do not match.");
     setSaving(true);
     const [{ data, error }] = await Promise.all([
       db
@@ -1360,6 +1362,7 @@ function Profile({ member, onChange, show, signOut }: any) {
             .eq("id", p.id)
         : Promise.resolve(),
     ]);
+    if(!error&&password){const{error:passwordError}=await db.auth.updateUser({password});if(passwordError){setSaving(false);return show(`Password could not be updated: ${passwordError.message}`)}setPassword("");setConfirmPassword("")}
     setSaving(false);
     if (error) return show("Profile could not be saved.");
     onChange(data);
@@ -1369,8 +1372,8 @@ function Profile({ member, onChange, show, signOut }: any) {
     <section>
       <Title
         eyebrow="MEMBER ACCOUNT"
-        title="Profile"
-        copy="Keep your contact, rewards, and property access information current."
+        title="Settings"
+        copy="Manage your profile, notifications, property access, and password."
       />
       <form className="live-form" onSubmit={save}>
         <label>
@@ -1434,6 +1437,7 @@ function Profile({ member, onChange, show, signOut }: any) {
           />{" "}
           Email notifications
         </label>
+        <div className="settings-password wide"><p>SECURITY</p><h2>Set or change password</h2><span>Use at least 8 characters. After saving, you can sign in with your email and password.</span><div><label>New password<input type="password" autoComplete="new-password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)}/></label><label>Confirm password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label></div></div>
         <button disabled={saving}>{saving ? "Saving…" : "Save profile"}</button>
         <button type="button" className="secondary" onClick={signOut}>
           Sign out
