@@ -10,7 +10,7 @@ import LocalDateTimeInput, {
   formatCareDateTime,
 } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
-import ServiceLibrary, { type CatalogService } from "./service-library";
+import { type CatalogService } from "./service-library";
 import ServiceMovementHistory from "./service-movement-history";
 const STATUSES = [
   "unscheduled",
@@ -118,6 +118,7 @@ export default function VisitsAdmin({
   };
   useEffect(() => {
     void load();
+    db.from("organization_service_catalog").select("*").eq("organization_id",organizationId).eq("active",true).order("name").then(({data})=>setCatalog((data||[]) as CatalogService[]));
   }, []);
   const resetVisit = async () => {
     if (!draft || !window.confirm(`Set ${draft.title} back to Needs scheduling?`)) return;
@@ -348,11 +349,6 @@ export default function VisitsAdmin({
       />
       {draft ? (
         <div className="visit-manager-grid">
-          <ServiceLibrary
-            organizationId={organizationId}
-            showToast={showToast}
-            onChange={setCatalog}
-          />
           <VisitDetails
             draft={draft}
             setDraft={setDraft}

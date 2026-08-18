@@ -67,6 +67,12 @@ function QuarterServices({
   );
 }
 
+function EditableList({items,onChange,placeholder}:{items:string[];onChange:(items:string[])=>void;placeholder:string}) {
+  const [value,setValue]=useState("");
+  const add=()=>{const next=value.trim();if(!next||items.some(item=>item.toLowerCase()===next.toLowerCase()))return;onChange([...items,next]);setValue("")};
+  return <div className="template-service-editor"><div className="template-service-list">{items.map((item,index)=><div key={`${item}-${index}`}><span>{item}</span><button type="button" onClick={()=>onChange(items.filter((_,i)=>i!==index))}>Remove</button></div>)}{!items.length&&<small>Nothing added yet.</small>}</div><div className="template-service-add"><input value={value} placeholder={placeholder} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add()}}}/><button type="button" disabled={!value.trim()} onClick={add}>+ Add</button></div></div>
+}
+
 export default function TemplateSettings({
   organizationId,
   programName,
@@ -277,22 +283,12 @@ export default function TemplateSettings({
               </label>
             </div>
             <label>
-              Included benefits <small>One per line</small>
-              <textarea
-                rows={5}
-                value={(form.included_benefits || []).join("\n")}
-                onChange={(e) =>
-                  set("included_benefits", lines(e.target.value))
-                }
-              />
+              Included benefits
+              <EditableList items={form.included_benefits || []} onChange={items=>set("included_benefits",items)} placeholder="New member benefit" />
             </label>
             <label>
-              Rewards <small>One per line</small>
-              <textarea
-                rows={5}
-                value={(form.rewards || []).join("\n")}
-                onChange={(e) => set("rewards", lines(e.target.value))}
-              />
+              Rewards
+              <EditableList items={form.rewards || []} onChange={items=>set("rewards",items)} placeholder="New member reward" />
             </label>
           </article>
           <article>
