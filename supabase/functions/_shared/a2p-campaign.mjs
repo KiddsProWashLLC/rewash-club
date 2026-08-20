@@ -10,6 +10,7 @@ export function legalUrlsForSlug(slug) {
   return {
     privacyPolicyUrl: `https://rewashclub.com/legal/${safeSlug}/privacy`,
     termsAndConditionsUrl: `https://rewashclub.com/legal/${safeSlug}/sms-terms`,
+    optInEvidenceUrl: `https://rewashclub.com/legal/${safeSlug}/sms-opt-in`,
   };
 }
 
@@ -21,7 +22,13 @@ function withSender(sample, company) {
     : `${company}: ${text}`;
 }
 
-function compliantFlow(flow, company, privacyPolicyUrl, termsAndConditionsUrl) {
+function compliantFlow(
+  flow,
+  company,
+  privacyPolicyUrl,
+  termsAndConditionsUrl,
+  optInEvidenceUrl,
+) {
   const base =
     String(flow || "").trim() ||
     `Customers opt in using a separate, optional, unchecked SMS consent checkbox presented with the ${company} online service agreement. Consent is not a condition of purchase.`;
@@ -37,6 +44,9 @@ function compliantFlow(flow, company, privacyPolicyUrl, termsAndConditionsUrl) {
     base.includes(termsAndConditionsUrl)
       ? ""
       : `SMS Terms: ${termsAndConditionsUrl}.`,
+    base.includes(optInEvidenceUrl)
+      ? ""
+      : `Public opt-in example: ${optInEvidenceUrl}.`,
   ].filter(Boolean);
   return [base, ...disclosures].join(" ");
 }
@@ -76,6 +86,7 @@ export function buildCampaignPayload({
       company,
       legal.privacyPolicyUrl,
       legal.termsAndConditionsUrl,
+      legal.optInEvidenceUrl,
     ),
     hasEmbeddedLinks: true,
     hasEmbeddedPhone: true,
@@ -83,7 +94,6 @@ export function buildCampaignPayload({
     directLending: false,
     ageGated: false,
     ...legal,
-    optInKeywords: ["START", "YES", "UNSTOP"],
     optInMessageSample: `${company}: You’re subscribed to service-related texts. Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to opt out.`,
     optOutKeywords: ["STOP", "END", "CANCEL", "UNSUBSCRIBE", "QUIT"],
     optOutMessageSample: `${company}: You have been unsubscribed and will no longer receive text messages. Reply START to subscribe again.`,
@@ -102,22 +112,28 @@ export function validateCampaignPayload(payload, company) {
     "useCaseOptInDescription",
     "privacyPolicyUrl",
     "termsAndConditionsUrl",
+    "optInEvidenceUrl",
     "useCaseSampleMessage1",
     "useCaseSampleMessage2",
   ];
   const missing = required.filter((key) => !payload[key]);
   if (missing.length)
     throw new Error(`Campaign submission is missing: ${missing.join(", ")}.`);
-  for (const key of ["privacyPolicyUrl", "termsAndConditionsUrl"]) {
+  for (const key of [
+    "privacyPolicyUrl",
+    "termsAndConditionsUrl",
+    "optInEvidenceUrl",
+  ]) {
     if (!HTTPS_URL.test(payload[key]))
       throw new Error(`${key} must be a public HTTPS URL.`);
   }
   if (
     !payload.useCaseOptInDescription.includes(payload.privacyPolicyUrl) ||
-    !payload.useCaseOptInDescription.includes(payload.termsAndConditionsUrl)
+    !payload.useCaseOptInDescription.includes(payload.termsAndConditionsUrl) ||
+    !payload.useCaseOptInDescription.includes(payload.optInEvidenceUrl)
   ) {
     throw new Error(
-      "The opt-in flow must contain direct privacy and SMS terms links.",
+      "The opt-in flow must contain direct privacy, SMS terms, and public opt-in evidence links.",
     );
   }
   for (let index = 1; index <= 5; index += 1) {
@@ -131,6 +147,20 @@ export function validateCampaignPayload(payload, company) {
   }
 }
 
+export function websiteContainsLegalLinks(
+  html,
+  privacyPolicyUrl,
+  termsAndConditionsUrl,
+) {
+  const source = String(html || "")
+    .replaceAll("&amp;", "&")
+    .toLowerCase();
+  return (
+    source.includes(String(privacyPolicyUrl).toLowerCase()) &&
+    source.includes(String(termsAndConditionsUrl).toLowerCase())
+  );
+}
+
 export function safeCampaignDiagnostic(organizationId, payload) {
   return {
     organization_id: organizationId,
@@ -139,6 +169,7 @@ export function safeCampaignDiagnostic(organizationId, payload) {
     message_flow_present: Boolean(payload.useCaseOptInDescription),
     privacy_policy_url: payload.privacyPolicyUrl,
     terms_and_conditions_url: payload.termsAndConditionsUrl,
+    opt_in_evidence_url: payload.optInEvidenceUrl,
     use_cases: payload.useCaseCategories,
     sample_message_count: Object.keys(payload).filter((key) =>
       /^useCaseSampleMessage\d+$/.test(key),

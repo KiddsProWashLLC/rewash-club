@@ -23,5 +23,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.7,
     },
+    {
+      url: "https://rewashclub.com/legal/kidds-prowash/sms-opt-in",
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
   ];
 }

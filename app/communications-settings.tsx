@@ -46,7 +46,7 @@ const generated = (company: string, slug: string) => ({
     `${company}: Your service visit is complete. View your report and photos at https://app.rewashclub.com/portal/${slug}. Reply STOP to opt out.`,
     `${company}: Your appointment has moved to [New Date] at [New Time]. Reply with questions or STOP to opt out.`,
   ],
-  optIn: `Customers opt in while completing a ${company} service agreement online. The customer enters a mobile number and checks a separate, optional, unchecked box agreeing to receive service-related SMS messages from ${company}. Messages include appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and customer-support replies. Consent is not a condition of purchase. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Privacy Policy: https://rewashclub.com/legal/${slug}/privacy. SMS Terms: https://rewashclub.com/legal/${slug}/sms-terms.`,
+  optIn: `Customers opt in while completing a ${company} service agreement online. The customer enters a mobile number and checks a separate, optional, unchecked box agreeing to receive service-related SMS messages from ${company}. Messages include appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and customer-support replies. Consent is not a condition of purchase. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Public opt-in example: https://rewashclub.com/legal/${slug}/sms-opt-in. Privacy Policy: https://rewashclub.com/legal/${slug}/privacy. SMS Terms: https://rewashclub.com/legal/${slug}/sms-terms.`,
 });
 export default function CommunicationsSettings({
   organizationId,
@@ -153,9 +153,7 @@ export default function CommunicationsSettings({
         .upsert(payload);
     setSaving(false);
     if (error) {
-      showToast(
-        `Communications setup could not be saved: ${error.message}`,
-      );
+      showToast(`Communications setup could not be saved: ${error.message}`);
       return false;
     }
     setForm(payload);
@@ -434,12 +432,21 @@ export default function CommunicationsSettings({
               <div className="legal-links">
                 <a
                   target="_blank"
+                  rel="noreferrer"
+                  href={`https://rewashclub.com/legal/${companySlug}/sms-opt-in`}
+                >
+                  Public opt-in example ↗
+                </a>
+                <a
+                  target="_blank"
+                  rel="noreferrer"
                   href={`https://rewashclub.com/legal/${companySlug}/privacy`}
                 >
                   Privacy Policy ↗
                 </a>
                 <a
                   target="_blank"
+                  rel="noreferrer"
                   href={`https://rewashclub.com/legal/${companySlug}/sms-terms`}
                 >
                   SMS Terms ↗
@@ -585,7 +592,9 @@ export default function CommunicationsSettings({
               )}
               {registration?.submitted_at && (
                 <>
-                  <button onClick={refreshCarrier}>Refresh carrier status</button>
+                  <button onClick={refreshCarrier}>
+                    Refresh carrier status
+                  </button>
                   {registration.brand_status === "approved" &&
                     !["in_progress", "in_review", "approved"].includes(
                       registration.campaign_status,
@@ -685,7 +694,7 @@ export default function CommunicationsSettings({
             className="compliance-embed"
             inquiryId={inquiry.id}
             inquirySessionToken={inquiry.session_token}
-          onInquirySubmitted={inquirySubmitted}
+            onInquirySubmitted={inquirySubmitted}
             onComplete={() => setInquiry(null)}
             onCancel={() => setInquiry(null)}
             onError={() =>

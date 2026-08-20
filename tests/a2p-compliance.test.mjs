@@ -5,6 +5,7 @@ import {
   legalUrlsForSlug,
   safeCampaignDiagnostic,
   validateCampaignPayload,
+  websiteContainsLegalLinks,
 } from "../supabase/functions/_shared/a2p-campaign.mjs";
 
 const input = {
@@ -33,6 +34,10 @@ test("builds tenant-specific dedicated legal URL fields", () => {
     payload.termsAndConditionsUrl,
     "https://rewashclub.com/legal/kidds-prowash/sms-terms",
   );
+  assert.equal(
+    payload.optInEvidenceUrl,
+    "https://rewashclub.com/legal/kidds-prowash/sms-opt-in",
+  );
   assert.match(
     payload.useCaseOptInDescription,
     /legal\/kidds-prowash\/privacy/,
@@ -41,6 +46,32 @@ test("builds tenant-specific dedicated legal URL fields", () => {
     payload.useCaseOptInDescription,
     /legal\/kidds-prowash\/sms-terms/,
   );
+  assert.match(
+    payload.useCaseOptInDescription,
+    /legal\/kidds-prowash\/sms-opt-in/,
+  );
+});
+
+test("another tenant receives its own legal and evidence URLs", () => {
+  const payload = buildCampaignPayload({
+    ...input,
+    company: "Salty Softwash",
+    slug: "salty-softwash",
+    settings: { ...input.settings, sample_messages: [] },
+  });
+  assert.equal(
+    payload.privacyPolicyUrl,
+    "https://rewashclub.com/legal/salty-softwash/privacy",
+  );
+  assert.equal(
+    payload.termsAndConditionsUrl,
+    "https://rewashclub.com/legal/salty-softwash/sms-terms",
+  );
+  assert.equal(
+    payload.optInEvidenceUrl,
+    "https://rewashclub.com/legal/salty-softwash/sms-opt-in",
+  );
+  assert.doesNotMatch(JSON.stringify(payload), /kidds-prowash/);
 });
 
 test("all sample messages identify the tenant", () => {
@@ -72,4 +103,35 @@ test("safe diagnostics exclude message bodies and contact details", () => {
 
 test("rejects invalid tenant slugs", () => {
   assert.throws(() => legalUrlsForSlug("../other"), /valid company slug/);
+});
+
+test("public compliance routes do not contain authentication guards", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const route of ["privacy", "sms-terms", "sms-opt-in"]) {
+    const source = await readFile(
+      new URL(`../app/legal/[slug]/${route}/page.tsx`, import.meta.url),
+      "utf8",
+    );
+    assert.doesNotMatch(source, /getSession|getUser|redirect\(|auth\./);
+  }
+});
+
+test("business website must link to the same submitted legal pages", () => {
+  const legal = legalUrlsForSlug("kidds-prowash");
+  assert.equal(
+    websiteContainsLegalLinks(
+      `<a href="${legal.privacyPolicyUrl}">Privacy</a><a href="${legal.termsAndConditionsUrl}">SMS Terms</a>`,
+      legal.privacyPolicyUrl,
+      legal.termsAndConditionsUrl,
+    ),
+    true,
+  );
+  assert.equal(
+    websiteContainsLegalLinks(
+      '<a href="#">Privacy Policy</a><a href="#">Terms of Service</a>',
+      legal.privacyPolicyUrl,
+      legal.termsAndConditionsUrl,
+    ),
+    false,
+  );
 });

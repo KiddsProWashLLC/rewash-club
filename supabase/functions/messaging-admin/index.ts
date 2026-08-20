@@ -12,6 +12,7 @@ import {
 import {
   buildCampaignPayload,
   safeCampaignDiagnostic,
+  websiteContainsLegalLinks,
 } from "../_shared/a2p-campaign.mjs";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -503,6 +504,7 @@ Deno.serve(async (req) => {
         [
           campaignPayload.privacyPolicyUrl,
           campaignPayload.termsAndConditionsUrl,
+          campaignPayload.optInEvidenceUrl,
         ].map(async (url) => {
           const response = await fetch(url, {
             headers: { "user-agent": "ReWash-Compliance-Check/1.0" },
@@ -514,6 +516,8 @@ Deno.serve(async (req) => {
         }),
       );
       const privacyText = legalChecks[0].text;
+      const termsText = legalChecks[1].text;
+      const evidenceText = legalChecks[2].text;
       if (
         legalChecks.some((page) => !page.ok) ||
         !privacyText.includes("privacy policy") ||
@@ -522,7 +526,13 @@ Deno.serve(async (req) => {
         !privacyText.includes("third parties or affiliates") ||
         !privacyText.includes("marketing or promotional purposes") ||
         !privacyText.includes("message frequency") ||
-        !privacyText.includes("message and data rates")
+        !privacyText.includes("message and data rates") ||
+        !termsText.includes("consent is not a condition of purchase") ||
+        !termsText.includes("reply") ||
+        !evidenceText.includes("unchecked by default") ||
+        !evidenceText.includes("consent is not a condition of purchase") ||
+        !evidenceText.includes("privacy policy") ||
+        !evidenceText.includes("sms terms")
       )
         return json(
           {
@@ -535,6 +545,33 @@ Deno.serve(async (req) => {
           },
           409,
         );
+      if (settings.website_url) {
+        const websiteResponse = await fetch(settings.website_url, {
+          headers: { "user-agent": "ReWash-Compliance-Check/1.0" },
+        });
+        const websiteHtml = websiteResponse.ok
+          ? await websiteResponse.text()
+          : "";
+        if (
+          !websiteResponse.ok ||
+          !websiteContainsLegalLinks(
+            websiteHtml,
+            campaignPayload.privacyPolicyUrl,
+            campaignPayload.termsAndConditionsUrl,
+          )
+        )
+          return json(
+            {
+              ok: false,
+              error: {
+                code: "business_website_legal_links_missing",
+                message:
+                  "Campaign submission was blocked because the company website does not link to the same public Privacy Policy and SMS Terms used in the carrier registration. Update the website footer links before submitting.",
+              },
+            },
+            409,
+          );
+      }
       await admin
         .from("organization_messaging_settings")
         .update({

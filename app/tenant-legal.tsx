@@ -53,6 +53,84 @@ export default function TenantLegal({
     </main>
   );
 }
+
+export function TenantSmsOptIn({ slug, brand }: { slug: string; brand: any }) {
+  if (!brand)
+    return (
+      <main className="legal-page">
+        <article className="legal-main">
+          <h1>Company not found</h1>
+        </article>
+      </main>
+    );
+  const company = brand.name;
+  return (
+    <main className="legal-page">
+      <nav className="legal-nav">
+        <a href={brand.website_url || "/"}>
+          <img src={brand.logo_url || "/rewash-club-logo.png"} alt={company} />
+        </a>
+        <div className="legal-nav-links">
+          <a href={`/legal/${slug}/privacy`}>Privacy Policy</a>
+          <a href={`/legal/${slug}/sms-terms`}>SMS Terms</a>
+        </div>
+      </nav>
+      <article className="legal-main">
+        <p className="legal-kicker">{company.toUpperCase()}</p>
+        <h1>SMS opt-in example</h1>
+        <p className="legal-summary">
+          This public example shows carrier reviewers exactly how customers can
+          optionally consent to service-related text messages while accepting a
+          private service agreement. It does not collect or submit information.
+        </p>
+        <section className="legal-section sms-evidence-card">
+          <h2>Service agreement contact information</h2>
+          <label>
+            Mobile number
+            <input
+              type="tel"
+              placeholder="(555) 555-5555"
+              disabled
+              aria-label="Example mobile number"
+            />
+          </label>
+          <label className="sms-evidence-consent">
+            <input type="checkbox" disabled />
+            <span>
+              I agree to receive service-related text messages from {company},
+              including appointment reminders, scheduling changes, technician
+              arrival notices, work-status updates, report links, and support
+              replies. Message frequency varies. Message and data rates may
+              apply. Reply STOP to opt out or HELP for help. Consent is not a
+              condition of purchase.
+            </span>
+          </label>
+          <p>
+            Review the <a href={`/legal/${slug}/privacy`}>Privacy Policy</a> and{" "}
+            <a href={`/legal/${slug}/sms-terms`}>SMS Terms</a>.
+          </p>
+          <div className="legal-callout">
+            <p>
+              <strong>
+                The SMS checkbox is separate, optional, and unchecked by
+                default.
+              </strong>{" "}
+              Customers may accept the service agreement without consenting to
+              texts.
+            </p>
+          </div>
+        </section>
+      </article>
+      <footer className="legal-footer">
+        <small>© 2026 {company}. Powered by ReWash Club.</small>
+        <div>
+          <a href={`/legal/${slug}/privacy`}>Privacy</a>
+          <a href={`/legal/${slug}/sms-terms`}>SMS Terms</a>
+        </div>
+      </footer>
+    </main>
+  );
+}
 function Privacy({ company, support }: { company: string; support: string }) {
   return (
     <>
