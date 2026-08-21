@@ -56,10 +56,15 @@ export default function PublicAgreement() {
       },
     );
     setBusy(false);
+    let failure = result?.error || error?.message || "";
+    if (error && "context" in error) {
+      try {
+        const details = await (error as any).context.json();
+        failure = details?.error || failure;
+      } catch {}
+    }
     if (error || result?.error)
-      return setError(
-        result?.error || error?.message || "Agreement could not be accepted.",
-      );
+      return setError(failure || "Agreement could not be accepted.");
     setAccepted(true);
   };
   if (loading)
