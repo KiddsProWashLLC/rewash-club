@@ -94,7 +94,9 @@ export default function PublicAgreement() {
         </h1>
         <p>
           {acceptanceWarning ||
-            "We emailed you one final setup link. Create your password once, then use your email and password whenever you return."}
+            (sms
+              ? "We emailed and texted your secure password setup link. Create your password once, then use your email and password whenever you return."
+              : "We emailed your secure password setup link. Create your password once, then use your email and password whenever you return.")}
         </p>
       </main>
     );

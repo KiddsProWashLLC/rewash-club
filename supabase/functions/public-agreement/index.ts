@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { sendTransactionalSms } from "../_shared/messaging.ts";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -185,6 +186,26 @@ Deno.serve(async (req) => {
         warning:
           "Agreement accepted, but the password setup email could not be prepared.",
       });
+    const { data: acceptedMember } = await admin
+      .from("members")
+      .select("id,phone,first_name,last_name,organization_id")
+      .eq("id", member.id)
+      .single();
+    let sms: unknown = { skipped: true, reason: "member_not_found" };
+    if (acceptedMember) {
+      try {
+        sms = await sendTransactionalSms(
+          admin,
+          member.organization_id,
+          acceptedMember,
+          `${organization.name}: Hi ${member.first_name}, your agreement is accepted. Set up your ${organization.program_name} account password here: ${link.properties.action_link} After setup, sign in at ${origin}/portal/${organization.slug}. Reply STOP to opt out.`,
+          `agreement_account_setup:${a.id}`,
+        );
+      } catch (smsError) {
+        console.error("Agreement account setup SMS failed", smsError);
+        sms = { skipped: true, reason: "delivery_failed" };
+      }
+    }
     const resendKey = Deno.env.get("RESEND_API_KEY"),
       configuredFrom =
         Deno.env.get("AGREEMENT_EMAIL_FROM") ||
@@ -241,12 +262,14 @@ Deno.serve(async (req) => {
           accepted: true,
           warning: `Agreement accepted, but password email failed: ${detail}`,
           portal_url: `${origin}/portal/${organization.slug}`,
+          sms,
         });
       }
     }
     return json({
       accepted: true,
       portal_url: `${origin}/portal/${organization.slug}`,
+      sms,
     });
   } catch (error) {
     return json(
