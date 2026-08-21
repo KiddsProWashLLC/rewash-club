@@ -72,6 +72,19 @@ export default function AdminPage() {
     if (callbackError) setError(callbackError);
   }, [callbackError]);
   useEffect(() => {
+    const redirectRecovery = (event: string) => {
+      if (event === "PASSWORD_RECOVERY")
+        window.location.replace("/set-password?admin=1");
+    };
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    if (hash.get("type") === "recovery")
+      window.location.replace(`/set-password?admin=1${window.location.hash}`);
+    const { data } = supabase.auth.onAuthStateChange((event) =>
+      redirectRecovery(event),
+    );
+    return () => data.subscription.unsubscribe();
+  }, []);
+  useEffect(() => {
     if (!session || session.user.app_metadata?.role !== "admin") return;
     setBrandLoading(true);
     void (async () => {
