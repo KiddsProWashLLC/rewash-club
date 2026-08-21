@@ -32,11 +32,13 @@ export default function MemberAgreements({
   member,
   show,
   onAccepted,
+  initialAgreementId,
 }: {
   brand?: TenantBrand;
   member: any;
   show: (s: string) => void;
   onAccepted?: () => void;
+  initialAgreementId?: string | null;
 }) {
   const [items, setItems] = useState<any[]>([]),
     [selected, setSelected] = useState<any>(null),
@@ -54,13 +56,15 @@ export default function MemberAgreements({
     if (error) show("Agreements could not be loaded.");
     else {
       setItems(data || []);
-      if (selected)
+      if (initialAgreementId && !selected)
+        setSelected((data || []).find((x) => x.id === initialAgreementId) || null);
+      else if (selected)
         setSelected((data || []).find((x) => x.id === selected.id) || null);
     }
   };
   useEffect(() => {
     void load();
-  }, [member.id]);
+  }, [member.id, initialAgreementId]);
   const accept = async () => {
     if (!agree) return show("Confirm that you agree to the terms.");
     if (smsOptIn && mobilePhone.replace(/\D/g, "").length < 10)
@@ -264,7 +268,7 @@ export default function MemberAgreements({
                 <button className="secondary" disabled={busy} onClick={decline}>
                   Decline
                 </button>
-                <button disabled={busy || !agree} onClick={accept}>
+                <button className="agreement-accept-button" disabled={busy || !agree} onClick={accept}>
                   {busy ? "Saving…" : "Accept agreement"}
                 </button>
               </div>

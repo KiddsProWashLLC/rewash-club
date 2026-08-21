@@ -83,8 +83,10 @@ export default function LiveMemberPortal({
   signOut: () => void;
 }) {
   const memberPageKey = `rewash:member-page:${member.id}`;
+  const linkedAgreementId = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("agreement");
   const [page, setPage] = useState(() => {
       if (typeof window === "undefined") return "Dashboard";
+      if (new URLSearchParams(window.location.search).get("open") === "agreements") return "Agreements";
       const saved = sessionStorage.getItem(memberPageKey);
       return saved && MEMBER_PAGES.has(saved) ? saved : "Dashboard";
     }),
@@ -509,7 +511,7 @@ export default function LiveMemberPortal({
             <Home member={member} visits={visits} touches={touchups} go={go} />
           )}{" "}
           {page === "Agreements" && (
-            <MemberAgreements brand={brand} member={member} show={show} onAccepted={load} />
+            <MemberAgreements brand={brand} member={member} show={show} onAccepted={load} initialAgreementId={linkedAgreementId} />
           )}{" "}
           {page === "Rewards" && (
             <Rewards member={member} referrals={referrals} rewards={memberRewards} show={show} />
