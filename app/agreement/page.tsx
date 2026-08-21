@@ -13,6 +13,7 @@ export default function PublicAgreement() {
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
     [accepted, setAccepted] = useState(false),
+    [acceptanceWarning, setAcceptanceWarning] = useState(""),
     [name, setName] = useState(""),
     [agree, setAgree] = useState(false),
     [sms, setSms] = useState(false),
@@ -65,6 +66,7 @@ export default function PublicAgreement() {
     }
     if (error || result?.error)
       return setError(failure || "Agreement could not be accepted.");
+    setAcceptanceWarning(result?.warning || "");
     setAccepted(true);
   };
   if (loading)
@@ -91,8 +93,8 @@ export default function PublicAgreement() {
           Welcome to {data.organization.program_name}, {data.member.first_name}.
         </h1>
         <p>
-          We emailed you one final setup link. Create your password once, then
-          use your email and password whenever you return.
+          {acceptanceWarning ||
+            "We emailed you one final setup link. Create your password once, then use your email and password whenever you return."}
         </p>
       </main>
     );

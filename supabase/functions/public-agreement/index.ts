@@ -186,9 +186,12 @@ Deno.serve(async (req) => {
           "Agreement accepted, but the password setup email could not be prepared.",
       });
     const resendKey = Deno.env.get("RESEND_API_KEY"),
-      from =
+      configuredFrom =
         Deno.env.get("AGREEMENT_EMAIL_FROM") ||
-        "ReWash Club <notifications@rewashclub.com>";
+        Deno.env.get("VISIT_EMAIL_FROM") ||
+        "ReWash Club <info@kiddsprowash.com>",
+      senderAddress = configuredFrom.match(/<([^>]+)>/)?.[1] || configuredFrom,
+      from = `${organization.name} <${senderAddress}>`;
     if (resendKey) {
       const memberHtml = `<div style="font-family:Arial,sans-serif;max-width:580px;margin:auto;color:#163f49"><div style="height:8px;background:${esc(organization.primary_color || "#0797b4")}"></div><div style="padding:30px;border:1px solid #dce7e9"><h1>Welcome to ${esc(organization.program_name)}</h1><p>Your agreement has been accepted. Create your password once, then use your email and password for future portal access.</p><a href="${esc(link.properties.action_link)}" style="display:inline-block;background:${esc(organization.primary_color || "#0797b4")};color:white;text-decoration:none;padding:14px 20px;border-radius:10px;font-weight:bold">Create my portal password</a><p style="color:#71868d;font-size:13px">This one-time setup link is for ${esc(member.email)}.</p></div></div>`;
       const sends = [
@@ -224,7 +227,22 @@ Deno.serve(async (req) => {
             }),
           }),
         );
-      await Promise.allSettled(sends);
+      const results = await Promise.allSettled(sends);
+      const memberSend = results[0];
+      if (
+        memberSend.status === "rejected" ||
+        (memberSend.status === "fulfilled" && !memberSend.value.ok)
+      ) {
+        const detail =
+          memberSend.status === "fulfilled"
+            ? await memberSend.value.text()
+            : String(memberSend.reason || "Unknown delivery error");
+        return json({
+          accepted: true,
+          warning: `Agreement accepted, but password email failed: ${detail}`,
+          portal_url: `${origin}/portal/${organization.slug}`,
+        });
+      }
     }
     return json({
       accepted: true,
