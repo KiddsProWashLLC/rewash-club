@@ -135,15 +135,23 @@ Deno.serve(async (req) => {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
+      const providerMessage =
+        result?.message || "Email provider rejected the message.";
+      await admin.from("service_agreement_events").insert({
+        agreement_id: agreement.id,
+        event_type: "email_failed",
+        actor_type: "system",
+        note: `Resend ${response.status}: ${providerMessage}`.slice(0, 1000),
+      });
       console.error("Agreement email provider rejection", {
         agreement_id: agreement.id,
         recipient_domain: String(member.email).split("@")[1] || "unknown",
         status: response.status,
-        provider_error: result?.message || "unknown",
+        provider_error: providerMessage,
       });
       return json(
         {
-          error: result?.message || "Email provider rejected the message.",
+          error: providerMessage,
           provider_status: response.status,
         },
         502,

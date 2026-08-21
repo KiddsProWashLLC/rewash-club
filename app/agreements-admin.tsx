@@ -37,11 +37,35 @@ const annual = (a: any) =>
   a.annual_recurring_value === "" || a.annual_recurring_value == null
     ? monthly(a) * 12
     : Number(a.annual_recurring_value);
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 const cycleMonths = (start: string): Record<string, string> => {
-  if (!start) return { "1": "Start month", "2": "3 months later", "3": "6 months later", "4": "9 months later" };
+  if (!start)
+    return {
+      "1": "Start month",
+      "2": "3 months later",
+      "3": "6 months later",
+      "4": "9 months later",
+    };
   const month = Number(start.slice(5, 7)) - 1;
-  return Object.fromEntries([1, 2, 3, 4].map((visit) => [String(visit), MONTHS[(month + (visit - 1) * 3) % 12]]));
+  return Object.fromEntries(
+    [1, 2, 3, 4].map((visit) => [
+      String(visit),
+      MONTHS[(month + (visit - 1) * 3) % 12],
+    ]),
+  );
 };
 const empty = {
   member_id: "",
@@ -182,12 +206,12 @@ export default function AgreementsAdmin({
           storedDraft?.open
             ? current
             : current.member_id
-            ? {
-                ...next,
-                member_id: current.member_id,
-                property_id: current.property_id,
-              }
-            : next,
+              ? {
+                  ...next,
+                  member_id: current.member_id,
+                  property_id: current.property_id,
+                }
+              : next,
         );
       });
   }, [organizationId, programName]);
@@ -251,7 +275,7 @@ export default function AgreementsAdmin({
     setSaving(true);
     const payload = {
       ...form,
-      service_schedule: {...form.service_schedule, _labels: visitLabels},
+      service_schedule: { ...form.service_schedule, _labels: visitLabels },
       recurring_amount: Number(form.recurring_amount),
       annual_recurring_value:
         form.annual_recurring_value === ""
@@ -271,13 +295,11 @@ export default function AgreementsAdmin({
       setSaving(false);
       return;
     }
-    await db
-      .from("service_agreement_events")
-      .insert({
-        agreement_id: data.id,
-        event_type: "created",
-        actor_type: "admin",
-      });
+    await db.from("service_agreement_events").insert({
+      agreement_id: data.id,
+      event_type: "created",
+      actor_type: "admin",
+    });
     setOpen(false);
     setForm({ ...agreementDefaults });
     setSaving(false);
@@ -298,51 +320,73 @@ export default function AgreementsAdmin({
       return;
     }
     const [note, email] = await Promise.all([
-        db
-          .from("notifications")
-          .insert({
-            member_id: a.member_id,
-            kind: "agreement",
-            title: `Your ${programName} agreement is ready`,
-            body: `${a.title} is ready to review and accept in your ${programName} portal.`,
-            target_type: "agreement",
-            target_id: a.id,
-          }),
-        db.functions.invoke("send-agreement-email", {
-          body: { agreement_id: a.id, origin: window.location.origin },
-        }),
-      ]);
-    await db
-      .from("service_agreement_events")
-      .insert({
-        agreement_id: a.id,
-        event_type: "sent",
-        actor_type: "admin",
-        note: email.error || email.data?.error
-          ? `Email failed: ${email.data?.error || email.error?.message || "Unknown provider error"}`
+      db.from("notifications").insert({
+        member_id: a.member_id,
+        kind: "agreement",
+        title: `Your ${programName} agreement is ready`,
+        body: `${a.title} is ready to review and accept in your ${programName} portal.`,
+        target_type: "agreement",
+        target_id: a.id,
+      }),
+      db.functions.invoke("send-agreement-email", {
+        body: { agreement_id: a.id, origin: window.location.origin },
+      }),
+    ]);
+    let emailError = email.data?.error || email.error?.message || "";
+    if (email.error && "context" in email.error) {
+      try {
+        const details = await (email.error as any).context.json();
+        emailError = details?.error || emailError;
+      } catch {}
+    }
+    await db.from("service_agreement_events").insert({
+      agreement_id: a.id,
+      event_type: "sent",
+      actor_type: "admin",
+      note:
+        email.error || email.data?.error
+          ? `Email failed: ${emailError || "Unknown provider error"}`
           : `Email accepted by provider for ${a.members?.email || "member"}${email.data?.email_id ? ` · Delivery ${email.data.email_id}` : ""}`,
-      });
+    });
     if (email.error || email.data?.error)
+      showToast("Agreement is in the portal, but email failed: " + emailError);
+    else if (note.error)
       showToast(
-        "Agreement is in the portal, but email failed: " +
-          (email.data?.error || email.error?.message),
+        `Email accepted for ${a.members?.email}, but the portal alert failed.`,
       );
-    else if (note.error) showToast(`Email accepted for ${a.members?.email}, but the portal alert failed.`);
-    else showToast(`Agreement email accepted for delivery to ${a.members?.email}.`);
+    else
+      showToast(
+        `Agreement email accepted for delivery to ${a.members?.email}.`,
+      );
     await load();
     setSendingId("");
   };
   const status = (a: any) => String(a.status).replaceAll("_", " ");
   const removeAgreement = async (a: any) => {
-    if (!window.confirm(`Permanently delete ${a.title}? The member will immediately lose access.`)) return;
-    const { error } = await db.from("service_agreements").delete().eq("id", a.id);
-    if (error) return showToast(`Agreement could not be deleted: ${error.message}`);
+    if (
+      !window.confirm(
+        `Permanently delete ${a.title}? The member will immediately lose access.`,
+      )
+    )
+      return;
+    const { error } = await db
+      .from("service_agreements")
+      .delete()
+      .eq("id", a.id);
+    if (error)
+      return showToast(`Agreement could not be deleted: ${error.message}`);
     showToast("Agreement deleted from admin and member portal.");
     await load();
   };
   const startAgreement = async () => {
-    const { data } = await db.from("organization_templates").select("agreement_terms,included_benefits,visit_services").eq("organization_id", organizationId).maybeSingle();
-    const templateSchedule = data?.visit_services ? scheduleFromTemplate(data.visit_services) : DEFAULT_SCHEDULE;
+    const { data } = await db
+      .from("organization_templates")
+      .select("agreement_terms,included_benefits,visit_services")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    const templateSchedule = data?.visit_services
+      ? scheduleFromTemplate(data.visit_services)
+      : DEFAULT_SCHEDULE;
     const latest = {
       ...empty,
       title: `${programName} Maintenance Agreement`,
@@ -353,7 +397,12 @@ export default function AgreementsAdmin({
     };
     setAgreementDefaults(latest);
     setServiceDefinitions(servicesFromSchedule(templateSchedule));
-    setVisitLabels([0,1,2,3].map(index=>data?.visit_services?._labels?.[index]?.trim()||`Q${index+1}`));
+    setVisitLabels(
+      [0, 1, 2, 3].map(
+        (index) =>
+          data?.visit_services?._labels?.[index]?.trim() || `Q${index + 1}`,
+      ),
+    );
     setForm(latest);
     setOpen(true);
     requestAnimationFrame(() =>
@@ -441,7 +490,12 @@ export default function AgreementsAdmin({
           <div className="agreement-form-grid">
             <label className="wide">
               Find customer
-              <input type="search" placeholder="Search name, email, or address" value={memberSearch} onChange={(e)=>setMemberSearch(e.target.value)} />
+              <input
+                type="search"
+                placeholder="Search name, email, or address"
+                value={memberSearch}
+                onChange={(e) => setMemberSearch(e.target.value)}
+              />
             </label>
             <label>
               Customer
@@ -452,11 +506,17 @@ export default function AgreementsAdmin({
                 onChange={(e) => chooseMember(e.target.value)}
               >
                 <option value="">Choose a member…</option>
-                {members.filter((m)=>`${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1||""}`.toLowerCase().includes(memberSearch.toLowerCase())).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.first_name} {m.last_name} · {m.email}
-                  </option>
-                ))}
+                {members
+                  .filter((m) =>
+                    `${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1 || ""}`
+                      .toLowerCase()
+                      .includes(memberSearch.toLowerCase()),
+                  )
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.first_name} {m.last_name} · {m.email}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>
@@ -472,7 +532,13 @@ export default function AgreementsAdmin({
               <input
                 type="date"
                 value={form.starts_on}
-                onChange={(e) => setForm({ ...form, starts_on: e.target.value, visit_months: cycleMonths(e.target.value) })}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    starts_on: e.target.value,
+                    visit_months: cycleMonths(e.target.value),
+                  })
+                }
               />
             </label>
             <label>
@@ -536,13 +602,19 @@ export default function AgreementsAdmin({
             <div>
               <p className="eyebrow">FOUR-VISIT SERVICE SCHEDULE</p>
               <h3>The start date becomes the Initial Visit</h3>
-              <small>Later visits follow every three months. You can reschedule exact dates in the Visit Manager.</small>
+              <small>
+                Later visits follow every three months. You can reschedule exact
+                dates in the Visit Manager.
+              </small>
             </div>
             <div className="quarter-months">
               {[1, 2, 3, 4].map((q) => (
                 <label key={q}>
                   {visitLabels[q - 1]}
-                  <input readOnly value={cycleMonths(form.starts_on)[String(q)]} />
+                  <input
+                    readOnly
+                    value={cycleMonths(form.starts_on)[String(q)]}
+                  />
                 </label>
               ))}
             </div>
@@ -560,7 +632,10 @@ export default function AgreementsAdmin({
                     {copy && <small>{copy}</small>}
                   </span>
                   {[1, 2, 3, 4].map((q) => (
-                    <label key={q} aria-label={`${service} for ${visitLabels[q - 1]}`}>
+                    <label
+                      key={q}
+                      aria-label={`${service} for ${visitLabels[q - 1]}`}
+                    >
                       <input
                         type="checkbox"
                         checked={(
@@ -711,12 +786,20 @@ export default function AgreementsAdmin({
               <em data-status={a.status}>{status(a)}</em>
               <div className="agreement-row-actions">
                 {a.status === "draft" && (
-                  <button className="primary agreement-send" disabled={Boolean(sendingId)} onClick={() => send(a)}>
+                  <button
+                    className="primary agreement-send"
+                    disabled={Boolean(sendingId)}
+                    onClick={() => send(a)}
+                  >
                     {sendingId === a.id ? "Sending…" : "Send agreement"}
                   </button>
                 )}
                 {a.status === "sent" && (
-                  <button className="agreement-resend" disabled={Boolean(sendingId)} onClick={() => send(a)}>
+                  <button
+                    className="agreement-resend"
+                    disabled={Boolean(sendingId)}
+                    onClick={() => send(a)}
+                  >
                     {sendingId === a.id ? "Resending…" : "Resend email"}
                   </button>
                 )}
@@ -728,7 +811,12 @@ export default function AgreementsAdmin({
                       : ""}
                   </span>
                 )}
-                <button className="agreement-delete" onClick={() => removeAgreement(a)}>Delete</button>
+                <button
+                  className="agreement-delete"
+                  onClick={() => removeAgreement(a)}
+                >
+                  Delete
+                </button>
               </div>
             </div>
           ))
