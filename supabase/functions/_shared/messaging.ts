@@ -132,3 +132,29 @@ export const configurationRequired = () =>
     },
     503,
   );
+
+export async function sendTransactionalSms(
+  admin: ReturnType<typeof adminClient>,
+  organizationId: string,
+  member: { id: string; phone?: string | null; first_name?: string | null; last_name?: string | null },
+  body: string,
+  automationKey: string,
+) {
+  const to = normalizePhone(member.phone || "");
+  if (!to) return { skipped: true, reason: "missing_phone" };
+  const [{ data: settings }, { data: number }, { data: preference }] = await Promise.all([
+    admin.from("organization_messaging_settings").select("status,outbound_enabled,messaging_service_sid").eq("organization_id", organizationId).maybeSingle(),
+    admin.from("organization_phone_numbers").select("phone_number").eq("organization_id", organizationId).eq("is_primary", true).eq("status", "active").maybeSingle(),
+    admin.from("customer_communication_preferences").select("sms_consent_status").eq("member_id", member.id).maybeSingle(),
+  ]);
+  if (preference?.sms_consent_status !== "opted_in") return { skipped: true, reason: "consent_required" };
+  if (!settings?.outbound_enabled || settings.status !== "active" || !settings.messaging_service_sid || !number?.phone_number)
+    return { skipped: true, reason: "messaging_not_active" };
+  const contactName = `${member.first_name || ""} ${member.last_name || ""}`.trim() || to;
+  const { data: conversation, error: conversationError } = await admin.from("conversations").upsert({ organization_id: organizationId, member_id: member.id, channel: "sms", normalized_phone: to, contact_name: contactName, status: "open", updated_at: new Date().toISOString() }, { onConflict: "organization_id,channel,normalized_phone" }).select().single();
+  if (conversationError) throw conversationError;
+  const provider = await twilioRequest(`/2010-04-01/Accounts/${Deno.env.get("TWILIO_ACCOUNT_SID")}/Messages.json`, { method: "POST", body: new URLSearchParams({ To: to, MessagingServiceSid: settings.messaging_service_sid, Body: body, StatusCallback: `${(Deno.env.get("TWILIO_WEBHOOK_BASE_URL") || `${Deno.env.get("SUPABASE_URL")}/functions/v1`).replace(/\/$/, "")}/twilio-status` }) });
+  const { data: message, error } = await admin.from("messages").insert({ organization_id: organizationId, conversation_id: conversation.id, member_id: member.id, sender_type: "staff", body, channel: "sms", direction: "outbound", message_type: "automated", from_phone: number.phone_number, to_phone: to, provider: "twilio", provider_message_sid: provider.sid, provider_status: provider.status || "queued", is_automated: true, automation_key: automationKey, sent_at: new Date().toISOString() }).select().single();
+  if (error) throw error;
+  return { sent: true, message };
+}

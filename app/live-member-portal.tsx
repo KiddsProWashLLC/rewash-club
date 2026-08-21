@@ -6,6 +6,7 @@ import "./member-mobile-nav.css";
 import "./member-portal-clean.css";
 import "./member-apple.css";
 import "./member-admin-parity.css";
+import "./member-inbox.css";
 import MemberAgreements from "./member-agreements";
 import { FALLBACK_BRAND, initials, type TenantBrand } from "./tenant-brand";
 import "./rewards-polish.css";
@@ -26,6 +27,7 @@ const NAV = [
   ["Touch-Ups", "✦"],
   ["My Home", "◇"],
   ["Agreements", "▤"],
+  ["Inbox", "◌"],
   ["Rewards", "☆"],
   ["Settings", "●"],
 ];
@@ -561,6 +563,9 @@ export default function LiveMemberPortal({
               onAccepted={load}
               initialAgreementId={linkedAgreementId}
             />
+          )}{" "}
+          {page === "Inbox" && (
+            <MemberInbox member={member} items={messages} reload={load} show={show} />
           )}{" "}
           {page === "Rewards" && (
             <Rewards
@@ -1658,18 +1663,26 @@ function Notices({ items, close, reload }: any) {
     </>
   );
 }
+function MemberInbox({ member, items, reload, show }: any) {
+  const [text, setText] = useState("");
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!text.trim()) return;
+    const { data, error } = await db.functions.invoke("member-send-message", { body: { body: text.trim() } });
+    if (error || data?.error) return show(data?.error || error?.message || "Message could not be sent.");
+    setText("");
+    show("Message sent to your service team.");
+    void reload();
+  };
+  return <section className="member-inbox-page"><Title eyebrow="DIRECT SUPPORT" title="Inbox" copy="Text your service team and keep every reply in one place."/><div className="member-inbox-thread">{items.length?items.map((message:any)=><article key={message.id} className={message.sender_type==="member"?"mine":"theirs"}><p>{message.body}</p><small>{message.sender_type==="member"?"You":"Service team"} · {fmt(message.created_at,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}</small></article>):<Empty icon="◌" title="Start a conversation" copy="Send your service team a message whenever you need help."/>}</div><form onSubmit={send}><textarea aria-label="Text your service team" rows={3} maxLength={1600} value={text} onChange={e=>setText(e.target.value)} placeholder="Write a message…"/><div><span>{text.length}/1600</span><button disabled={!text.trim()}>Send message →</button></div></form></section>;
+}
 function Messages({ member, session, items, close, reload, show }: any) {
   const [text, setText] = useState("");
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-    const { error } = await db.from("messages").insert({
-      member_id: member.id,
-      sender_type: "member",
-      sender_auth_user_id: session.user.id,
-      body: text.trim(),
-    });
-    if (error) return show("Message could not be sent.");
+    const { data, error } = await db.functions.invoke("member-send-message", { body: { body: text.trim() } });
+    if (error || data?.error) return show(data?.error || error?.message || "Message could not be sent.");
     setText("");
     show("Message sent.");
     void reload();

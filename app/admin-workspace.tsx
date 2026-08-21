@@ -729,7 +729,7 @@ function MemberWorkspace({
       return showToast(
         `Password setup email could not be sent: ${data?.error || error?.message || "Unknown error"}`,
       );
-    showToast(`Password setup email sent to ${member.email}.`);
+    showToast(`Password setup sent by email${data?.sms?.sent ? " and text" : ""} to ${member.email}.`);
   };
   return (
     <section className="admin-page member-workspace">

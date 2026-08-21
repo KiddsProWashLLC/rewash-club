@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { sendTransactionalSms } from "../_shared/messaging.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -29,7 +30,7 @@ Deno.serve(async (req) => {
     const { data: member } = await admin
       .from("members")
       .select(
-        "id,email,first_name,status,auth_user_id,organization_id,organizations(name,slug,program_name,logo_url,primary_color,support_email)",
+        "id,email,phone,first_name,last_name,status,auth_user_id,organization_id,organizations(name,slug,program_name,logo_url,primary_color,support_email)",
       )
       .eq("id", member_id)
       .maybeSingle();
@@ -122,7 +123,8 @@ Deno.serve(async (req) => {
         { error: `Email provider error: ${await response.text()}` },
         502,
       );
-    return json({ ok: true });
+    const sms = await sendTransactionalSms(admin, member.organization_id, member, `${org.name}: Hi ${member.first_name}, create or reset your ${org.program_name} portal password here: ${link.properties.action_link} After setup, sign in at ${base}/portal/${org.slug}. Reply STOP to opt out.`, `password_setup:${member.id}`);
+    return json({ ok: true, sms });
   } catch (error) {
     return json(
       { error: error instanceof Error ? error.message : "Unexpected error" },

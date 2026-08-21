@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { sendTransactionalSms } from "../_shared/messaging.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -57,7 +58,7 @@ Deno.serve(async (req) => {
     const { data: agreement, error: agreementError } = await admin
       .from("service_agreements")
       .select(
-        "id,title,member_id,recurring_amount,billing_frequency,members!inner(id,organization_id,first_name,last_name,email,organizations!inner(name,slug,program_name,logo_url,primary_color,support_email))",
+        "id,title,member_id,recurring_amount,billing_frequency,members!inner(id,organization_id,first_name,last_name,email,phone,organizations!inner(name,slug,program_name,logo_url,primary_color,support_email))",
       )
       .eq("id", agreementId)
       .single();
@@ -162,7 +163,8 @@ Deno.serve(async (req) => {
         502,
       );
     }
-    return json({ sent: true, email_id: result.id, to: member.email });
+    const sms = await sendTransactionalSms(admin, organizationId, member, `${organization.name}: Hi ${member.first_name}, your ${organization.program_name} agreement is ready to review and accept: ${secureAgreementUrl} Reply STOP to opt out.`, `agreement:${agreement.id}`);
+    return json({ sent: true, email_id: result.id, to: member.email, sms });
   } catch (error) {
     return json(
       {

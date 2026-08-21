@@ -356,7 +356,7 @@ export default function AgreementsAdmin({
       );
     else
       showToast(
-        `Agreement email accepted for delivery to ${a.members?.email}.`,
+        `Agreement sent by email${email.data?.sms?.sent ? " and text" : ""} to ${a.members?.email}.`,
       );
     await load();
     setSendingId("");

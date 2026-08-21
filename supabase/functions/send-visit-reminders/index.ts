@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { sendTransactionalSms } from "../_shared/messaging.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -53,11 +54,11 @@ Deno.serve(async (req) => {
       return json({ error: "Unauthorized." }, 401);
 
     const today = etDateKey(new Date());
-    const upperBound = new Date(Date.now() + 16 * 86400000).toISOString();
+    const upperBound = new Date(Date.now() + 31 * 86400000).toISOString();
     const { data: visits, error: visitError } = await admin
       .from("visits")
       .select(
-        "id,title,quarter,scheduled_start,member_id,members!inner(id,organization_id,first_name,last_name,email,notification_email,organizations!inner(name,slug,program_name,logo_url,primary_color,support_email)),properties(address_line1)",
+        "id,title,quarter,scheduled_start,member_id,members!inner(id,organization_id,first_name,last_name,email,phone,notification_email,organizations!inner(name,slug,program_name,logo_url,primary_color,support_email)),properties(address_line1)",
       )
       .in("status", ["scheduled", "confirmed"])
       .not("scheduled_start", "is", null)
@@ -76,7 +77,7 @@ Deno.serve(async (req) => {
 
     for (const visit of visits || []) {
       const days = dayDifference(today, etDateKey(visit.scheduled_start));
-      if (![15, 7, 1].includes(days)) continue;
+      if (![30, 15, 7, 3, 1].includes(days)) continue;
 
       const member: any = visit.members;
       const organization: any = member.organizations;
@@ -140,12 +141,14 @@ Deno.serve(async (req) => {
           .eq("id", delivery.id);
       }
 
+      const portalUrl = `https://app.rewashclub.com/portal/${organization.slug}`;
+      const sms = await sendTransactionalSms(admin, member.organization_id, member, `${organization.name}: Hi ${member.first_name}, your ${visit.title} visit is ${timing} on ${visitDate} ET. View details: ${portalUrl} Reply STOP to opt out.`, `visit_reminder:${visit.id}:${days}`);
       if (member.notification_email === false) {
         await admin
           .from("visit_reminder_deliveries")
-          .update({ status: "skipped", sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+          .update({ status: sms.sent ? "sent" : "skipped", sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
           .eq("id", delivery.id);
-        results.push({ visit_id: visit.id, days, skipped: "email_preference" });
+        results.push({ visit_id: visit.id, days, skipped: "email_preference", sms });
         continue;
       }
       if (!resendKey) {
@@ -156,7 +159,6 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      const portalUrl = `https://app.rewashclub.com/portal/${organization.slug}`;
       const html = `<!doctype html><html><body style="margin:0;background:#f4f7f8;font-family:Arial,sans-serif;color:#173f49"><table role="presentation" width="100%"><tr><td align="center" style="padding:34px 16px"><table role="presentation" width="100%" style="max-width:590px;background:#fff;border:1px solid #dce7e9;border-radius:20px;overflow:hidden"><tr><td style="height:8px;background:${escape(organization.primary_color || "#0797b4")}"></td></tr><tr><td style="padding:30px">${organization.logo_url ? `<img src="${escape(organization.logo_url)}" alt="${escape(organization.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:20px;font-weight:800;margin-bottom:24px">${escape(organization.name)}</div>`}<div style="font-size:12px;font-weight:800;letter-spacing:.12em;color:${escape(organization.primary_color || "#0797b4")};margin-bottom:10px">UPCOMING VISIT</div><h1 style="font-size:30px;line-height:1.15;margin:0 0 14px">Your visit is ${escape(timing)}</h1><p style="font-size:16px;line-height:1.6;color:#60777d">Hi ${escape(member.first_name)}, this is a reminder that your ${escape(organization.program_name)} visit is coming up.</p><div style="background:#f3f8f9;border-radius:14px;padding:18px;margin:22px 0"><b style="display:block;font-size:16px">${escape(visit.title)}</b><span style="display:block;font-size:14px;color:#657d84;margin-top:7px">${escape(visitDate)} ET</span><span style="display:block;font-size:13px;color:#7a8e94;margin-top:5px">${escape(visit.properties?.address_line1 || "Your property")}</span></div><a href="${escape(portalUrl)}" style="display:inline-block;background:${escape(organization.primary_color || "#0797b4")};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-weight:800">View visit details</a><p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">You can manage email notifications from your member profile.</p></td></tr></table></td></tr></table></body></html>`;
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -191,7 +193,7 @@ Deno.serve(async (req) => {
           updated_at: new Date().toISOString(),
         })
         .eq("id", delivery.id);
-      results.push({ visit_id: visit.id, days, sent: true });
+      results.push({ visit_id: visit.id, days, sent: true, sms });
     }
     return json({ processed: results.length, results });
   } catch (error) {
