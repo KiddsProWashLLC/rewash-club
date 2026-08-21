@@ -88,6 +88,7 @@ export default function AgreementsAdmin({
     [visitLabels, setVisitLabels] = useState(["Q1", "Q2", "Q3", "Q4"]),
     [open, setOpen] = useState(Boolean(storedDraft?.open)),
     [saving, setSaving] = useState(false),
+    [sendingId, setSendingId] = useState(""),
     [filter, setFilter] = useState("all"),
     [planFilter, setPlanFilter] = useState("all"),
     [minArr, setMinArr] = useState(""),
@@ -278,6 +279,8 @@ export default function AgreementsAdmin({
     await load();
   };
   const send = async (a: any) => {
+    if (sendingId) return;
+    setSendingId(a.id);
     const sentAt = new Date().toISOString();
     const { error } = await db
       .from("service_agreements")
@@ -285,12 +288,10 @@ export default function AgreementsAdmin({
       .eq("id", a.id);
     if (error) {
       showToast(error.message);
+      setSendingId("");
       return;
     }
-    const returnTo = portalSlug
-        ? `${window.location.origin}/portal/${portalSlug}`
-        : window.location.origin,
-      [note, email] = await Promise.all([
+    const [note, email] = await Promise.all([
         db
           .from("notifications")
           .insert({
@@ -301,9 +302,8 @@ export default function AgreementsAdmin({
             target_type: "agreement",
             target_id: a.id,
           }),
-        db.auth.signInWithOtp({
-          email: a.members.email,
-          options: { shouldCreateUser: false, emailRedirectTo: returnTo },
+        db.functions.invoke("send-agreement-email", {
+          body: { agreement_id: a.id, origin: window.location.origin },
         }),
       ]);
     await db
@@ -316,13 +316,15 @@ export default function AgreementsAdmin({
           ? "Portal delivery only"
           : "Secure agreement email sent",
       });
-    if (email.error)
+    if (email.error || email.data?.error)
       showToast(
-        "Agreement is in the portal, but email failed: " + email.error.message,
+        "Agreement is in the portal, but email failed: " +
+          (email.data?.error || email.error?.message),
       );
     else if (note.error) showToast("Email sent, but the portal alert failed.");
     else showToast("Agreement email and portal alert sent.");
     await load();
+    setSendingId("");
   };
   const status = (a: any) => String(a.status).replaceAll("_", " ");
   const removeAgreement = async (a: any) => {
@@ -724,12 +726,14 @@ export default function AgreementsAdmin({
               <em data-status={a.status}>{status(a)}</em>
               <div className="agreement-row-actions">
                 {a.status === "draft" && (
-                  <button className="primary" onClick={() => send(a)}>
-                    Send agreement
+                  <button className="primary agreement-send" disabled={Boolean(sendingId)} onClick={() => send(a)}>
+                    {sendingId === a.id ? "Sending…" : "Send agreement"}
                   </button>
                 )}
                 {a.status === "sent" && (
-                  <button onClick={() => send(a)}>Resend</button>
+                  <button className="agreement-resend" disabled={Boolean(sendingId)} onClick={() => send(a)}>
+                    {sendingId === a.id ? "Resending…" : "Resend email"}
+                  </button>
                 )}
                 {a.status === "accepted" && (
                   <span>
