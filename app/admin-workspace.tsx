@@ -46,7 +46,8 @@ function MemberWorkspace({member,back,showToast,reload,programName="Service Plan
   if(emailChanged){
    const{data,error}=await db.functions.invoke("update-member-email",{body:{member_id:member.id,email}});
    if(error||data?.error)return showToast(`Email could not be updated: ${data?.error||error?.message||"Please try again."}`);
-   if(String(data?.member?.email||"").toLowerCase()!==email)return showToast("Email could not be verified after saving. Please try again.");
+   const{data:savedMember,error:verifyError}=await db.from("members").select("email").eq("id",member.id).single();
+   if(verifyError||String(savedMember?.email||"").toLowerCase()!==email)return showToast("Email could not be verified after saving. Please refresh and try again.");
    setProfile((current:any)=>({...current,email}));
   }
   const results=await Promise.all([db.from("members").update({first_name:profile.first_name,last_name:profile.last_name,phone:profile.phone||null,birth_month:profile.birth_month?Number(profile.birth_month):null,status:profile.status,updated_at:new Date().toISOString()}).eq("id",member.id),db.from("properties").update({address_line1:profile.address,city:profile.city,state:profile.state,postal_code:profile.zip,square_feet:squareFeet,access_notes:profile.access||null}).eq("id",property.id),membership?db.from("memberships").update({status:["active","invited"].includes(profile.status)?"active":profile.status==="paused"?"paused":"cancelled"}).eq("id",membership.id):Promise.resolve({error:null})]);
