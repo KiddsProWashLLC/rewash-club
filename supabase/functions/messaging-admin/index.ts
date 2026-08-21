@@ -356,18 +356,132 @@ Deno.serve(async (req) => {
         .from("messaging_registrations")
         .select("*")
         .eq("organization_id", organizationId)
-        .single();
-      if (!registration)
-        return json(
-          {
-            ok: false,
-            error: {
-              code: "registration_not_found",
-              message: "Start business verification first.",
+        .maybeSingle();
+      if (!registration) {
+        const [{ data: settings }, { data: localNumber }] = await Promise.all([
+          admin
+            .from("organization_messaging_settings")
+            .select("*")
+            .eq("organization_id", organizationId)
+            .single(),
+          admin
+            .from("organization_phone_numbers")
+            .select("*")
+            .eq("organization_id", organizationId)
+            .eq("is_primary", true)
+            .eq("status", "active")
+            .single(),
+        ]);
+        if (!localNumber)
+          return json(
+            {
+              ok: false,
+              error: {
+                code: "number_not_found",
+                message: "Add the approved Twilio phone number first.",
+              },
             },
-          },
-          404,
-        );
+            404,
+          );
+        const serviceList = await twilioRequest("/v1/Services?PageSize=100"),
+          services = serviceList.services || [];
+        let approved: any = null;
+        for (const service of services) {
+          const senderList = await twilioRequest(
+              `/v1/Services/${service.sid}/PhoneNumbers?PageSize=100`,
+            ),
+            senders = senderList.phone_numbers || [],
+            sender = senders.find(
+              (item: any) =>
+                normalizePhone(item.phone_number || item.phoneNumber || "") ===
+                normalizePhone(localNumber.phone_number),
+            );
+          if (!sender) continue;
+          const campaignList = await twilioRequest(
+              `/v1/Services/${service.sid}/Compliance/Usa2p?PageSize=20`,
+            ),
+            campaign = (campaignList.compliance || []).find(
+              (item: any) =>
+                String(item.campaign_status || item.status || "").toUpperCase() ===
+                "VERIFIED",
+            );
+          if (campaign) {
+            approved = { service, campaign, sender };
+            break;
+          }
+        }
+        if (!approved)
+          return json(
+            {
+              ok: false,
+              error: {
+                code: "approved_service_not_found",
+                message:
+                  "Twilio approval was found in your account, but this phone number is not yet attached to the approved Messaging Service. In Twilio, add the number to that service's Sender Pool, then refresh again.",
+              },
+            },
+            409,
+          );
+        const base = (
+          Deno.env.get("TWILIO_WEBHOOK_BASE_URL") ||
+          `${Deno.env.get("SUPABASE_URL")}/functions/v1`
+        ).replace(/\/$/, "");
+        await twilioRequest(`/v1/Services/${approved.service.sid}`, {
+          method: "POST",
+          body: new URLSearchParams({
+            InboundRequestUrl: `${base}/twilio-inbound`,
+            InboundMethod: "POST",
+          }),
+        });
+        const now = new Date().toISOString(),
+          { data: synced, error: registrationError } = await admin
+            .from("messaging_registrations")
+            .upsert(
+              {
+                organization_id: organizationId,
+                provider_campaign_sid: approved.campaign.sid,
+                business_status: "approved",
+                brand_status: "approved",
+                campaign_status: "approved",
+                overall_status: "approved",
+                rejection_reason: null,
+                submitted_at: approved.campaign.date_created || now,
+                approved_at: now,
+                last_synced_at: now,
+                updated_at: now,
+              },
+              { onConflict: "organization_id,provider" },
+            )
+            .select()
+            .single();
+        if (registrationError) throw registrationError;
+        const { error: settingsError } = await admin
+          .from("organization_messaging_settings")
+          .update({
+            status: "active",
+            messaging_service_sid: approved.service.sid,
+            inbound_enabled: true,
+            outbound_enabled: true,
+            provider_last_error: null,
+            updated_at: now,
+          })
+          .eq("organization_id", organizationId);
+        if (settingsError) throw settingsError;
+        if (!localNumber.provider_number_sid && approved.sender.sid)
+          await admin
+            .from("organization_phone_numbers")
+            .update({ provider_number_sid: approved.sender.sid, updated_at: now })
+            .eq("id", localNumber.id);
+        await admin.from("messaging_audit_events").insert({
+          organization_id: organizationId,
+          actor_auth_user_id: user.id,
+          event_type: "approved_campaign_synced",
+          target_type: "messaging_registration",
+          target_id: synced.id,
+          metadata: { messaging_service_sid: approved.service.sid },
+        });
+        return json({ ok: true, registration: synced, settings: { ...settings, status: "active", outbound_enabled: true } });
+      }
       let next: any = {
         ...registration,
         last_synced_at: new Date().toISOString(),

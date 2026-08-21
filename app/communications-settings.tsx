@@ -234,7 +234,12 @@ export default function CommunicationsSettings({
     const data = await provider("refresh_registration");
     if (data) {
       setRegistration(data.registration);
-      showToast("Carrier status refreshed.");
+      if (data.settings) setForm((current: any) => ({ ...current, ...data.settings }));
+      showToast(
+        data.registration?.overall_status === "approved"
+          ? "Twilio approved. Business texting is now active."
+          : "Carrier status refreshed.",
+      );
     }
   };
   const startCampaign = async () => {
@@ -558,6 +563,18 @@ export default function CommunicationsSettings({
                 <div className="comm-alert">
                   <b>Action required</b>
                   <span>{registration.rejection_reason}</span>
+                </div>
+              )}
+              {number && !registration && (
+                <div className="comm-notice">
+                  <b>Already approved by Twilio?</b>
+                  <p>
+                    Connect this number to its approved Messaging Service and
+                    turn on texting without submitting another campaign.
+                  </p>
+                  <button className="primary" onClick={refreshCarrier}>
+                    Connect approved Twilio campaign
+                  </button>
                 </div>
               )}
               {!registration?.submitted_at && (
