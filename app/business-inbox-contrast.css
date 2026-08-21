@@ -1,0 +1,32 @@
+.thread-body article {
+  border: 1px solid #dce7ea;
+  background: #fff;
+  color: #173f49;
+  box-shadow: 0 3px 12px rgba(10, 50, 60, 0.1);
+}
+
+.thread-body article.inbound {
+  border-color: #d4e1e5;
+  background: #fff;
+  color: #173f49;
+}
+
+.thread-body article.outbound {
+  border-color: #087f95;
+  background: #087f95;
+  color: #fff;
+}
+
+.thread-body article p {
+  color: inherit !important;
+  opacity: 1 !important;
+}
+
+.thread-body article small {
+  color: #61787f;
+  opacity: 1;
+}
+
+.thread-body article.outbound small {
+  color: #d9f4f8;
+}

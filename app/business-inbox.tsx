@@ -2,6 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {supabase} from "./supabase";
 import "./business-inbox.css";
+import "./business-inbox-contrast.css";
 const fmt=(d:string)=>new Date(d).toLocaleString("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
 const initials=(x:any)=>(`${x?.members?.first_name?.[0]||x?.contact_name?.[0]||"?"}${x?.members?.last_name?.[0]||""}`).toUpperCase();
 export default function BusinessInbox({organizationId,companyName,showToast}:{organizationId:string;companyName:string;showToast:(s:string)=>void}){
