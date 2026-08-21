@@ -9,7 +9,7 @@ import "./member-admin-parity.css";
 import MemberAgreements from "./member-agreements";
 import { FALLBACK_BRAND, initials, type TenantBrand } from "./tenant-brand";
 import "./rewards-polish.css";
-import { memberRewards } from "./reward-defaults";
+import { memberRewards as mergeMemberRewards } from "./reward-defaults";
 import "./photo-sections.css";
 import "./service-plan-custom.css";
 import MemberPhotos from "./member-photos";
@@ -229,7 +229,7 @@ export default function LiveMemberPortal({
     setNotifications(n.data || []);
     setReferrals(r.data || []);
     setHealth(h.data || []);
-    setMemberRewards(memberRewards(template.data?.rewards));
+    setMemberRewards(mergeMemberRewards(template.data?.rewards));
     setLoading(false);
   };
   useEffect(() => {
