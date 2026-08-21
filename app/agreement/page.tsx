@@ -1,0 +1,253 @@
+"use client";
+import "./public-agreement.css";
+import { useEffect, useState } from "react";
+import { supabase } from "../supabase";
+const money = (n: any) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
+    Number(n || 0),
+  );
+export default function PublicAgreement() {
+  const [token, setToken] = useState(""),
+    [data, setData] = useState<any>(null),
+    [error, setError] = useState(""),
+    [loading, setLoading] = useState(true),
+    [busy, setBusy] = useState(false),
+    [accepted, setAccepted] = useState(false),
+    [name, setName] = useState(""),
+    [agree, setAgree] = useState(false),
+    [sms, setSms] = useState(false),
+    [phone, setPhone] = useState("");
+  useEffect(() => {
+    const value =
+      new URLSearchParams(window.location.search).get("token") || "";
+    setToken(value);
+    void (async () => {
+      const { data, error } = await supabase.functions.invoke(
+        "public-agreement",
+        { body: { token: value, action: "view" } },
+      );
+      if (error || data?.error)
+        setError(
+          data?.error || error?.message || "Agreement could not be opened.",
+        );
+      else {
+        setData(data);
+        setName(`${data.member.first_name} ${data.member.last_name}`);
+        setPhone(data.member.phone || "");
+      }
+      setLoading(false);
+    })();
+  }, []);
+  const accept = async () => {
+    if (!agree) return setError("Check the agreement box before accepting.");
+    setBusy(true);
+    setError("");
+    const { data: result, error } = await supabase.functions.invoke(
+      "public-agreement",
+      {
+        body: {
+          token,
+          action: "accept",
+          name,
+          sms_opt_in: sms,
+          mobile_phone: phone,
+          origin: window.location.origin,
+        },
+      },
+    );
+    setBusy(false);
+    if (error || result?.error)
+      return setError(
+        result?.error || error?.message || "Agreement could not be accepted.",
+      );
+    setAccepted(true);
+  };
+  if (loading)
+    return (
+      <main className="public-agreement-state">
+        <div className="rewash-login-mark">RW</div>
+        <h1>Opening your agreement…</h1>
+      </main>
+    );
+  if (error && !data)
+    return (
+      <main className="public-agreement-state">
+        <div className="rewash-login-mark">RW</div>
+        <h1>We could not open this agreement.</h1>
+        <p>{error}</p>
+      </main>
+    );
+  if (accepted)
+    return (
+      <main className="public-agreement-state success">
+        <div className="rewash-login-mark">RW</div>
+        <span>AGREEMENT ACCEPTED</span>
+        <h1>
+          Welcome to {data.organization.program_name}, {data.member.first_name}.
+        </h1>
+        <p>
+          We emailed you one final setup link. Create your password once, then
+          use your email and password whenever you return.
+        </p>
+      </main>
+    );
+  const a = data.agreement,
+    o = data.organization,
+    m = data.member,
+    p = data.property,
+    schedule = a.service_schedule || {};
+  return (
+    <main
+      className="public-agreement"
+      style={
+        {
+          "--agreement-primary": o.primary_color || "#0797b4",
+          "--agreement-accent": o.accent_color || "#ef4050",
+        } as any
+      }
+    >
+      <header>
+        {o.logo_url ? <img src={o.logo_url} alt={o.name} /> : <b>{o.name}</b>}
+        <span>
+          <small>SERVICE AGREEMENT</small>
+          <strong>{a.status}</strong>
+        </span>
+      </header>
+      <section className="agreement-public-hero">
+        <p>{o.program_name.toUpperCase()}</p>
+        <h1>{a.title}</h1>
+        <span>
+          Prepared for {m.first_name} {m.last_name} · {p?.address_line1},{" "}
+          {p?.city}, {p?.state} {p?.postal_code}
+        </span>
+        <div>
+          <button onClick={() => window.print()}>Download / print PDF</button>
+          <small>No login required</small>
+        </div>
+      </section>
+      <section className="agreement-public-pricing">
+        <article>
+          <small>Initial payment</small>
+          <b>{money(a.setup_amount || a.recurring_amount)}</b>
+        </article>
+        <article>
+          <small>Monthly payment</small>
+          <b>{money(a.recurring_amount)}</b>
+        </article>
+        <article>
+          <small>Annual value</small>
+          <b>
+            {money(a.annual_recurring_value || Number(a.recurring_amount) * 12)}
+          </b>
+        </article>
+      </section>
+      <section className="agreement-public-card">
+        <p className="public-kicker">SERVICE SCHEDULE</p>
+        <h2>What is included</h2>
+        {[1, 2, 3, 4].map((q) => (
+          <article className="public-visit" key={q}>
+            <b>
+              {
+                [
+                  "Initial Visit",
+                  "Second Visit",
+                  "Third Visit",
+                  "Fourth Visit",
+                ][q - 1]
+              }
+            </b>
+            <div>
+              {Object.entries(schedule)
+                .filter(
+                  ([service, visits]) =>
+                    service !== "_labels" &&
+                    Array.isArray(visits) &&
+                    (visits as any[]).includes(q),
+                )
+                .map(([service]) => (
+                  <span key={service}>✓ {service}</span>
+                ))}
+            </div>
+          </article>
+        ))}
+      </section>
+      <section className="agreement-public-card">
+        <p className="public-kicker">MEMBER BENEFITS</p>
+        <h2>Included with your plan</h2>
+        <ul>
+          {(a.included_benefits || []).map((x: string) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      </section>
+      <section className="agreement-public-card terms">
+        <p className="public-kicker">TERMS</p>
+        <h2>Service agreement</h2>
+        {String(a.terms || "")
+          .split(/\n\n+/)
+          .map((x: string) => (
+            <p key={x}>{x}</p>
+          ))}
+      </section>
+      <section className="agreement-public-accept">
+        <p className="public-kicker">ACCEPTANCE</p>
+        <h2>Ready to join?</h2>
+        <label>
+          Legal name
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="public-check">
+          <input
+            type="checkbox"
+            checked={agree}
+            onChange={(e) => setAgree(e.target.checked)}
+          />
+          <span>
+            I reviewed the services, pricing, benefits, and complete agreement
+            and agree to these terms.
+          </span>
+        </label>
+        <div className="public-sms">
+          <label>
+            Mobile number
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </label>
+          <label className="public-check">
+            <input
+              type="checkbox"
+              checked={sms}
+              onChange={(e) => setSms(e.target.checked)}
+            />
+            <span>
+              I agree to optional service-related text messages from {o.name}.
+              Message frequency varies. Message and data rates may apply. Reply
+              STOP to opt out or HELP for help. Consent is not a condition of
+              purchase.
+            </span>
+          </label>
+        </div>
+        {error && <div className="public-error">{error}</div>}
+        <button
+          className="public-accept-button"
+          disabled={busy || !agree}
+          onClick={accept}
+        >
+          {busy ? "Accepting…" : "Accept agreement"}
+        </button>
+        <small>
+          After acceptance, we will email you a one-time link to create your
+          portal password.
+        </small>
+      </section>
+      <footer>
+        <b>{o.name}</b>
+        <span>Powered by ReWash Club</span>
+        <a href={`mailto:${o.support_email}`}>Questions? Contact us</a>
+      </footer>
+    </main>
+  );
+}

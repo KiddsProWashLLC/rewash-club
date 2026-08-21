@@ -1,57 +1,159 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
-const cors = {"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type"};
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status, headers:{...cors,"Content-Type":"application/json"}});
-const escape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, character => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[character]!));
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+const escape = (value: unknown) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (character) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;",
+      })[character]!,
+  );
+const hash = async (token: string) =>
+  Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
+    ),
+  )
+    .map((x) => x.toString(16).padStart(2, "0"))
+    .join("");
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", {headers:cors});
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    const token = (req.headers.get("Authorization") || "").replace("Bearer ", "");
-    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const {data:{user}, error:userError} = await admin.auth.getUser(token);
-    if (userError || !user || user.app_metadata?.role !== "admin") return json({error:"Admin access required."}, 403);
+    const token = (req.headers.get("Authorization") || "").replace(
+      "Bearer ",
+      "",
+    );
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+    const {
+      data: { user },
+      error: userError,
+    } = await admin.auth.getUser(token);
+    if (userError || !user || user.app_metadata?.role !== "admin")
+      return json({ error: "Admin access required." }, 403);
 
     const body = await req.json();
-    const agreementId = String(body.agreement_id || ""), origin = String(body.origin || "").replace(/\/$/, "");
-    if (!agreementId) return json({error:"Agreement is required."}, 400);
-    const {data:agreement, error:agreementError} = await admin.from("service_agreements").select("id,title,member_id,recurring_amount,billing_frequency,members!inner(id,organization_id,first_name,last_name,email,organizations!inner(name,slug,program_name,logo_url,primary_color,support_email))").eq("id", agreementId).single();
-    if (agreementError || !agreement) return json({error:"Agreement could not be found."}, 404);
+    const agreementId = String(body.agreement_id || ""),
+      origin = String(body.origin || "").replace(/\/$/, "");
+    if (!agreementId) return json({ error: "Agreement is required." }, 400);
+    const { data: agreement, error: agreementError } = await admin
+      .from("service_agreements")
+      .select(
+        "id,title,member_id,recurring_amount,billing_frequency,members!inner(id,organization_id,first_name,last_name,email,organizations!inner(name,slug,program_name,logo_url,primary_color,support_email))",
+      )
+      .eq("id", agreementId)
+      .single();
+    if (agreementError || !agreement)
+      return json({ error: "Agreement could not be found." }, 404);
 
     let organizationId = String(user.app_metadata?.organization_id || "");
     if (!organizationId) {
-      const {data:staff} = await admin.from("organization_users").select("organization_id").eq("auth_user_id", user.id).limit(1).maybeSingle();
+      const { data: staff } = await admin
+        .from("organization_users")
+        .select("organization_id")
+        .eq("auth_user_id", user.id)
+        .limit(1)
+        .maybeSingle();
       organizationId = staff?.organization_id || "";
     }
-    const member:any = agreement.members, organization:any = member.organizations;
-    if (!organizationId || member.organization_id !== organizationId) return json({error:"You do not have access to this company agreement."}, 403);
+    const member: any = agreement.members,
+      organization: any = member.organizations;
+    if (!organizationId || member.organization_id !== organizationId)
+      return json(
+        { error: "You do not have access to this company agreement." },
+        403,
+      );
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
-    if (!resendKey) return json({error:"Email delivery is not configured."}, 503);
-    const portalUrl = origin ? `${origin}/portal/${organization.slug}` : "https://app.rewashclub.com";
-    const agreementUrl = `${portalUrl}?open=agreements&agreement=${encodeURIComponent(agreement.id)}`;
-    const {data:linkData, error:linkError} = await admin.auth.admin.generateLink({
-      type:"magiclink",
-      email:member.email,
-      options:{redirectTo:agreementUrl},
-    });
-    if (linkError || !linkData?.properties?.action_link)
-      return json({error:`Secure agreement link could not be created: ${linkError?.message || "Unknown authentication error."}`}, 502);
-    const secureAgreementUrl = linkData.properties.action_link;
-    const cadence = String(agreement.billing_frequency || "monthly").replace(/_/g, " ");
-    const amount = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"}).format(Number(agreement.recurring_amount || 0));
+    if (!resendKey)
+      return json({ error: "Email delivery is not configured." }, 503);
+    const appOrigin = origin || "https://app.rewashclub.com";
+    const rawToken = `${crypto.randomUUID()}${crypto.randomUUID().replaceAll("-", "")}`;
+    const tokenHash = await hash(rawToken);
+    const tokenExpiresAt = new Date(
+      Date.now() + 30 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const { error: tokenError } = await admin
+      .from("service_agreements")
+      .update({
+        public_token_hash: tokenHash,
+        public_token_expires_at: tokenExpiresAt,
+        public_token_used_at: null,
+      })
+      .eq("id", agreement.id);
+    if (tokenError)
+      return json({ error: "Secure agreement link could not be saved." }, 502);
+    const secureAgreementUrl = `${appOrigin}/agreement?token=${encodeURIComponent(rawToken)}`;
+    const cadence = String(agreement.billing_frequency || "monthly").replace(
+      /_/g,
+      " ",
+    );
+    const amount = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+    }).format(Number(agreement.recurring_amount || 0));
     const subject = `${organization.name}: your ${organization.program_name} agreement is ready`;
-    const html = `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:34px 16px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:590px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #dce7e9"><tr><td style="height:8px;background:${escape(organization.primary_color || "#0797b4")}"></td></tr><tr><td style="padding:30px">${organization.logo_url ? `<img src="${escape(organization.logo_url)}" alt="${escape(organization.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:19px;font-weight:800;margin-bottom:24px">${escape(organization.name)}</div>`}<div style="font-size:12px;font-weight:800;letter-spacing:.12em;color:${escape(organization.primary_color || "#0797b4")};margin-bottom:10px">AGREEMENT READY</div><h1 style="font-size:30px;line-height:1.15;margin:0 0 14px;color:#123e49">Review your service agreement</h1><p style="font-size:16px;line-height:1.6;color:#60777d;margin:0 0 22px">Hi ${escape(member.first_name)}, your ${escape(organization.program_name)} agreement is ready to review and accept.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f9;border-radius:14px;margin-bottom:24px"><tr><td style="padding:18px"><b style="display:block;font-size:15px;color:#244f59">${escape(agreement.title)}</b><span style="display:block;font-size:13px;color:#72868c;margin-top:6px">${escape(amount)} ${escape(cadence)}</span></td></tr></table><a href="${escape(secureAgreementUrl)}" style="display:inline-block;background:${escape(organization.primary_color || "#0797b4")};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-size:14px;font-weight:800">Securely sign in &amp; review agreement</a><p style="font-size:13px;line-height:1.55;color:#60777d;margin:18px 0 0">This secure link signs you in and opens this agreement directly. It is intended only for ${escape(member.email)} and may be used once.</p><p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">This agreement email was sent by ${escape(organization.name)}.</p></td></tr></table></td></tr></table></body></html>`;
-    const from = Deno.env.get("AGREEMENT_EMAIL_FROM") || Deno.env.get("VISIT_EMAIL_FROM") || "ReWash Club <notifications@rewashclub.com>";
-    const response = await fetch("https://api.resend.com/emails", {method:"POST", headers:{Authorization:`Bearer ${resendKey}`,"Content-Type":"application/json"}, body:JSON.stringify({from,to:[member.email],reply_to:organization.support_email||undefined,subject,html})});
+    const html = `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:34px 16px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:590px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #dce7e9"><tr><td style="height:8px;background:${escape(organization.primary_color || "#0797b4")}"></td></tr><tr><td style="padding:30px">${organization.logo_url ? `<img src="${escape(organization.logo_url)}" alt="${escape(organization.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:19px;font-weight:800;margin-bottom:24px">${escape(organization.name)}</div>`}<div style="font-size:12px;font-weight:800;letter-spacing:.12em;color:${escape(organization.primary_color || "#0797b4")};margin-bottom:10px">AGREEMENT READY</div><h1 style="font-size:30px;line-height:1.15;margin:0 0 14px;color:#123e49">Review your service agreement</h1><p style="font-size:16px;line-height:1.6;color:#60777d;margin:0 0 22px">Hi ${escape(member.first_name)}, your ${escape(organization.program_name)} agreement is ready to review and accept. No account or login is required.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f9;border-radius:14px;margin-bottom:24px"><tr><td style="padding:18px"><b style="display:block;font-size:15px;color:#244f59">${escape(agreement.title)}</b><span style="display:block;font-size:13px;color:#72868c;margin-top:6px">${escape(amount)} ${escape(cadence)}</span></td></tr></table><a href="${escape(secureAgreementUrl)}" style="display:inline-block;background:${escape(organization.primary_color || "#0797b4")};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-size:14px;font-weight:800">Review &amp; accept agreement</a><p style="font-size:13px;line-height:1.55;color:#60777d;margin:18px 0 0">You can review every service, term, and price before accepting. The page also includes a PDF download option.</p><p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">This private agreement link expires in 30 days. No portal password is required until after acceptance.</p></td></tr></table></td></tr></table></body></html>`;
+    const from =
+      Deno.env.get("AGREEMENT_EMAIL_FROM") ||
+      Deno.env.get("VISIT_EMAIL_FROM") ||
+      "ReWash Club <notifications@rewashclub.com>";
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [member.email],
+        reply_to: organization.support_email || undefined,
+        subject,
+        html,
+      }),
+    });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      console.error("Agreement email provider rejection", {agreement_id: agreement.id, recipient_domain: String(member.email).split("@")[1] || "unknown", status: response.status, provider_error: result?.message || "unknown"});
-      return json({error:result?.message || "Email provider rejected the message.", provider_status:response.status}, 502);
+      console.error("Agreement email provider rejection", {
+        agreement_id: agreement.id,
+        recipient_domain: String(member.email).split("@")[1] || "unknown",
+        status: response.status,
+        provider_error: result?.message || "unknown",
+      });
+      return json(
+        {
+          error: result?.message || "Email provider rejected the message.",
+          provider_status: response.status,
+        },
+        502,
+      );
     }
-    return json({sent:true,email_id:result.id,to:member.email});
+    return json({ sent: true, email_id: result.id, to: member.email });
   } catch (error) {
-    return json({error:error instanceof Error ? error.message : "Unexpected email error."}, 500);
+    return json(
+      {
+        error:
+          error instanceof Error ? error.message : "Unexpected email error.",
+      },
+      500,
+    );
   }
 });

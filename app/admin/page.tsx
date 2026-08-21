@@ -1,8 +1,8 @@
 "use client";
 import "../admin-settings.css";
-import {useEffect,useRef,useState} from "react";
-import {supabase} from "../supabase";
-import {useAuthSession} from "../use-auth-session";
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "../supabase";
+import { useAuthSession } from "../use-auth-session";
 import AdminWorkspace from "../admin-workspace";
 import HealthAdmin from "../health-admin";
 import AdminDashboard from "../admin-dashboard";
@@ -17,37 +17,511 @@ import TodayOperations from "../today-operations";
 import BusinessInbox from "../business-inbox";
 import CommunicationsSettings from "../communications-settings";
 import ServiceLibrary from "../service-library";
-import {FALLBACK_BRAND,initials,useTenantBrandDom,type TenantBrand} from "../tenant-brand";
+import {
+  FALLBACK_BRAND,
+  initials,
+  useTenantBrandDom,
+  type TenantBrand,
+} from "../tenant-brand";
 
-const NAV=[["Getting Started","Getting Started","◎"],["Dashboard","Dashboard","⌂"],["Today","Today","▶"],["Schedule","Schedule","▦"],["Inbox","Inbox","●"],["Members","Members","⚙"],["Agreements","Agreements","▤"],["Visits","Visits & Services","⌁"],["Operations","Operations","◌"],["Home Health","Home Health","♥"],["Settings","Settings","✦"]];
+const NAV = [
+  ["Getting Started", "Getting Started", "◎"],
+  ["Dashboard", "Dashboard", "⌂"],
+  ["Today", "Today", "▶"],
+  ["Schedule", "Schedule", "▦"],
+  ["Inbox", "Inbox", "●"],
+  ["Members", "Members", "⚙"],
+  ["Agreements", "Agreements", "▤"],
+  ["Visits", "Visits & Services", "⌁"],
+  ["Operations", "Operations", "◌"],
+  ["Home Health", "Home Health", "♥"],
+  ["Settings", "Settings", "✦"],
+];
 
-const SETTINGS_SECTIONS=new Set(["Settings","Workspace","Templates","Price Book","Communications"]),ADMIN_SECTIONS=new Set([...NAV.map(([route])=>route),...SETTINGS_SECTIONS]),ADMIN_PAGE_KEY="rewash:admin-page";
+const SETTINGS_SECTIONS = new Set([
+    "Settings",
+    "Workspace",
+    "Templates",
+    "Price Book",
+    "Communications",
+  ]),
+  ADMIN_SECTIONS = new Set([
+    ...NAV.map(([route]) => route),
+    ...SETTINGS_SECTIONS,
+  ]),
+  ADMIN_PAGE_KEY = "rewash:admin-page";
 
-export default function AdminPage(){
- const onboardingOpened=useRef(false);
- const{session,loading,callbackError}=useAuthSession();
- const[email,setEmail]=useState(""),[sent,setSent]=useState(false),[error,setError]=useState(""),[toast,setToast]=useState(""),[section,setSection]=useState(()=>{if(typeof window==="undefined")return "Dashboard";const saved=sessionStorage.getItem(ADMIN_PAGE_KEY);return saved&&ADMIN_SECTIONS.has(saved)?saved:"Dashboard"}),[history,setHistory]=useState<string[]>([]),[menu,setMenu]=useState(false),[brand,setBrand]=useState<TenantBrand>(FALLBACK_BRAND),[brandLoading,setBrandLoading]=useState(false);
- useEffect(()=>{if(callbackError)setError(callbackError)},[callbackError]);
- useEffect(()=>{if(!session||session.user.app_metadata?.role!=="admin")return;setBrandLoading(true);void(async()=>{let organizationId=session.user.app_metadata?.organization_id as string|undefined;if(!organizationId){const{data:membership}=await supabase.from("organization_users").select("organization_id").eq("auth_user_id",session.user.id).limit(1).maybeSingle();organizationId=membership?.organization_id}if(!organizationId){setError("Your company workspace could not be found.");setBrandLoading(false);return}const{data,error}=await supabase.from("organizations").select("id,name,slug,program_name,logo_url,primary_color,accent_color,support_email,onboarding_steps,onboarding_completed_at").eq("id",organizationId).single();if(data)setBrand(data as TenantBrand);if(error)setError("Your company branding could not be loaded: "+error.message);setBrandLoading(false)})()},[session]);
- useEffect(()=>{if(brand.id&&!brand.onboarding_completed_at&&!onboardingOpened.current){onboardingOpened.current=true;setSection("Getting Started")}},[brand.id,brand.onboarding_completed_at]);
- useTenantBrandDom(brand,Boolean(session));
- const signIn=async(event:React.FormEvent)=>{event.preventDefault();setError("");const{error:signInError}=await supabase.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:`${window.location.origin}/admin`}});if(signInError)setError(signInError.message);else setSent(true)};
- const showToast=(message:string)=>{setToast(message);setTimeout(()=>setToast(""),2600)};
- useEffect(()=>{if(window.location.hash==="#schedule")setSection("Schedule")},[]);
- useEffect(()=>{sessionStorage.setItem(ADMIN_PAGE_KEY,section)},[section]);
- const go=(name:string)=>{if(name!==section)setHistory(current=>[...current,section].slice(-12));setSection(name);window.history.replaceState(null,"",name==="Schedule"?"#schedule":window.location.pathname);setMenu(false)};
- const goBack=()=>{const previous=history.at(-1)||"Dashboard";setHistory(current=>current.slice(0,-1));setSection(previous);window.history.replaceState(null,"",previous==="Schedule"?"#schedule":window.location.pathname);setMenu(false)};
- if(loading||brandLoading)return <Loading brand={brand}/>;
- if(!session)return <main className="auth-page"><section className="auth-brand"><div className="rewash-login-mark">RW</div><div><small>REWASH CLUB STAFF PORTAL</small><h1>Take care<br/>of every member.</h1><p>Manage service-plan members, visits, touch-ups, property health, messages, photos, and rewards.</p></div><span>✓ Authorized company staff only</span></section><section className="auth-card"><div><p className="eyebrow">SECURE ADMIN ACCESS</p><h2>{sent?"Check your email":"Company admin sign in"}</h2><p>{sent?`We sent a secure staff sign-in link to ${email}.`:"Enter your authorized company admin email."}</p></div>{!sent?<form onSubmit={signIn}><label>Admin email address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><button>Send secure admin link →</button></form>:<button className="text-button" onClick={()=>setSent(false)}>Use a different email</button>}{error&&<div className="auth-error">{error}</div>}</section></main>;
- if(session.user.app_metadata?.role!=="admin")return <main className="not-invited"><img src="/kidds-prowash-logo.png" alt=""/><h1>Admin access required.</h1><a href="/">Open member portal</a><button onClick={()=>supabase.auth.signOut()}>Sign out</button></main>;
- if(!brand.id)return <Loading brand={brand}/>;
- const settingsPage=section==="Settings"?"Workspace":section;
- const settingsContent=settingsPage==="Templates"?<TemplateSettings organizationId={brand.id} programName={brand.program_name} showToast={showToast}/>:settingsPage==="Price Book"?<section className="admin-page price-book-page"><div className="page-title-row"><div><p className="eyebrow">COMPANY PRICE BOOK</p><h1>Services & pricing</h1><p>Create reusable services for visits and customized agreements.</p></div></div><ServiceLibrary organizationId={brand.id} showToast={showToast} onChange={()=>{}}/></section>:settingsPage==="Communications"?<CommunicationsSettings organizationId={brand.id} companyName={brand.name} companySlug={brand.slug} showToast={showToast}/>:<WorkspaceSettings organizationId={brand.id} showToast={showToast} onBrandChange={setBrand}/>;
- const settings=<section className="admin-settings"><div className="settings-tabs" aria-label="Settings sections">{[["Workspace","Company"],["Templates","Service templates"],["Price Book","Price Book"],["Communications","Communications"]].map(([route,label])=><button key={route} className={settingsPage===route?"active":""} onClick={()=>go(route)}>{label}</button>)}</div>{settingsContent}</section>;
- const content=section==="Getting Started"?<OnboardingGuide brand={brand} navigate={go} showToast={showToast} onBrandChange={setBrand}/>:SETTINGS_SECTIONS.has(section)?settings:section==="Dashboard"?<AdminDashboard navigate={go} programName={brand.program_name} companyName={brand.name}/>:section==="Today"?<TodayOperations showToast={showToast} navigate={go} programName={brand.program_name}/>:section==="Schedule"?<ScheduleAdmin showToast={showToast} navigate={go} programName={brand.program_name}/>:section==="Inbox"?<BusinessInbox organizationId={brand.id} companyName={brand.name} showToast={showToast}/>:section==="Members"?<AdminWorkspace organizationId={brand.id} portalSlug={brand.slug} navigate={go} showToast={showToast} programName={brand.program_name} companyName={brand.name}/>:section==="Agreements"?<AgreementsAdmin organizationId={brand.id} portalSlug={brand.slug} showToast={showToast} programName={brand.program_name}/>:section==="Visits"?<VisitsAdmin showToast={showToast} programName={brand.program_name} organizationId={brand.id}/>:section==="Operations"?<OperationsAdmin showToast={showToast} programName={brand.program_name} companyName={brand.name}/>:<HealthAdmin showToast={showToast}/>;
- const visibleNav=brand.onboarding_completed_at?NAV.filter(([route])=>route!=="Getting Started"):NAV;
- const links=<nav>{visibleNav.map(([route,label,icon])=><button key={route} className={(section===route||(route==="Settings"&&SETTINGS_SECTIONS.has(section)))?"nav-item active admin-link":"nav-item admin-link"} onClick={()=>go(route)}><span>{icon}</span>{label}{route==="Dashboard"&&<i>LIVE</i>}</button>)}</nav>;
- const platformOwner=session.user.app_metadata?.platform_role==="owner"&&session.user.email?.toLowerCase()==="kiddsprowash@gmail.com";
- return <main className="app-shell">{menu&&<button className="admin-menu-backdrop" aria-label="Close menu" onClick={()=>setMenu(false)}/>}<aside className={`sidebar ${menu?"mobile-open":""}`}><div className="admin-mobile-menu-head"><b>Admin menu</b><button aria-label="Close menu" onClick={()=>setMenu(false)}>×</button></div><div className="rewash-platform"><b>ReWash</b><span>CLUB</span></div><div className="brand">{brand.logo_url?<img className="brand-logo" src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}<span><strong>{brand.program_name}</strong><small>ADMIN PORTAL</small></span></div><div className="nav-label">OPERATIONS</div>{links}<div className="sidebar-bottom">{platformOwner&&<a className="rewash-console-link" href="/rewash">⇄ Switch company</a>}<small className="powered-by">POWERED BY REWASH CLUB</small><div className="profile-mini"><div className="avatar">{initials(brand.name)}</div><span><strong>{brand.name}</strong><small>{session.user.email}</small></span><button aria-label="Sign out" title="Sign out" onClick={()=>supabase.auth.signOut()}>↪</button></div></div></aside><section className="content"><header className="topbar"><button className="admin-menu-button" aria-label="Open admin navigation" aria-expanded={menu} onClick={()=>setMenu(true)}>☰</button><div className="mobile-brand">{brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}<strong>{section}</strong></div><div className="top-actions">{platformOwner&&<a className="workspace-chip" href="/rewash">Switch company</a>}<span className="workspace-chip">{brand.name}</span><button className="text-button" onClick={()=>supabase.auth.signOut()}>Sign out</button><div className="avatar desktop-avatar">{initials(brand.name)}</div></div></header><div className="page">{section!=="Dashboard"&&<div className="admin-page-navigation"><button className="admin-back-button" onClick={goBack}>← <span>Back</span></button><span>{section}</span></div>}{content}</div></section>{toast&&<div className="toast" role="status" aria-live="polite"><span>✓</span>{toast}</div>}</main>
+export default function AdminPage() {
+  const onboardingOpened = useRef(false);
+  const { session, loading, callbackError } = useAuthSession();
+  const [email, setEmail] = useState(""),
+    [password, setPassword] = useState(""),
+    [sent, setSent] = useState(false),
+    [error, setError] = useState(""),
+    [toast, setToast] = useState(""),
+    [section, setSection] = useState(() => {
+      if (typeof window === "undefined") return "Dashboard";
+      const saved = sessionStorage.getItem(ADMIN_PAGE_KEY);
+      return saved && ADMIN_SECTIONS.has(saved) ? saved : "Dashboard";
+    }),
+    [history, setHistory] = useState<string[]>([]),
+    [menu, setMenu] = useState(false),
+    [brand, setBrand] = useState<TenantBrand>(FALLBACK_BRAND),
+    [brandLoading, setBrandLoading] = useState(false);
+  useEffect(() => {
+    if (callbackError) setError(callbackError);
+  }, [callbackError]);
+  useEffect(() => {
+    if (!session || session.user.app_metadata?.role !== "admin") return;
+    setBrandLoading(true);
+    void (async () => {
+      let organizationId = session.user.app_metadata?.organization_id as
+        | string
+        | undefined;
+      if (!organizationId) {
+        const { data: membership } = await supabase
+          .from("organization_users")
+          .select("organization_id")
+          .eq("auth_user_id", session.user.id)
+          .limit(1)
+          .maybeSingle();
+        organizationId = membership?.organization_id;
+      }
+      if (!organizationId) {
+        setError("Your company workspace could not be found.");
+        setBrandLoading(false);
+        return;
+      }
+      const { data, error } = await supabase
+        .from("organizations")
+        .select(
+          "id,name,slug,program_name,logo_url,primary_color,accent_color,support_email,onboarding_steps,onboarding_completed_at",
+        )
+        .eq("id", organizationId)
+        .single();
+      if (data) setBrand(data as TenantBrand);
+      if (error)
+        setError("Your company branding could not be loaded: " + error.message);
+      setBrandLoading(false);
+    })();
+  }, [session]);
+  useEffect(() => {
+    if (
+      brand.id &&
+      !brand.onboarding_completed_at &&
+      !onboardingOpened.current
+    ) {
+      onboardingOpened.current = true;
+      setSection("Getting Started");
+    }
+  }, [brand.id, brand.onboarding_completed_at]);
+  useTenantBrandDom(brand, Boolean(session));
+  const signIn = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError("");
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (signInError) setError("The email or password is incorrect.");
+  };
+  const resetPassword = async () => {
+    if (!email.trim()) return setError("Enter your admin email first.");
+    setError("");
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+      email.trim(),
+      { redirectTo: `${window.location.origin}/set-password?admin=1` },
+    );
+    if (resetError) setError(resetError.message);
+    else setSent(true);
+  };
+  const showToast = (message: string) => {
+    setToast(message);
+    setTimeout(() => setToast(""), 2600);
+  };
+  useEffect(() => {
+    if (window.location.hash === "#schedule") setSection("Schedule");
+  }, []);
+  useEffect(() => {
+    sessionStorage.setItem(ADMIN_PAGE_KEY, section);
+  }, [section]);
+  const go = (name: string) => {
+    if (name !== section)
+      setHistory((current) => [...current, section].slice(-12));
+    setSection(name);
+    window.history.replaceState(
+      null,
+      "",
+      name === "Schedule" ? "#schedule" : window.location.pathname,
+    );
+    setMenu(false);
+  };
+  const goBack = () => {
+    const previous = history.at(-1) || "Dashboard";
+    setHistory((current) => current.slice(0, -1));
+    setSection(previous);
+    window.history.replaceState(
+      null,
+      "",
+      previous === "Schedule" ? "#schedule" : window.location.pathname,
+    );
+    setMenu(false);
+  };
+  if (loading || brandLoading) return <Loading brand={brand} />;
+  if (!session)
+    return (
+      <main className="auth-page">
+        <section className="auth-brand">
+          <div className="rewash-login-mark">RW</div>
+          <div>
+            <small>REWASH CLUB STAFF PORTAL</small>
+            <h1>
+              Take care
+              <br />
+              of every member.
+            </h1>
+            <p>
+              Manage service-plan members, visits, touch-ups, property health,
+              messages, photos, and rewards.
+            </p>
+          </div>
+          <span>✓ Authorized company staff only</span>
+        </section>
+        <section className="auth-card">
+          <div>
+            <p className="eyebrow">SECURE ADMIN ACCESS</p>
+            <h2>{sent ? "Check your email" : "Company admin sign in"}</h2>
+            <p>
+              {sent
+                ? `We sent a password reset email to ${email}.`
+                : "Use your authorized admin email and password."}
+            </p>
+          </div>
+          {!sent ? (
+            <>
+              <form onSubmit={signIn}>
+                <label>
+                  Admin email address
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </label>
+                <button>Sign in →</button>
+              </form>
+              <button
+                className="text-button"
+                type="button"
+                onClick={resetPassword}
+              >
+                Forgot password?
+              </button>
+            </>
+          ) : (
+            <button className="text-button" onClick={() => setSent(false)}>
+              Use a different email
+            </button>
+          )}
+          {error && <div className="auth-error">{error}</div>}
+        </section>
+      </main>
+    );
+  if (session.user.app_metadata?.role !== "admin")
+    return (
+      <main className="not-invited">
+        <img src="/kidds-prowash-logo.png" alt="" />
+        <h1>Admin access required.</h1>
+        <a href="/">Open member portal</a>
+        <button onClick={() => supabase.auth.signOut()}>Sign out</button>
+      </main>
+    );
+  if (!brand.id) return <Loading brand={brand} />;
+  const settingsPage = section === "Settings" ? "Workspace" : section;
+  const settingsContent =
+    settingsPage === "Templates" ? (
+      <TemplateSettings
+        organizationId={brand.id}
+        programName={brand.program_name}
+        showToast={showToast}
+      />
+    ) : settingsPage === "Price Book" ? (
+      <section className="admin-page price-book-page">
+        <div className="page-title-row">
+          <div>
+            <p className="eyebrow">COMPANY PRICE BOOK</p>
+            <h1>Services & pricing</h1>
+            <p>
+              Create reusable services for visits and customized agreements.
+            </p>
+          </div>
+        </div>
+        <ServiceLibrary
+          organizationId={brand.id}
+          showToast={showToast}
+          onChange={() => {}}
+        />
+      </section>
+    ) : settingsPage === "Communications" ? (
+      <CommunicationsSettings
+        organizationId={brand.id}
+        companyName={brand.name}
+        companySlug={brand.slug}
+        showToast={showToast}
+      />
+    ) : (
+      <WorkspaceSettings
+        organizationId={brand.id}
+        showToast={showToast}
+        onBrandChange={setBrand}
+      />
+    );
+  const settings = (
+    <section className="admin-settings">
+      <div className="settings-tabs" aria-label="Settings sections">
+        {[
+          ["Workspace", "Company"],
+          ["Templates", "Service templates"],
+          ["Price Book", "Price Book"],
+          ["Communications", "Communications"],
+        ].map(([route, label]) => (
+          <button
+            key={route}
+            className={settingsPage === route ? "active" : ""}
+            onClick={() => go(route)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {settingsContent}
+    </section>
+  );
+  const content =
+    section === "Getting Started" ? (
+      <OnboardingGuide
+        brand={brand}
+        navigate={go}
+        showToast={showToast}
+        onBrandChange={setBrand}
+      />
+    ) : SETTINGS_SECTIONS.has(section) ? (
+      settings
+    ) : section === "Dashboard" ? (
+      <AdminDashboard
+        navigate={go}
+        programName={brand.program_name}
+        companyName={brand.name}
+      />
+    ) : section === "Today" ? (
+      <TodayOperations
+        showToast={showToast}
+        navigate={go}
+        programName={brand.program_name}
+      />
+    ) : section === "Schedule" ? (
+      <ScheduleAdmin
+        showToast={showToast}
+        navigate={go}
+        programName={brand.program_name}
+      />
+    ) : section === "Inbox" ? (
+      <BusinessInbox
+        organizationId={brand.id}
+        companyName={brand.name}
+        showToast={showToast}
+      />
+    ) : section === "Members" ? (
+      <AdminWorkspace
+        organizationId={brand.id}
+        portalSlug={brand.slug}
+        navigate={go}
+        showToast={showToast}
+        programName={brand.program_name}
+        companyName={brand.name}
+      />
+    ) : section === "Agreements" ? (
+      <AgreementsAdmin
+        organizationId={brand.id}
+        portalSlug={brand.slug}
+        showToast={showToast}
+        programName={brand.program_name}
+      />
+    ) : section === "Visits" ? (
+      <VisitsAdmin
+        showToast={showToast}
+        programName={brand.program_name}
+        organizationId={brand.id}
+      />
+    ) : section === "Operations" ? (
+      <OperationsAdmin
+        showToast={showToast}
+        programName={brand.program_name}
+        companyName={brand.name}
+      />
+    ) : (
+      <HealthAdmin showToast={showToast} />
+    );
+  const visibleNav = brand.onboarding_completed_at
+    ? NAV.filter(([route]) => route !== "Getting Started")
+    : NAV;
+  const links = (
+    <nav>
+      {visibleNav.map(([route, label, icon]) => (
+        <button
+          key={route}
+          className={
+            section === route ||
+            (route === "Settings" && SETTINGS_SECTIONS.has(section))
+              ? "nav-item active admin-link"
+              : "nav-item admin-link"
+          }
+          onClick={() => go(route)}
+        >
+          <span>{icon}</span>
+          {label}
+          {route === "Dashboard" && <i>LIVE</i>}
+        </button>
+      ))}
+    </nav>
+  );
+  const platformOwner =
+    session.user.app_metadata?.platform_role === "owner" &&
+    session.user.email?.toLowerCase() === "kiddsprowash@gmail.com";
+  return (
+    <main className="app-shell">
+      {menu && (
+        <button
+          className="admin-menu-backdrop"
+          aria-label="Close menu"
+          onClick={() => setMenu(false)}
+        />
+      )}
+      <aside className={`sidebar ${menu ? "mobile-open" : ""}`}>
+        <div className="admin-mobile-menu-head">
+          <b>Admin menu</b>
+          <button aria-label="Close menu" onClick={() => setMenu(false)}>
+            ×
+          </button>
+        </div>
+        <div className="rewash-platform">
+          <b>ReWash</b>
+          <span>CLUB</span>
+        </div>
+        <div className="brand">
+          {brand.logo_url ? (
+            <img className="brand-logo" src={brand.logo_url} alt={brand.name} />
+          ) : (
+            <div className="avatar">{initials(brand.name)}</div>
+          )}
+          <span>
+            <strong>{brand.program_name}</strong>
+            <small>ADMIN PORTAL</small>
+          </span>
+        </div>
+        <div className="nav-label">OPERATIONS</div>
+        {links}
+        <div className="sidebar-bottom">
+          {platformOwner && (
+            <a className="rewash-console-link" href="/rewash">
+              ⇄ Switch company
+            </a>
+          )}
+          <small className="powered-by">POWERED BY REWASH CLUB</small>
+          <div className="profile-mini">
+            <div className="avatar">{initials(brand.name)}</div>
+            <span>
+              <strong>{brand.name}</strong>
+              <small>{session.user.email}</small>
+            </span>
+            <button
+              aria-label="Sign out"
+              title="Sign out"
+              onClick={() => supabase.auth.signOut()}
+            >
+              ↪
+            </button>
+          </div>
+        </div>
+      </aside>
+      <section className="content">
+        <header className="topbar">
+          <button
+            className="admin-menu-button"
+            aria-label="Open admin navigation"
+            aria-expanded={menu}
+            onClick={() => setMenu(true)}
+          >
+            ☰
+          </button>
+          <div className="mobile-brand">
+            {brand.logo_url ? (
+              <img src={brand.logo_url} alt={brand.name} />
+            ) : (
+              <div className="avatar">{initials(brand.name)}</div>
+            )}
+            <strong>{section}</strong>
+          </div>
+          <div className="top-actions">
+            {platformOwner && (
+              <a className="workspace-chip" href="/rewash">
+                Switch company
+              </a>
+            )}
+            <span className="workspace-chip">{brand.name}</span>
+            <button
+              className="text-button"
+              onClick={() => supabase.auth.signOut()}
+            >
+              Sign out
+            </button>
+            <div className="avatar desktop-avatar">{initials(brand.name)}</div>
+          </div>
+        </header>
+        <div className="page">
+          {section !== "Dashboard" && (
+            <div className="admin-page-navigation">
+              <button className="admin-back-button" onClick={goBack}>
+                ← <span>Back</span>
+              </button>
+              <span>{section}</span>
+            </div>
+          )}
+          {content}
+        </div>
+      </section>
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <span>✓</span>
+          {toast}
+        </div>
+      )}
+    </main>
+  );
 }
-function Loading({brand=FALLBACK_BRAND}:{brand?:TenantBrand}){return <div className="portal-loading">{brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}<span/><p>Preparing {brand.program_name} Admin…</p></div>}
+function Loading({ brand = FALLBACK_BRAND }: { brand?: TenantBrand }) {
+  return (
+    <div className="portal-loading">
+      {brand.logo_url ? (
+        <img src={brand.logo_url} alt={brand.name} />
+      ) : (
+        <div className="avatar">{initials(brand.name)}</div>
+      )}
+      <span />
+      <p>Preparing {brand.program_name} Admin…</p>
+    </div>
+  );
+}
