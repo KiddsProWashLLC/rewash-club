@@ -5,6 +5,7 @@ import "./member-health-premium.css";
 import "./member-mobile-nav.css";
 import "./member-portal-clean.css";
 import "./member-apple.css";
+import "./member-admin-parity.css";
 import MemberAgreements from "./member-agreements";
 import {FALLBACK_BRAND,initials,type TenantBrand} from "./tenant-brand";
 import "./rewards-polish.css";
@@ -35,68 +36,6 @@ const STATUS_ORDER = [
   "in_progress",
   "completed",
 ];
-const PREVIEW_VISITS = [
-  {
-    id: "preview-q3",
-    quarter: 3,
-    title: "Third Visit",
-    scheduled_start: "2026-09-18T12:00:00Z",
-    status: "scheduled",
-    technician_name: "To be assigned",
-    technician_note:
-      "This is a preview. Your CARE team will replace it when your visit is scheduled.",
-    is_preview: true,
-    visit_services: [
-      "House washing",
-      "Inside gutter cleaning",
-      "Gutter brightening",
-      "Protective coating",
-      "Exterior floor wash",
-      "Weed removal",
-      "Garbage can cleaning",
-    ].map((service_name, i) => ({
-      id: `preview-3-${i}`,
-      service_name,
-      completed: false,
-    })),
-  },
-  {
-    id: "preview-q4",
-    quarter: 4,
-    title: "Fourth Visit",
-    scheduled_start: null,
-    status: "scheduled",
-    technician_name: "To be assigned",
-    technician_note: "Preview of your fourth-quarter CARE plan.",
-    is_preview: true,
-    visit_services: [
-      "Roof softwash",
-      "Roof preservation",
-      "Exterior floor wash",
-      "Weed removal",
-      "Garbage can cleaning",
-    ].map((service_name, i) => ({
-      id: `preview-4-${i}`,
-      service_name,
-      completed: false,
-    })),
-  },
-];
-const PREVIEW_TOUCHUPS = [
-  {
-    id: "preview-touch",
-    issue_type: "Member touch-up benefit",
-    description:
-      "Your monthly priority touch-up will appear here when requested.",
-    preferred_day: "Either",
-    preferred_time: "Anytime",
-    status: "received",
-    created_at: new Date().toISOString(),
-    is_preview: true,
-  },
-];
-PREVIEW_VISITS.forEach((visit) => (visit.status = "plan_preview"));
-PREVIEW_TOUCHUPS.forEach((request) => (request.status = "plan_preview"));
 const fmt = (d?: string | null, options?: Intl.DateTimeFormatOptions) =>
   d
     ? formatCareDateTime(
@@ -106,9 +45,7 @@ const fmt = (d?: string | null, options?: Intl.DateTimeFormatOptions) =>
     : "Not scheduled";
 const careDay = (value:string|Date) => new Date(value).toLocaleDateString("en-CA",{timeZone:"America/New_York"});
 const visitStatus = (visit: any) =>
-  visit?.is_preview
-    ? "plan preview"
-    : visit?.scheduled_start &&
+  visit?.scheduled_start &&
         careDay(visit.scheduled_start) < careDay(new Date()) &&
         !["completed", "cancelled", "in_progress", "on_the_way"].includes(visit?.status)
       ? "missed"
@@ -164,19 +101,24 @@ export default function LiveMemberPortal({
     [selected, setSelected] = useState<any>(null),
     [toast, setToast] = useState(""),
     [menu, setMenu] = useState(false),
-    [panels, setPanels] = useState({ messages: false, notices: false });
+    [panels, setPanels] = useState({ messages: false, notices: false }),
+    [planActive, setPlanActive] = useState(false);
   const property = member.properties?.[0],
     membership = member.memberships?.[0];
   useEffect(() => {
     sessionStorage.setItem(memberPageKey, page);
   }, [memberPageKey, page]);
   const load = async () => {
-    const [current, v, t, p, m, n, r, h, template] = await Promise.all([
+    const [current, agreements, v, t, p, m, n, r, h, template] = await Promise.all([
       db
         .from("members")
         .select("*,properties(*),memberships(*)")
         .eq("id", member.id)
         .single(),
+      db
+        .from("service_agreements")
+        .select("id,status")
+        .eq("member_id", member.id),
       db
         .from("visits")
         .select("*,visit_services!visit_services_visit_id_fkey(*)")
@@ -218,13 +160,14 @@ export default function LiveMemberPortal({
         .eq("organization_id", member.organization_id)
         .maybeSingle(),
     ]);
-    const failed = [current, v, t, p, m, n, r, h, template].some((x) => x.error);
+    const failed = [current, agreements, v, t, p, m, n, r, h, template].some((x) => x.error);
     if (failed) {
       show("Some CARE records could not be refreshed. Please try again.");
       setLoading(false);
       return;
     }
-    const rawVisits = v.data || [],
+    const hasAcceptedAgreement = (agreements.data || []).some((agreement:any) => agreement.status === "accepted"),
+      rawVisits = hasAcceptedAgreement ? (v.data || []) : [],
       visitRows = rawVisits.map((x) =>
         x.report_published_at
           ? x
@@ -239,7 +182,7 @@ export default function LiveMemberPortal({
               })),
             },
       ),
-      touchRows = t.data || [],
+      touchRows = hasAcceptedAgreement ? (t.data || []) : [],
       publishedVisits = new Set(
         rawVisits.filter((x) => x.report_published_at).map((x) => x.id),
       ),
@@ -249,15 +192,16 @@ export default function LiveMemberPortal({
           .map((x) => x.id),
       );
     if (current.data) onMemberChange(current.data);
-    setVisits(visitRows.length ? visitRows : PREVIEW_VISITS);
+    setPlanActive(hasAcceptedAgreement);
+    setVisits(visitRows);
     setSelected((openVisit: any) =>
       openVisit
         ? visitRows.find((visit: any) => visit.id === openVisit.id) || null
         : null,
     );
-    setTouchups(touchRows.length ? touchRows : PREVIEW_TOUCHUPS);
+    setTouchups(touchRows);
     setPhotos(
-      (p.data || []).filter(
+      (hasAcceptedAgreement ? (p.data || []) : []).filter(
         (x) =>
           (x.visit_id && publishedVisits.has(x.visit_id)) ||
           (x.touchup_id && publishedTouches.has(x.touchup_id)),
@@ -412,8 +356,8 @@ export default function LiveMemberPortal({
         .sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start))[0],
     [visits],
   );
-  const realVisits = visits.filter((v) => !v.is_preview),
-    realTouches = touchups.filter((t) => !t.is_preview),
+  const realVisits = visits,
+    realTouches = touchups,
     completed = realVisits.filter((v) => v.status === "completed").length,
     unread = notifications.filter((n) => !n.read_at).length,
     openTouches = realTouches.filter(
@@ -436,6 +380,7 @@ export default function LiveMemberPortal({
             ×
           </button>
         </div>
+        <div className="member-platform"><b>ReWash</b><span>CLUB</span></div>
         <div className="live-brand">
           {brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}
           <span>
@@ -530,6 +475,7 @@ export default function LiveMemberPortal({
               touches={openTouches}
               referrals={referrals}
               brand={brand}
+              planActive={planActive}
               go={go}
               openVisit={(v: any) => {
                 if (page !== "Visits") setPageHistory((items) => [...items, page]);
@@ -649,13 +595,14 @@ function Dashboard({
   touches,
   referrals,
   brand,
+  planActive,
   go,
   openVisit,
 }: any) {
   const property = member.properties?.[0],
     membership = member.memberships?.[0],
     services = upcoming?.visit_services || [],
-    realVisitCount = visits.filter((v: any) => !v.is_preview).length;
+    realVisitCount = visits.length;
   return (
     <>
       <div className="live-welcome">
@@ -667,12 +614,12 @@ function Dashboard({
           }).toUpperCase()}
           title={`${greeting()}, ${member.first_name}`}
           copy={
-            membership?.status === "active"
-              ? "Your home is protected by CARE."
-              : `Membership status: ${membership?.status || member.status}`
+            planActive
+              ? `Your home is protected by ${brand.program_name}.`
+              : "Explore your portal while your service agreement is being prepared. Visits and benefits unlock after acceptance."
           }
         />
-        <b>✓ {membership?.status === "active" ? "PLAN ACTIVE" : "MEMBER ACCESS"}</b>
+        <b>{planActive ? "✓ PLAN ACTIVE" : "AGREEMENT PENDING"}</b>
       </div>
       <div className="live-hero">
         {upcoming ? (
@@ -699,7 +646,7 @@ function Dashboard({
           <Empty
             icon="⌁"
             title="No visit scheduled"
-            copy="Your CARE team will add your next quarterly visit here."
+            copy={planActive ? `Your ${brand.program_name} team will add your next visit here.` : "No service visits will appear until your agreement is accepted."}
           />
         )}
         <article className="live-member-card">
@@ -719,7 +666,7 @@ function Dashboard({
         <article>
           <small>VISITS COMPLETE</small>
           <b>{completed}</b>
-          <span>of {realVisitCount || 4} recorded</span>
+          <span>of {realVisitCount} recorded</span>
         </article>
         <article>
           <small>HOME HEALTH</small>
@@ -749,7 +696,7 @@ function Dashboard({
         <div className="live-card-head">
           <div>
             <p>YOUR CARE PLAN</p>
-            <h2>Quarterly service history</h2>
+            <h2>Service visit history</h2>
           </div>
           <button onClick={() => go("Visits")}>View all →</button>
         </div>
@@ -759,12 +706,12 @@ function Dashboard({
             return (
               <article key={q}>
                 <b>Q{q}</b>
-                <span>{v?.title || "Not created"}</span>
-                <em>{v ? visitStatus(v) : "Pending"}</em>
+                <span>{v?.title || (planActive ? "Not created" : "Locked")}</span>
+                <em>{v ? visitStatus(v) : (planActive ? "Pending" : "Agreement pending")}</em>
                 <small>
                   {v
                     ? fmt(v.scheduled_start)
-                    : "Your CARE team will schedule this visit."}
+                    : planActive ? `Your ${brand.program_name} team will schedule this visit.` : "Available after agreement acceptance."}
                 </small>
               </article>
             );
@@ -947,7 +894,6 @@ function TouchUps({ member, requests, reload, show }: any) {
     monthKey = `${nowParts.year}-${nowParts.month}-01`,
     used = requests.some(
       (r: any) =>
-        !r.is_preview &&
         r.benefit_month === monthKey &&
         r.consumes_benefit !== false &&
         !["declined", "cancelled", "paid_service_recommended"].includes(
@@ -1069,9 +1015,7 @@ function TouchUps({ member, requests, reload, show }: any) {
                 <h2>{r.issue_type}</h2>
                 <small>{r.description}</small>
               </span>
-              <em>
-                {r.is_preview ? "plan preview" : r.status.replaceAll("_", " ")}
-              </em>
+              <em>{r.status.replaceAll("_", " ")}</em>
             </article>
           ))
         ) : (

@@ -102,7 +102,7 @@ export default function MemberAgreements({
         </button>
         <article>
           <div className="member-agreement-brand">
-            <img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash" />
+            <img src={brand.logo_url || "/kidds-prowash-logo.png"} alt={brand.name} />
             <span>
               <small>SERVICE AGREEMENT</small>
               <b>{String(selected.status).toUpperCase()}</b>
@@ -243,7 +243,7 @@ export default function MemberAgreements({
                   checked={agree}
                   onChange={(e) => setAgree(e.target.checked)}
                 />{" "}
-                I have reviewed the complete CARE Service Agreement, quarterly
+                I have reviewed the complete {brand.program_name} Service Agreement, service
                 schedule, pricing, and included benefits, and I agree to these
                 terms.
               </label>
@@ -288,7 +288,7 @@ export default function MemberAgreements({
   return (
     <section>
       <div className="live-title">
-        <p>CARE SERVICE PLAN</p>
+        <p>{brand.program_name.toUpperCase()} SERVICE PLAN</p>
         <h1>Agreements</h1>
         <span>Review your service pricing, terms, and acceptance status.</span>
       </div>

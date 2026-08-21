@@ -1,0 +1,20 @@
+/* Member portal uses the same neutral workspace shell and tenant-color accents as admin. */
+.live-shell{grid-template-columns:310px minmax(0,1fr);background:#f4f8f7;color:#263c34}
+.live-side{padding:26px 30px 22px;background:#fff!important;color:#263c34!important;border-right:1px solid #dce7e2;box-shadow:none!important}
+.member-platform{display:flex;align-items:center;gap:8px;padding:0 0 22px;margin-bottom:20px;border-bottom:1px solid #e0e9e5}
+.member-platform b{font-size:23px;letter-spacing:-.055em;color:#073e4d}.member-platform span{padding:5px 8px;border-radius:7px;background:var(--tenant-accent,#ef4050);color:#fff;font-size:9px;font-weight:950;letter-spacing:.13em}
+.live-side .live-brand{padding:8px 8px 24px;margin-bottom:22px;border-bottom:1px solid #e8eeeb;color:#263c34}
+.live-side .live-brand b{color:var(--forest,#073e4d)}.live-side .live-brand small{color:var(--green,#0791a9)}
+.live-side nav button{color:#52675f!important}.live-side nav button:hover{background:#f2f7f5!important;color:var(--forest,#073e4d)!important;transform:none!important}
+.live-side nav button.active{background:var(--green,#0791a9)!important;color:#fff!important;box-shadow:0 10px 22px color-mix(in srgb,var(--green,#0791a9) 24%,transparent)!important}
+.live-side nav button.active i{color:#fff}.live-side nav em{background:var(--tenant-accent,#ef4050)!important}
+.live-concierge{background:color-mix(in srgb,var(--green,#0791a9) 8%,white)!important;border:1px solid color-mix(in srgb,var(--green,#0791a9) 20%,#dce7e2)!important;color:var(--forest,#073e4d)!important}.live-concierge small{color:#70827b!important}
+.live-user{color:#263c34!important;border-top:1px solid #e0e9e5!important}.live-user small{color:#7b8b85!important}
+.live-main header{height:82px;border-bottom:1px solid #dce7e2}.live-page{max-width:1320px;padding:42px 50px 68px}
+.live-next{background:linear-gradient(125deg,var(--forest,#073e4d),color-mix(in srgb,var(--green,#0791a9) 72%,#102f36))!important}
+.live-card,.live-kpis article,.live-list>article,.live-property,.live-form,.live-report,.member-agreement-detail>article,.member-agreement-list>button{border-color:#dce7e2!important;border-radius:22px!important;box-shadow:0 10px 28px rgba(18,37,29,.045)!important}
+.live-title h1,.live-card h2,.live-kpis b,.live-report h1,.live-property h2{color:var(--forest,#073e4d)!important}
+.live-title p,.live-card>p,.live-card-head p{color:var(--green,#0791a9)!important}
+.portal-quick-actions>button{border-color:#dce7e2;border-radius:18px;box-shadow:0 8px 24px rgba(18,37,29,.035)}
+@media(max-width:1050px){.live-shell{grid-template-columns:260px minmax(0,1fr)}.live-side{padding-left:20px;padding-right:20px}.live-page{padding:36px 30px 60px}}
+@media(max-width:850px){.member-platform{display:none}.live-page{padding:24px 18px 96px}.live-main header{height:68px}}
