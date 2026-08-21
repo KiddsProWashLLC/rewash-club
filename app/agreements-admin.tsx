@@ -332,7 +332,21 @@ export default function AgreementsAdmin({
     showToast("Agreement deleted from admin and member portal.");
     await load();
   };
-  const startAgreement = () => {
+  const startAgreement = async () => {
+    const { data } = await db.from("organization_templates").select("agreement_terms,included_benefits,visit_services").eq("organization_id", organizationId).maybeSingle();
+    const templateSchedule = data?.visit_services ? scheduleFromTemplate(data.visit_services) : DEFAULT_SCHEDULE;
+    const latest = {
+      ...empty,
+      title: `${programName} Maintenance Agreement`,
+      terms_version: "2026.1",
+      terms: data?.agreement_terms || empty.terms,
+      included_benefits: data?.included_benefits || DEFAULT_BENEFITS,
+      service_schedule: templateSchedule,
+    };
+    setAgreementDefaults(latest);
+    setServiceDefinitions(servicesFromSchedule(templateSchedule));
+    setVisitLabels([0,1,2,3].map(index=>data?.visit_services?._labels?.[index]?.trim()||`Q${index+1}`));
+    setForm(latest);
     setOpen(true);
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {

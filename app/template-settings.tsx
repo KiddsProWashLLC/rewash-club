@@ -134,6 +134,8 @@ export default function TemplateSettings({
     const { data: memberRows } = await db.from("members").select("id,properties(id)").eq("organization_id", organizationId);
     const memberIds = (memberRows || []).map((member: any) => member.id);
     if (memberIds.length) {
+      const { error: agreementError } = await db.from("service_agreements").update({terms:cleanForm.agreement_terms,included_benefits:cleanForm.included_benefits,updated_at:new Date().toISOString()}).in("member_id",memberIds).eq("status","draft");
+      if(agreementError){setError(`Template saved, but draft agreements could not be updated: ${agreementError.message}`);return}
       const { data: visitRows } = await db.from("visits").select("id,quarter,status").in("member_id", memberIds);
       for (const visit of visitRows || []) {
         const services = form.visit_services?.[String(visit.quarter)] || [];
