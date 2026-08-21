@@ -34,8 +34,13 @@ function QuarterServices({
     <div className="template-service-editor">
       <div className="template-service-list">
         {services.map((service, index) => (
-          <div key={`${service}-${index}`}>
-            <span>{service}</span>
+          <div key={index} className="editable-template-item">
+            <input
+              aria-label={`Edit ${service}`}
+              value={service}
+              onChange={(e) => onChange(services.map((item, i) => i === index ? e.target.value : item))}
+              onBlur={(e) => onChange(services.map((item, i) => i === index ? e.target.value.trim() : item).filter(Boolean))}
+            />
             <button
               type="button"
               aria-label={`Remove ${service} from quarter ${quarter}`}
