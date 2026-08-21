@@ -70,7 +70,8 @@ function QuarterServices({
 function EditableList({items,onChange,placeholder}:{items:string[];onChange:(items:string[])=>void;placeholder:string}) {
   const [value,setValue]=useState("");
   const add=()=>{const next=value.trim();if(!next||items.some(item=>item.toLowerCase()===next.toLowerCase()))return;onChange([...items,next]);setValue("")};
-  return <div className="template-service-editor"><div className="template-service-list">{items.map((item,index)=><div key={`${item}-${index}`}><span>{item}</span><button type="button" onClick={()=>onChange(items.filter((_,i)=>i!==index))}>Remove</button></div>)}{!items.length&&<small>Nothing added yet.</small>}</div><div className="template-service-add"><input value={value} placeholder={placeholder} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add()}}}/><button type="button" disabled={!value.trim()} onClick={add}>+ Add</button></div></div>
+  const edit=(index:number,next:string)=>onChange(items.map((item,i)=>i===index?next:item));
+  return <div className="template-service-editor"><div className="template-service-list editable-template-list">{items.map((item,index)=><div key={index}><input aria-label={`Edit ${item}`} value={item} onChange={e=>edit(index,e.target.value)} onBlur={e=>edit(index,e.target.value.trim())}/><button type="button" onClick={()=>onChange(items.filter((_,i)=>i!==index))}>Remove</button></div>)}{!items.length&&<small>Nothing added yet.</small>}</div><div className="template-service-add"><input value={value} placeholder={placeholder} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add()}}}/><button type="button" disabled={!value.trim()} onClick={add}>+ Add</button></div></div>
 }
 
 export default function TemplateSettings({
@@ -114,15 +115,17 @@ export default function TemplateSettings({
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setSaving(true);
+    const cleanForm={...form,rewards:(form.rewards||[]).map((item:string)=>item.trim()).filter(Boolean),included_benefits:(form.included_benefits||[]).map((item:string)=>item.trim()).filter(Boolean),health_categories:(form.health_categories||[]).map((item:string)=>item.trim()).filter(Boolean)};
     const { error } = await db
       .from("organization_templates")
       .upsert({
-        ...form,
+        ...cleanForm,
         organization_id: organizationId,
         updated_at: new Date().toISOString(),
       });
     setSaving(false);
     if (error) return setError(error.message);
+    setForm(cleanForm);
     const { data: memberRows } = await db.from("members").select("id,properties(id)").eq("organization_id", organizationId);
     const memberIds = (memberRows || []).map((member: any) => member.id);
     if (memberIds.length) {
