@@ -159,6 +159,7 @@ export default function LiveMemberPortal({
     [notifications, setNotifications] = useState<any[]>([]),
     [referrals, setReferrals] = useState<any[]>([]),
     [health, setHealth] = useState<any[]>([]),
+    [memberRewards, setMemberRewards] = useState<string[]>([]),
     [loading, setLoading] = useState(true),
     [selected, setSelected] = useState<any>(null),
     [toast, setToast] = useState(""),
@@ -170,7 +171,7 @@ export default function LiveMemberPortal({
     sessionStorage.setItem(memberPageKey, page);
   }, [memberPageKey, page]);
   const load = async () => {
-    const [current, v, t, p, m, n, r, h] = await Promise.all([
+    const [current, v, t, p, m, n, r, h, template] = await Promise.all([
       db
         .from("members")
         .select("*,properties(*),memberships(*)")
@@ -211,8 +212,13 @@ export default function LiveMemberPortal({
         .select("*")
         .eq("property_id", property?.id || "")
         .order("sort_order"),
+      db
+        .from("organization_templates")
+        .select("rewards")
+        .eq("organization_id", member.organization_id)
+        .maybeSingle(),
     ]);
-    const failed = [current, v, t, p, m, n, r, h].some((x) => x.error);
+    const failed = [current, v, t, p, m, n, r, h, template].some((x) => x.error);
     if (failed) {
       show("Some CARE records could not be refreshed. Please try again.");
       setLoading(false);
@@ -261,6 +267,7 @@ export default function LiveMemberPortal({
     setNotifications(n.data || []);
     setReferrals(r.data || []);
     setHealth(h.data || []);
+    setMemberRewards(Array.isArray(template.data?.rewards) ? template.data.rewards : []);
     setLoading(false);
   };
   useEffect(() => {
@@ -294,6 +301,16 @@ export default function LiveMemberPortal({
           schema: "public",
           table: "visits",
           filter: `member_id=eq.${member.id}`,
+        },
+        () => void load(),
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "organization_templates",
+          filter: `organization_id=eq.${member.organization_id}`,
         },
         () => void load(),
       )
@@ -548,7 +565,7 @@ export default function LiveMemberPortal({
             <MemberAgreements brand={brand} member={member} show={show} onAccepted={load} />
           )}{" "}
           {page === "Rewards" && (
-            <Rewards member={member} referrals={referrals} show={show} />
+            <Rewards member={member} referrals={referrals} rewards={memberRewards} show={show} />
           )}{" "}
           {page === "Settings" && (
             <Profile
@@ -1232,7 +1249,7 @@ function Home({ member, visits, touches, go }: any) {
     </section>
   );
 }
-function Rewards({ member, referrals, show }: any) {
+function Rewards({ member, referrals, rewards, show }: any) {
   const m = member.memberships?.[0],
     link = `${location.origin}/?ref=${member.member_number}`,
     birthday = member.birth_month
@@ -1261,34 +1278,21 @@ function Rewards({ member, referrals, show }: any) {
           <b>{m?.free_months_earned || 0}</b>
         </article>
         <article>
-          <small>BIRTHDAY MONTH</small>
-          <b>15%</b>
-          <span>{birthday}</span>
+          <small>AVAILABLE REWARDS</small>
+          <b>{rewards.length}</b>
+          <span>from your current plan</span>
         </article>
         <article>
-          <small>CHRISTMAS LIGHTS</small>
-          <b>20%</b>
-          <span>member discount</span>
+          <small>BIRTHDAY MONTH</small>
+          <b>{member.birth_month ? "SET" : "—"}</b>
+          <span>{birthday}</span>
         </article>
       </div>
       <article className="live-card">
         <p>BUILT-IN CARE REWARDS</p>
         <h2>Included with every active membership</h2>
         <div className="reward-perks">
-          <div>
-            <b>🎂 15% birthday-month discount</b>
-            <span>
-              Save 15% on an eligible service booked during your birthday month.
-              Birthday month: {birthday}.
-            </span>
-          </div>
-          <div>
-            <b>✨ 20% off Christmas lights</b>
-            <span>
-              Receive 20% off Kidd’s ProWash Christmas light services as an
-              active CARE member.
-            </span>
-          </div>
+          {rewards.length ? rewards.map((reward:string,index:number)=><div key={`${reward}-${index}`}><b>☆ {reward}</b><span>Included with your active membership.</span></div>) : <div><b>No rewards are currently listed</b><span>Your service team will publish new member rewards here.</span></div>}
         </div>
       </article>
       <article className="live-card">
