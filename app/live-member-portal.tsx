@@ -7,8 +7,9 @@ import "./member-portal-clean.css";
 import "./member-apple.css";
 import "./member-admin-parity.css";
 import MemberAgreements from "./member-agreements";
-import {FALLBACK_BRAND,initials,type TenantBrand} from "./tenant-brand";
+import { FALLBACK_BRAND, initials, type TenantBrand } from "./tenant-brand";
 import "./rewards-polish.css";
+import { memberRewards } from "./reward-defaults";
 import "./photo-sections.css";
 import "./service-plan-custom.css";
 import MemberPhotos from "./member-photos";
@@ -43,12 +44,15 @@ const fmt = (d?: string | null, options?: Intl.DateTimeFormatOptions) =>
         options || { month: "short", day: "numeric", year: "numeric" },
       )
     : "Not scheduled";
-const careDay = (value:string|Date) => new Date(value).toLocaleDateString("en-CA",{timeZone:"America/New_York"});
+const careDay = (value: string | Date) =>
+  new Date(value).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 const visitStatus = (visit: any) =>
   visit?.scheduled_start &&
-        careDay(visit.scheduled_start) < careDay(new Date()) &&
-        !["completed", "cancelled", "in_progress", "on_the_way"].includes(visit?.status)
-      ? "missed"
+  careDay(visit.scheduled_start) < careDay(new Date()) &&
+  !["completed", "cancelled", "in_progress", "on_the_way"].includes(
+    visit?.status,
+  )
+    ? "missed"
     : !visit?.scheduled_start &&
         ["scheduled", "confirmed", "on_the_way", "in_progress"].includes(
           visit?.status,
@@ -70,7 +74,7 @@ const greeting = () => {
       : "Good evening";
 };
 export default function LiveMemberPortal({
-  brand=FALLBACK_BRAND,
+  brand = FALLBACK_BRAND,
   member,
   session,
   onMemberChange,
@@ -83,10 +87,16 @@ export default function LiveMemberPortal({
   signOut: () => void;
 }) {
   const memberPageKey = `rewash:member-page:${member.id}`;
-  const linkedAgreementId = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("agreement");
+  const linkedAgreementId =
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("agreement");
   const [page, setPage] = useState(() => {
       if (typeof window === "undefined") return "Dashboard";
-      if (new URLSearchParams(window.location.search).get("open") === "agreements") return "Agreements";
+      if (
+        new URLSearchParams(window.location.search).get("open") === "agreements"
+      )
+        return "Agreements";
       const saved = sessionStorage.getItem(memberPageKey);
       return saved && MEMBER_PAGES.has(saved) ? saved : "Dashboard";
     }),
@@ -111,66 +121,71 @@ export default function LiveMemberPortal({
     sessionStorage.setItem(memberPageKey, page);
   }, [memberPageKey, page]);
   const load = async () => {
-    const [current, agreements, v, t, p, m, n, r, h, template] = await Promise.all([
-      db
-        .from("members")
-        .select("*,properties(*),memberships(*)")
-        .eq("id", member.id)
-        .single(),
-      db
-        .from("service_agreements")
-        .select("id,status")
-        .eq("member_id", member.id),
-      db
-        .from("visits")
-        .select("*,visit_services!visit_services_visit_id_fkey(*)")
-        .eq("member_id", member.id)
-        .order("service_year")
-        .order("quarter"),
-      db
-        .from("touchup_requests")
-        .select("*")
-        .eq("member_id", member.id)
-        .order("created_at", { ascending: false }),
-      db
-        .from("photos")
-        .select("*")
-        .eq("member_id", member.id)
-        .order("created_at", { ascending: false }),
-      db
-        .from("messages")
-        .select("*")
-        .eq("member_id", member.id)
-        .order("created_at"),
-      db
-        .from("notifications")
-        .select("*")
-        .eq("member_id", member.id)
-        .order("created_at", { ascending: false }),
-      db
-        .from("referrals")
-        .select("*")
-        .eq("member_id", member.id)
-        .order("created_at", { ascending: false }),
-      db
-        .from("home_health_items")
-        .select("*")
-        .eq("property_id", property?.id || "")
-        .order("sort_order"),
-      db
-        .from("organization_templates")
-        .select("rewards")
-        .eq("organization_id", member.organization_id)
-        .maybeSingle(),
-    ]);
-    const failed = [current, agreements, v, t, p, m, n, r, h, template].some((x) => x.error);
+    const [current, agreements, v, t, p, m, n, r, h, template] =
+      await Promise.all([
+        db
+          .from("members")
+          .select("*,properties(*),memberships(*)")
+          .eq("id", member.id)
+          .single(),
+        db
+          .from("service_agreements")
+          .select("id,status")
+          .eq("member_id", member.id),
+        db
+          .from("visits")
+          .select("*,visit_services!visit_services_visit_id_fkey(*)")
+          .eq("member_id", member.id)
+          .order("service_year")
+          .order("quarter"),
+        db
+          .from("touchup_requests")
+          .select("*")
+          .eq("member_id", member.id)
+          .order("created_at", { ascending: false }),
+        db
+          .from("photos")
+          .select("*")
+          .eq("member_id", member.id)
+          .order("created_at", { ascending: false }),
+        db
+          .from("messages")
+          .select("*")
+          .eq("member_id", member.id)
+          .order("created_at"),
+        db
+          .from("notifications")
+          .select("*")
+          .eq("member_id", member.id)
+          .order("created_at", { ascending: false }),
+        db
+          .from("referrals")
+          .select("*")
+          .eq("member_id", member.id)
+          .order("created_at", { ascending: false }),
+        db
+          .from("home_health_items")
+          .select("*")
+          .eq("property_id", property?.id || "")
+          .order("sort_order"),
+        db
+          .from("organization_templates")
+          .select("rewards")
+          .eq("organization_id", member.organization_id)
+          .maybeSingle(),
+      ]);
+    const failed = [current, agreements, v, t, p, m, n, r, h, template].some(
+      (x) => x.error,
+    );
     if (failed) {
       show("Some CARE records could not be refreshed. Please try again.");
       setLoading(false);
       return;
     }
-    const hasAcceptedAgreement = (agreements.data || []).some((agreement:any) => agreement.status === "accepted"),
-      rawVisits = hasAcceptedAgreement ? (v.data || []) : [],
+    const hasAcceptedAgreement = (agreements.data || []).some(
+        (agreement: any) => agreement.status === "accepted",
+      ),
+      rawVisits = hasAcceptedAgreement ? v.data || [] : [],
       visitRows = rawVisits.map((x) =>
         x.report_published_at
           ? x
@@ -185,7 +200,7 @@ export default function LiveMemberPortal({
               })),
             },
       ),
-      touchRows = hasAcceptedAgreement ? (t.data || []) : [],
+      touchRows = hasAcceptedAgreement ? t.data || [] : [],
       publishedVisits = new Set(
         rawVisits.filter((x) => x.report_published_at).map((x) => x.id),
       ),
@@ -204,7 +219,7 @@ export default function LiveMemberPortal({
     );
     setTouchups(touchRows);
     setPhotos(
-      (hasAcceptedAgreement ? (p.data || []) : []).filter(
+      (hasAcceptedAgreement ? p.data || [] : []).filter(
         (x) =>
           (x.visit_id && publishedVisits.has(x.visit_id)) ||
           (x.touchup_id && publishedTouches.has(x.touchup_id)),
@@ -214,7 +229,7 @@ export default function LiveMemberPortal({
     setNotifications(n.data || []);
     setReferrals(r.data || []);
     setHealth(h.data || []);
-    setMemberRewards(Array.isArray(template.data?.rewards) ? template.data.rewards : []);
+    setMemberRewards(memberRewards(template.data?.rewards));
     setLoading(false);
   };
   useEffect(() => {
@@ -378,14 +393,24 @@ export default function LiveMemberPortal({
       )}
       <aside className={`live-side ${menu ? "mobile-open" : ""}`}>
         <div className="member-mobile-menu-head">
-          <span><small>YOUR ACCOUNT</small><b>Member portal</b></span>
+          <span>
+            <small>YOUR ACCOUNT</small>
+            <b>Member portal</b>
+          </span>
           <button aria-label="Close menu" onClick={() => setMenu(false)}>
             ×
           </button>
         </div>
-        <div className="member-platform"><b>ReWash</b><span>CLUB</span></div>
+        <div className="member-platform">
+          <b>ReWash</b>
+          <span>CLUB</span>
+        </div>
         <div className="live-brand">
-          {brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}
+          {brand.logo_url ? (
+            <img src={brand.logo_url} alt={brand.name} />
+          ) : (
+            <div className="avatar">{initials(brand.name)}</div>
+          )}
           <span>
             <b>{brand.program_name}</b>
             <small>MEMBER PORTAL</small>
@@ -430,7 +455,13 @@ export default function LiveMemberPortal({
             <small>Member #{member.member_number}</small>
           </div>
         </div>
-        <button className="member-drawer-signout" onClick={signOut}><i>↪</i><span><b>Sign out</b><small>Securely end this session</small></span></button>
+        <button className="member-drawer-signout" onClick={signOut}>
+          <i>↪</i>
+          <span>
+            <b>Sign out</b>
+            <small>Securely end this session</small>
+          </span>
+        </button>
       </aside>
       <section className="live-main">
         <header>
@@ -443,7 +474,11 @@ export default function LiveMemberPortal({
             ☰
           </button>
           <div className="live-mobile-brand">
-            {brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<span className="avatar">{initials(brand.name)}</span>}
+            {brand.logo_url ? (
+              <img src={brand.logo_url} alt={brand.name} />
+            ) : (
+              <span className="avatar">{initials(brand.name)}</span>
+            )}
             <b>{brand.program_name}</b>
           </div>
           <div className="live-header-actions">
@@ -468,7 +503,14 @@ export default function LiveMemberPortal({
           </div>
         </header>
         <div className="live-page">
-          {page !== "Dashboard" && !selected && <div className="admin-page-navigation member-page-navigation"><button className="admin-back-button" onClick={goBack}>← <span>Back</span></button><span>{page}</span></div>}
+          {page !== "Dashboard" && !selected && (
+            <div className="admin-page-navigation member-page-navigation">
+              <button className="admin-back-button" onClick={goBack}>
+                ← <span>Back</span>
+              </button>
+              <span>{page}</span>
+            </div>
+          )}
           {page === "Dashboard" && (
             <Dashboard
               member={member}
@@ -481,7 +523,8 @@ export default function LiveMemberPortal({
               planActive={planActive}
               go={go}
               openVisit={(v: any) => {
-                if (page !== "Visits") setPageHistory((items) => [...items, page]);
+                if (page !== "Visits")
+                  setPageHistory((items) => [...items, page]);
                 setSelected(v);
                 setPage("Visits");
                 window.scrollTo(0, 0);
@@ -511,10 +554,21 @@ export default function LiveMemberPortal({
             <Home member={member} visits={visits} touches={touchups} go={go} />
           )}{" "}
           {page === "Agreements" && (
-            <MemberAgreements brand={brand} member={member} show={show} onAccepted={load} initialAgreementId={linkedAgreementId} />
+            <MemberAgreements
+              brand={brand}
+              member={member}
+              show={show}
+              onAccepted={load}
+              initialAgreementId={linkedAgreementId}
+            />
           )}{" "}
           {page === "Rewards" && (
-            <Rewards member={member} referrals={referrals} rewards={memberRewards} show={show} />
+            <Rewards
+              member={member}
+              referrals={referrals}
+              rewards={memberRewards}
+              show={show}
+            />
           )}{" "}
           {page === "Settings" && (
             <Profile
@@ -547,10 +601,14 @@ export default function LiveMemberPortal({
     </main>
   );
 }
-function Loading({brand=FALLBACK_BRAND}:{brand?:TenantBrand}) {
+function Loading({ brand = FALLBACK_BRAND }: { brand?: TenantBrand }) {
   return (
     <div className="portal-loading">
-      {brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}
+      {brand.logo_url ? (
+        <img src={brand.logo_url} alt={brand.name} />
+      ) : (
+        <div className="avatar">{initials(brand.name)}</div>
+      )}
       <span />
       <p>Loading your {brand.program_name} records…</p>
     </div>
@@ -606,7 +664,9 @@ function Dashboard({
     membership = member.memberships?.[0],
     services = upcoming?.visit_services || [],
     realVisitCount = visits.length,
-    displayedYear = upcoming?.service_year || Math.max(1, ...visits.map((visit: any) => visit.service_year || 1));
+    displayedYear =
+      upcoming?.service_year ||
+      Math.max(1, ...visits.map((visit: any) => visit.service_year || 1));
   return (
     <>
       <div className="live-welcome">
@@ -628,7 +688,12 @@ function Dashboard({
       <div className="live-hero">
         {upcoming ? (
           <article className="live-next">
-            <p>YEAR {upcoming.service_year || 1} · VISIT {upcoming.quarter} · {visitStatus(upcoming)==="missed"?"NEEDS ATTENTION":"NEXT VISIT"}</p>
+            <p>
+              YEAR {upcoming.service_year || 1} · VISIT {upcoming.quarter} ·{" "}
+              {visitStatus(upcoming) === "missed"
+                ? "NEEDS ATTENTION"
+                : "NEXT VISIT"}
+            </p>
             <h2>{upcoming.title}</h2>
             <h3>
               {fmt(upcoming.scheduled_start, {
@@ -641,7 +706,10 @@ function Dashboard({
             <span>{visitStatus(upcoming).toUpperCase()}</span>
             <div>
               {services.map((s: any) => (
-                <small key={s.id}>{s.approval_status==="pending"?"◷ Pending approval":"✓"} {s.service_name}</small>
+                <small key={s.id}>
+                  {s.approval_status === "pending" ? "◷ Pending approval" : "✓"}{" "}
+                  {s.service_name}
+                </small>
               ))}
             </div>
             <button onClick={() => openVisit(upcoming)}>View visit →</button>
@@ -650,11 +718,19 @@ function Dashboard({
           <Empty
             icon="⌁"
             title="No visit scheduled"
-            copy={planActive ? `Your ${brand.program_name} team will add your next visit here.` : "No service visits will appear until your agreement is accepted."}
+            copy={
+              planActive
+                ? `Your ${brand.program_name} team will add your next visit here.`
+                : "No service visits will appear until your agreement is accepted."
+            }
           />
         )}
         <article className="live-member-card">
-          {brand.logo_url?<img src={brand.logo_url} alt={brand.name}/>:<div className="avatar">{initials(brand.name)}</div>}
+          {brand.logo_url ? (
+            <img src={brand.logo_url} alt={brand.name} />
+          ) : (
+            <div className="avatar">{initials(brand.name)}</div>
+          )}
           <small>{brand.program_name.toUpperCase()} MEMBER</small>
           <h2>
             {member.first_name} {member.last_name}
@@ -665,7 +741,10 @@ function Dashboard({
           </div>
         </article>
       </div>
-      <MemberServiceApprovals memberId={member.id} programName={brand.program_name}/>
+      <MemberServiceApprovals
+        memberId={member.id}
+        programName={brand.program_name}
+      />
       <div className="live-kpis">
         <article>
           <small>VISITS COMPLETE</small>
@@ -691,10 +770,38 @@ function Dashboard({
         </article>
       </div>
       <section className="portal-quick-actions" aria-label="Member shortcuts">
-        <button onClick={() => go("Visits")}><i>⌁</i><span><b>Visits</b><small>Schedule & reports</small></span><strong>→</strong></button>
-        <button onClick={() => go("Touch-Ups")}><i>✦</i><span><b>Request a touch-up</b><small>One benefit each month</small></span><strong>→</strong></button>
-        <button onClick={() => go("Photos")}><i>▧</i><span><b>Service photos</b><small>Before & after records</small></span><strong>→</strong></button>
-        <button onClick={() => go("Agreements")}><i>▤</i><span><b>Agreement</b><small>Review your plan</small></span><strong>→</strong></button>
+        <button onClick={() => go("Visits")}>
+          <i>⌁</i>
+          <span>
+            <b>Visits</b>
+            <small>Schedule & reports</small>
+          </span>
+          <strong>→</strong>
+        </button>
+        <button onClick={() => go("Touch-Ups")}>
+          <i>✦</i>
+          <span>
+            <b>Request a touch-up</b>
+            <small>One benefit each month</small>
+          </span>
+          <strong>→</strong>
+        </button>
+        <button onClick={() => go("Photos")}>
+          <i>▧</i>
+          <span>
+            <b>Service photos</b>
+            <small>Before & after records</small>
+          </span>
+          <strong>→</strong>
+        </button>
+        <button onClick={() => go("Agreements")}>
+          <i>▤</i>
+          <span>
+            <b>Agreement</b>
+            <small>Review your plan</small>
+          </span>
+          <strong>→</strong>
+        </button>
       </section>
       <section className="live-card">
         <div className="live-card-head">
@@ -706,16 +813,29 @@ function Dashboard({
         </div>
         <div className="live-quarter-grid">
           {[1, 2, 3, 4].map((q) => {
-            const v = visits.find((x: any) => (x.service_year || 1) === displayedYear && x.quarter === q);
+            const v = visits.find(
+              (x: any) =>
+                (x.service_year || 1) === displayedYear && x.quarter === q,
+            );
             return (
               <article key={q}>
                 <b>Visit {q}</b>
-                <span>{v?.title || (planActive ? "Not created" : "Locked")}</span>
-                <em>{v ? visitStatus(v) : (planActive ? "Pending" : "Agreement pending")}</em>
+                <span>
+                  {v?.title || (planActive ? "Not created" : "Locked")}
+                </span>
+                <em>
+                  {v
+                    ? visitStatus(v)
+                    : planActive
+                      ? "Pending"
+                      : "Agreement pending"}
+                </em>
                 <small>
                   {v
                     ? fmt(v.scheduled_start)
-                    : planActive ? `Your ${brand.program_name} team will schedule this visit.` : "Available after agreement acceptance."}
+                    : planActive
+                      ? `Your ${brand.program_name} team will schedule this visit.`
+                      : "Available after agreement acceptance."}
                 </small>
               </article>
             );
@@ -725,15 +845,25 @@ function Dashboard({
     </>
   );
 }
-function Visits({ memberId, visits, selected, setSelected, property, go }: any) {
+function Visits({
+  memberId,
+  visits,
+  selected,
+  setSelected,
+  property,
+  go,
+}: any) {
   if (selected)
     return (
       <section>
         <button className="member-page-back" onClick={() => setSelected(null)}>
-          <i>←</i><span>All visits</span>
+          <i>←</i>
+          <span>All visits</span>
         </button>
         <article className="live-report">
-          <p>YEAR {selected.service_year || 1} · VISIT {selected.quarter}</p>
+          <p>
+            YEAR {selected.service_year || 1} · VISIT {selected.quarter}
+          </p>
           <h1>{selected.title}</h1>
           <div className="live-report-meta">
             <span>
@@ -764,9 +894,26 @@ function Visits({ memberId, visits, selected, setSelected, property, go }: any) 
             </h2>
             {selected.visit_services?.length ? (
               selected.visit_services.map((s: any) => (
-                <div className={`live-check ${s.deferred_reason?"deferred":""}`} key={s.id}>
+                <div
+                  className={`live-check ${s.deferred_reason ? "deferred" : ""}`}
+                  key={s.id}
+                >
                   <i>{s.completed ? "✓" : "○"}</i>
-                  <div><span>{s.service_name}</span>{s.approval_status==="pending"&&<small>Pending your approval · {s.price_delta_cents>0?"+":"−"}${(Math.abs(s.price_delta_cents)/100).toFixed(2)}</small>}{s.deferred_reason&&<small>Moved from an earlier visit: {s.deferred_reason}</small>}</div>
+                  <div>
+                    <span>{s.service_name}</span>
+                    {s.approval_status === "pending" && (
+                      <small>
+                        Pending your approval ·{" "}
+                        {s.price_delta_cents > 0 ? "+" : "−"}$
+                        {(Math.abs(s.price_delta_cents) / 100).toFixed(2)}
+                      </small>
+                    )}
+                    {s.deferred_reason && (
+                      <small>
+                        Moved from an earlier visit: {s.deferred_reason}
+                      </small>
+                    )}
+                  </div>
                 </div>
               ))
             ) : (
@@ -785,8 +932,13 @@ function Visits({ memberId, visits, selected, setSelected, property, go }: any) 
                 "A service note will appear here when your technician adds one."}
             </span>
             {selected.status === "completed" && (
-              <button className="visit-photo-action" onClick={() => go("Photos")}>
-                <i aria-hidden="true">▧</i><span>View service photos</span><strong aria-hidden="true">→</strong>
+              <button
+                className="visit-photo-action"
+                onClick={() => go("Photos")}
+              >
+                <i aria-hidden="true">▧</i>
+                <span>View service photos</span>
+                <strong aria-hidden="true">→</strong>
               </button>
             )}
           </article>
@@ -829,7 +981,7 @@ function Visits({ memberId, visits, selected, setSelected, property, go }: any) 
           />
         )}
       </div>
-      <ServiceMovementHistory memberId={memberId} visits={visits} memberView/>
+      <ServiceMovementHistory memberId={memberId} visits={visits} memberView />
     </section>
   );
 }
@@ -1175,7 +1327,9 @@ function Home({ member, visits, touches, go }: any) {
             .reverse()
             .map((v: any) => (
               <div className="live-timeline" key={v.id}>
-                <b>Y{v.service_year || 1} · V{v.quarter}</b>
+                <b>
+                  Y{v.service_year || 1} · V{v.quarter}
+                </b>
                 <span>
                   <strong>{v.title}</strong>
                   <small>
@@ -1240,7 +1394,21 @@ function Rewards({ member, referrals, rewards, show }: any) {
         <p>BUILT-IN CARE REWARDS</p>
         <h2>Included with every active membership</h2>
         <div className="reward-perks">
-          {rewards.length ? rewards.map((reward:string,index:number)=><div key={`${reward}-${index}`}><b>☆ {reward}</b><span>Included with your active membership.</span></div>) : <div><b>No rewards are currently listed</b><span>Your service team will publish new member rewards here.</span></div>}
+          {rewards.length ? (
+            rewards.map((reward: string, index: number) => (
+              <div key={`${reward}-${index}`}>
+                <b>☆ {reward}</b>
+                <span>Included with your active membership.</span>
+              </div>
+            ))
+          ) : (
+            <div>
+              <b>No rewards are currently listed</b>
+              <span>
+                Your service team will publish new member rewards here.
+              </span>
+            </div>
+          )}
         </div>
       </article>
       <article className="live-card">
@@ -1286,11 +1454,14 @@ function Profile({ member, onChange, show, signOut }: any) {
       notification_email: member.notification_email,
       access_notes: p?.access_notes || "",
     }),
-    [saving, setSaving] = useState(false),[password,setPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState("");
+    [saving, setSaving] = useState(false),
+    [password, setPassword] = useState(""),
+    [confirmPassword, setConfirmPassword] = useState("");
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    if(password&&password.length<8)return show("Password must be at least 8 characters.");
-    if(password!==confirmPassword)return show("Passwords do not match.");
+    if (password && password.length < 8)
+      return show("Password must be at least 8 characters.");
+    if (password !== confirmPassword) return show("Passwords do not match.");
     setSaving(true);
     const [{ data, error }] = await Promise.all([
       db
@@ -1314,7 +1485,15 @@ function Profile({ member, onChange, show, signOut }: any) {
             .eq("id", p.id)
         : Promise.resolve(),
     ]);
-    if(!error&&password){const{error:passwordError}=await db.auth.updateUser({password});if(passwordError){setSaving(false);return show(`Password could not be updated: ${passwordError.message}`)}setPassword("");setConfirmPassword("")}
+    if (!error && password) {
+      const { error: passwordError } = await db.auth.updateUser({ password });
+      if (passwordError) {
+        setSaving(false);
+        return show(`Password could not be updated: ${passwordError.message}`);
+      }
+      setPassword("");
+      setConfirmPassword("");
+    }
     setSaving(false);
     if (error) return show("Profile could not be saved.");
     onChange(data);
@@ -1389,7 +1568,36 @@ function Profile({ member, onChange, show, signOut }: any) {
           />{" "}
           Email notifications
         </label>
-        <div className="settings-password wide"><p>SECURITY</p><h2>Set or change password</h2><span>Use at least 8 characters. After saving, you can sign in with your email and password.</span><div><label>New password<input type="password" autoComplete="new-password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)}/></label><label>Confirm password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label></div></div>
+        <div className="settings-password wide">
+          <p>SECURITY</p>
+          <h2>Set or change password</h2>
+          <span>
+            Use at least 8 characters. After saving, you can sign in with your
+            email and password.
+          </span>
+          <div>
+            <label>
+              New password
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <label>
+              Confirm password
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
+            </label>
+          </div>
+        </div>
         <button disabled={saving}>{saving ? "Saving…" : "Save profile"}</button>
         <button type="button" className="secondary" onClick={signOut}>
           Sign out
@@ -1455,14 +1663,12 @@ function Messages({ member, session, items, close, reload, show }: any) {
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-    const { error } = await db
-      .from("messages")
-      .insert({
-        member_id: member.id,
-        sender_type: "member",
-        sender_auth_user_id: session.user.id,
-        body: text.trim(),
-      });
+    const { error } = await db.from("messages").insert({
+      member_id: member.id,
+      sender_type: "member",
+      sender_auth_user_id: session.user.id,
+      body: text.trim(),
+    });
     if (error) return show("Message could not be sent.");
     setText("");
     show("Message sent.");

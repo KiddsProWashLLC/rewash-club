@@ -1,18 +1,75 @@
 "use client";
+import { memberRewards } from "./reward-defaults";
 
-export default function RewardsAdmin({member,membership,referrals,referralForm,setReferralForm,recording,submit}:any){
- return <article className="workspace-card">
-  <div className="workspace-heading"><div><p className="eyebrow">CARE REWARDS</p><h2>Referrals & member perks</h2></div></div>
-  <div className="admin-reward-perks">
-   <span><b>🎂 15% off</b><small>Birthday month · {member.birth_month?new Date(2026,member.birth_month-1).toLocaleDateString("en-US",{month:"long"}):"month not set"}</small></span>
-   <span><b>✨ 20% off</b><small>Christmas light services</small></span>
-  </div>
-  <form className="admin-referral-form" onSubmit={submit}>
-   <input required placeholder="Referred customer name" value={referralForm.name} onChange={e=>setReferralForm({...referralForm,name:e.target.value})}/>
-   <input type="email" placeholder="Email (optional)" value={referralForm.email} onChange={e=>setReferralForm({...referralForm,email:e.target.value})}/>
-   <button className="primary" disabled={recording}>{recording?"Recording…":"+ Record verified referral"}</button>
-  </form>
-  <div className="reward-admin-total"><b>{membership?.free_months_earned||0}</b><span>FREE MONTHS EARNED</span></div>
-  {referrals.map((r:any)=><div className="workspace-row" key={r.id}><span><b>{r.referred_name}</b><small>{r.referred_email||"No email"} · {r.status} · {r.reward_months} free month</small></span><em>{r.status}</em></div>)}
- </article>
+export default function RewardsAdmin({
+  member,
+  membership,
+  referrals,
+  referralForm,
+  setReferralForm,
+  recording,
+  submit,
+}: any) {
+  const rewards = memberRewards([]);
+  return (
+    <article className="workspace-card">
+      <div className="workspace-heading">
+        <div>
+          <p className="eyebrow">CARE REWARDS</p>
+          <h2>Referrals & member perks</h2>
+        </div>
+      </div>
+      <div className="admin-reward-perks">
+        <span>
+          <b>🎂 {rewards[0]}</b>
+          <small>
+            {member.birth_month
+              ? `Birthday month: ${new Date(2026, member.birth_month - 1).toLocaleDateString("en-US", { month: "long" })}`
+              : "Birthday month not set"}
+          </small>
+        </span>
+        <span>
+          <b>✨ {rewards[1]}</b>
+          <small>Included with every active membership</small>
+        </span>
+      </div>
+      <form className="admin-referral-form" onSubmit={submit}>
+        <input
+          required
+          placeholder="Referred customer name"
+          value={referralForm.name}
+          onChange={(e) =>
+            setReferralForm({ ...referralForm, name: e.target.value })
+          }
+        />
+        <input
+          type="email"
+          placeholder="Email (optional)"
+          value={referralForm.email}
+          onChange={(e) =>
+            setReferralForm({ ...referralForm, email: e.target.value })
+          }
+        />
+        <button className="primary" disabled={recording}>
+          {recording ? "Recording…" : "+ Record verified referral"}
+        </button>
+      </form>
+      <div className="reward-admin-total">
+        <b>{membership?.free_months_earned || 0}</b>
+        <span>FREE MONTHS EARNED</span>
+      </div>
+      {referrals.map((r: any) => (
+        <div className="workspace-row" key={r.id}>
+          <span>
+            <b>{r.referred_name}</b>
+            <small>
+              {r.referred_email || "No email"} · {r.status} · {r.reward_months}{" "}
+              free month
+            </small>
+          </span>
+          <em>{r.status}</em>
+        </div>
+      ))}
+    </article>
+  );
 }
