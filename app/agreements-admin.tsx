@@ -37,6 +37,12 @@ const annual = (a: any) =>
   a.annual_recurring_value === "" || a.annual_recurring_value == null
     ? monthly(a) * 12
     : Number(a.annual_recurring_value);
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const cycleMonths = (start: string): Record<string, string> => {
+  if (!start) return { "1": "Start month", "2": "3 months later", "3": "6 months later", "4": "9 months later" };
+  const month = Number(start.slice(5, 7)) - 1;
+  return Object.fromEntries([1, 2, 3, 4].map((visit) => [String(visit), MONTHS[(month + (visit - 1) * 3) % 12]]));
+};
 const empty = {
   member_id: "",
   property_id: "",
@@ -312,17 +318,17 @@ export default function AgreementsAdmin({
         agreement_id: a.id,
         event_type: "sent",
         actor_type: "admin",
-        note: email.error
-          ? "Portal delivery only"
-          : "Secure agreement email sent",
+        note: email.error || email.data?.error
+          ? `Email failed: ${email.data?.error || email.error?.message || "Unknown provider error"}`
+          : `Email accepted by provider for ${a.members?.email || "member"}${email.data?.email_id ? ` · Delivery ${email.data.email_id}` : ""}`,
       });
     if (email.error || email.data?.error)
       showToast(
         "Agreement is in the portal, but email failed: " +
           (email.data?.error || email.error?.message),
       );
-    else if (note.error) showToast("Email sent, but the portal alert failed.");
-    else showToast("Agreement email and portal alert sent.");
+    else if (note.error) showToast(`Email accepted for ${a.members?.email}, but the portal alert failed.`);
+    else showToast(`Agreement email accepted for delivery to ${a.members?.email}.`);
     await load();
     setSendingId("");
   };
@@ -466,9 +472,7 @@ export default function AgreementsAdmin({
               <input
                 type="date"
                 value={form.starts_on}
-                onChange={(e) =>
-                  setForm({ ...form, starts_on: e.target.value })
-                }
+                onChange={(e) => setForm({ ...form, starts_on: e.target.value, visit_months: cycleMonths(e.target.value) })}
               />
             </label>
             <label>
@@ -531,33 +535,14 @@ export default function AgreementsAdmin({
           <section className="agreement-schedule-builder">
             <div>
               <p className="eyebrow">FOUR-VISIT SERVICE SCHEDULE</p>
-              <h3>Choose each visit month and included services</h3>
+              <h3>The start date becomes the Initial Visit</h3>
+              <small>Later visits follow every three months. You can reschedule exact dates in the Visit Manager.</small>
             </div>
             <div className="quarter-months">
               {[1, 2, 3, 4].map((q) => (
                 <label key={q}>
                   {visitLabels[q - 1]}
-                  <select
-                    value={form.visit_months[String(q)]}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        visit_months: {
-                          ...form.visit_months,
-                          [String(q)]: e.target.value,
-                        },
-                      })
-                    }
-                  >
-                    {[
-                      ["January", "February", "March"],
-                      ["April", "May", "June"],
-                      ["July", "August", "September"],
-                      ["October", "November", "December"],
-                    ][q - 1].map((m) => (
-                      <option key={m}>{m}</option>
-                    ))}
-                  </select>
+                  <input readOnly value={cycleMonths(form.starts_on)[String(q)]} />
                 </label>
               ))}
             </div>

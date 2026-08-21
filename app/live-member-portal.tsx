@@ -123,6 +123,7 @@ export default function LiveMemberPortal({
         .from("visits")
         .select("*,visit_services!visit_services_visit_id_fkey(*)")
         .eq("member_id", member.id)
+        .order("service_year")
         .order("quarter"),
       db
         .from("touchup_requests")
@@ -602,7 +603,8 @@ function Dashboard({
   const property = member.properties?.[0],
     membership = member.memberships?.[0],
     services = upcoming?.visit_services || [],
-    realVisitCount = visits.length;
+    realVisitCount = visits.length,
+    displayedYear = upcoming?.service_year || Math.max(1, ...visits.map((visit: any) => visit.service_year || 1));
   return (
     <>
       <div className="live-welcome">
@@ -624,7 +626,7 @@ function Dashboard({
       <div className="live-hero">
         {upcoming ? (
           <article className="live-next">
-            <p>Q{upcoming.quarter} · {visitStatus(upcoming)==="missed"?"NEEDS ATTENTION":"NEXT VISIT"}</p>
+            <p>YEAR {upcoming.service_year || 1} · VISIT {upcoming.quarter} · {visitStatus(upcoming)==="missed"?"NEEDS ATTENTION":"NEXT VISIT"}</p>
             <h2>{upcoming.title}</h2>
             <h3>
               {fmt(upcoming.scheduled_start, {
@@ -702,10 +704,10 @@ function Dashboard({
         </div>
         <div className="live-quarter-grid">
           {[1, 2, 3, 4].map((q) => {
-            const v = visits.find((x: any) => x.quarter === q);
+            const v = visits.find((x: any) => (x.service_year || 1) === displayedYear && x.quarter === q);
             return (
               <article key={q}>
-                <b>Q{q}</b>
+                <b>Visit {q}</b>
                 <span>{v?.title || (planActive ? "Not created" : "Locked")}</span>
                 <em>{v ? visitStatus(v) : (planActive ? "Pending" : "Agreement pending")}</em>
                 <small>
@@ -729,7 +731,7 @@ function Visits({ memberId, visits, selected, setSelected, property, go }: any) 
           <i>←</i><span>All visits</span>
         </button>
         <article className="live-report">
-          <p>Q{selected.quarter} CARE VISIT</p>
+          <p>YEAR {selected.service_year || 1} · VISIT {selected.quarter}</p>
           <h1>{selected.title}</h1>
           <div className="live-report-meta">
             <span>
@@ -801,7 +803,7 @@ function Visits({ memberId, visits, selected, setSelected, property, go }: any) 
           visits.map((v: any) => (
             <article key={v.id}>
               <div>
-                <b>Q{v.quarter}</b>
+                <b>Visit {v.quarter}</b>
                 <small>
                   {fmt(v.scheduled_start, { month: "short", day: "numeric" })}
                 </small>
@@ -1171,7 +1173,7 @@ function Home({ member, visits, touches, go }: any) {
             .reverse()
             .map((v: any) => (
               <div className="live-timeline" key={v.id}>
-                <b>Q{v.quarter}</b>
+                <b>Y{v.service_year || 1} · V{v.quarter}</b>
                 <span>
                   <strong>{v.title}</strong>
                   <small>

@@ -37,7 +37,10 @@ Deno.serve(async (req) => {
     const from = Deno.env.get("AGREEMENT_EMAIL_FROM") || Deno.env.get("VISIT_EMAIL_FROM") || "ReWash Club <notifications@rewashclub.com>";
     const response = await fetch("https://api.resend.com/emails", {method:"POST", headers:{Authorization:`Bearer ${resendKey}`,"Content-Type":"application/json"}, body:JSON.stringify({from,to:[member.email],reply_to:organization.support_email||undefined,subject,html})});
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) return json({error:result?.message || "Email provider rejected the message."}, 502);
+    if (!response.ok) {
+      console.error("Agreement email provider rejection", {agreement_id: agreement.id, recipient_domain: String(member.email).split("@")[1] || "unknown", status: response.status, provider_error: result?.message || "unknown"});
+      return json({error:result?.message || "Email provider rejected the message.", provider_status:response.status}, 502);
+    }
     return json({sent:true,email_id:result.id,to:member.email});
   } catch (error) {
     return json({error:error instanceof Error ? error.message : "Unexpected email error."}, 500);

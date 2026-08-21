@@ -25,16 +25,6 @@ const fmt = (d?: string | null) =>
   d
     ? formatCareDateTime(d, { month: "short", day: "numeric", year: "numeric" })
     : "Date not set";
-const calendarQuarter = (value: string) => {
-  const month = Number(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
-      month: "numeric",
-    }).format(new Date(value)),
-  );
-  return Math.floor((month - 1) / 3) + 1;
-};
-
 export default function VisitsAdmin({
   showToast,
   programName = "Service Plan",
@@ -94,7 +84,7 @@ export default function VisitsAdmin({
   const chooseMember = (memberId: string) => {
     const visit = visits
       .filter((v) => v.member_id === memberId)
-      .sort((a, b) => a.quarter - b.quarter)[0];
+      .sort((a, b) => (a.service_year || 1) - (b.service_year || 1) || a.quarter - b.quarter)[0];
     if (visit) selectVisit(visit.id);
   };
   const load = async (preferredId?: string) => {
@@ -103,6 +93,7 @@ export default function VisitsAdmin({
       .select(
         "*,members(first_name,last_name,email),properties(address_line1),visit_services!visit_services_visit_id_fkey(*)",
       )
+      .order("service_year")
       .order("quarter");
     if (error) {
       showToast("Visits could not be loaded.");
@@ -137,15 +128,6 @@ export default function VisitsAdmin({
   };
   const save = async () => {
     if (!draft) return;
-    if (
-      draft.scheduled_start &&
-      calendarQuarter(draft.scheduled_start) !== draft.quarter
-    ) {
-      const correctQuarter = calendarQuarter(draft.scheduled_start);
-      return showToast(
-        `That date falls in Q${correctQuarter}. Open Q${correctQuarter} and schedule it there.`,
-      );
-    }
     if (
       draft.scheduled_start &&
       draft.scheduled_end &&
@@ -438,7 +420,7 @@ function VisitPicker({
 }: any) {
   const memberVisits = visits
     .filter((v: any) => v.member_id === draft?.member_id)
-    .sort((a: any, b: any) => a.quarter - b.quarter);
+    .sort((a: any, b: any) => (a.service_year || 1) - (b.service_year || 1) || a.quarter - b.quarter);
   return (
     <section className="organized-visit-picker">
       <div className="picker-member">
@@ -471,7 +453,7 @@ function VisitPicker({
         )}
       </div>
       <div className="picker-quarters">
-        <p>2. Choose quarter</p>
+        <p>2. Choose membership visit</p>
         <div>
           {memberVisits.map((v: any) => (
             <button
@@ -479,7 +461,7 @@ function VisitPicker({
               className={draft?.id === v.id ? "active" : ""}
               onClick={() => selectVisit(v.id)}
             >
-              <b>Q{v.quarter}</b>
+              <b>Visit {v.quarter}</b>
               <span>{v.title}</span>
               <small>{fmt(v.scheduled_start)}</small>
               <em>
@@ -493,9 +475,8 @@ function VisitPicker({
       </div>
       {draft && memberVisits.every((visit: any) => !visit.scheduled_start) && (
         <p className="schedule-help">
-          Choose the quarter when service begins. That quarter becomes the
-          member&apos;s first visit, and the remaining visits schedule three months
-          apart in calendar order.
+          The agreement start date is always the Initial Visit. The Second,
+          Third, and Fourth Visits follow three months apart.
         </p>
       )}
     </section>
@@ -506,7 +487,7 @@ function VisitDetails({ draft, setDraft, saving, save, resetVisit, deleteVisit }
     <article className="visit-editor-card">
       <Head
         label="VISIT DETAILS"
-        title={`${draft.members?.first_name} ${draft.members?.last_name} · Q${draft.quarter}`}
+        title={`${draft.members?.first_name} ${draft.members?.last_name} · Year ${draft.service_year || 1}, Visit ${draft.quarter}`}
       />
       <div className="visit-form-grid">
         <Field label="Visit title">
