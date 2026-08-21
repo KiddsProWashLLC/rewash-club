@@ -91,16 +91,21 @@ Deno.serve(async (req) => {
     const tokenExpiresAt = new Date(
       Date.now() + 30 * 24 * 60 * 60 * 1000,
     ).toISOString();
-    const { error: tokenError } = await admin
-      .from("service_agreements")
-      .update({
-        public_token_hash: tokenHash,
-        public_token_expires_at: tokenExpiresAt,
-        public_token_used_at: null,
-      })
-      .eq("id", agreement.id);
-    if (tokenError)
-      return json({ error: "Secure agreement link could not be saved." }, 502);
+    const { data: tokenSaved, error: tokenError } = await admin.rpc(
+      "care_set_agreement_public_token",
+      {
+        p_agreement_id: agreement.id,
+        p_token_hash: tokenHash,
+        p_expires_at: tokenExpiresAt,
+      },
+    );
+    if (tokenError || !tokenSaved)
+      return json(
+        {
+          error: `Secure agreement link could not be saved${tokenError?.message ? `: ${tokenError.message}` : "."}`,
+        },
+        502,
+      );
     const secureAgreementUrl = `${appOrigin}/agreement?token=${encodeURIComponent(rawToken)}`;
     const cadence = String(agreement.billing_frequency || "monthly").replace(
       /_/g,
