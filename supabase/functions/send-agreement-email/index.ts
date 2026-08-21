@@ -112,10 +112,13 @@ Deno.serve(async (req) => {
     }).format(Number(agreement.recurring_amount || 0));
     const subject = `${organization.name}: your ${organization.program_name} agreement is ready`;
     const html = `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:34px 16px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:590px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #dce7e9"><tr><td style="height:8px;background:${escape(organization.primary_color || "#0797b4")}"></td></tr><tr><td style="padding:30px">${organization.logo_url ? `<img src="${escape(organization.logo_url)}" alt="${escape(organization.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:19px;font-weight:800;margin-bottom:24px">${escape(organization.name)}</div>`}<div style="font-size:12px;font-weight:800;letter-spacing:.12em;color:${escape(organization.primary_color || "#0797b4")};margin-bottom:10px">AGREEMENT READY</div><h1 style="font-size:30px;line-height:1.15;margin:0 0 14px;color:#123e49">Review your service agreement</h1><p style="font-size:16px;line-height:1.6;color:#60777d;margin:0 0 22px">Hi ${escape(member.first_name)}, your ${escape(organization.program_name)} agreement is ready to review and accept. No account or login is required.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f9;border-radius:14px;margin-bottom:24px"><tr><td style="padding:18px"><b style="display:block;font-size:15px;color:#244f59">${escape(agreement.title)}</b><span style="display:block;font-size:13px;color:#72868c;margin-top:6px">${escape(amount)} ${escape(cadence)}</span></td></tr></table><a href="${escape(secureAgreementUrl)}" style="display:inline-block;background:${escape(organization.primary_color || "#0797b4")};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-size:14px;font-weight:800">Review &amp; accept agreement</a><p style="font-size:13px;line-height:1.55;color:#60777d;margin:18px 0 0">You can review every service, term, and price before accepting. The page also includes a PDF download option.</p><p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">This private agreement link expires in 30 days. No portal password is required until after acceptance.</p></td></tr></table></td></tr></table></body></html>`;
-    const from =
+    const configuredFrom =
       Deno.env.get("AGREEMENT_EMAIL_FROM") ||
       Deno.env.get("VISIT_EMAIL_FROM") ||
-      "ReWash Club <notifications@rewashclub.com>";
+      "ReWash Club <info@kiddsprowash.com>";
+    const addressMatch = configuredFrom.match(/<([^>]+)>/);
+    const fromAddress = addressMatch?.[1] || configuredFrom;
+    const from = `${organization.name} <${fromAddress}>`;
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
