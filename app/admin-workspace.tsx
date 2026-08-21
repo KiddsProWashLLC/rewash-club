@@ -71,37 +71,51 @@ export default function AdminWorkspace({
     [loading, setLoading] = useState(true),
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState("all"),
+    [templateRewards, setTemplateRewards] = useState<string[]>([]),
     [queue, setQueue] = useState({ touchups: 0, visits: 0, messages: 0 });
   const [form, setForm] = useState(initialDraft?.form || defaultForm);
   const load = async () => {
     setLoading(true);
-    const [{ data, error }, { count: t }, { count: v }, { count: msg }] =
-      await Promise.all([
-        db
-          .from("members")
-          .select("*,properties(*),memberships(*)")
-          .eq("organization_id", organizationId)
-          .order("created_at", { ascending: false }),
-        db
-          .from("touchup_requests")
-          .select("*", { count: "exact", head: true })
-          .neq("status", "completed"),
-        db
-          .from("visits")
-          .select("*", { count: "exact", head: true })
-          .in("status", ["scheduled", "confirmed"]),
-        db
-          .from("messages")
-          .select("*", { count: "exact", head: true })
-          .eq("organization_id", organizationId)
-          .eq("sender_type", "member")
-          .is("read_at", null),
-      ]);
+    const [
+      { data, error },
+      { count: t },
+      { count: v },
+      { count: msg },
+      template,
+    ] = await Promise.all([
+      db
+        .from("members")
+        .select("*,properties(*),memberships(*)")
+        .eq("organization_id", organizationId)
+        .order("created_at", { ascending: false }),
+      db
+        .from("touchup_requests")
+        .select("*", { count: "exact", head: true })
+        .neq("status", "completed"),
+      db
+        .from("visits")
+        .select("*", { count: "exact", head: true })
+        .in("status", ["scheduled", "confirmed"]),
+      db
+        .from("messages")
+        .select("*", { count: "exact", head: true })
+        .eq("organization_id", organizationId)
+        .eq("sender_type", "member")
+        .is("read_at", null),
+      db
+        .from("organization_templates")
+        .select("rewards")
+        .eq("organization_id", organizationId)
+        .maybeSingle(),
+    ]);
     if (error) {
       setMembers([]);
       showToast(`Members could not be loaded: ${error.message}`);
     } else setMembers(data || []);
     setQueue({ touchups: t || 0, visits: v || 0, messages: msg || 0 });
+    setTemplateRewards(
+      Array.isArray(template.data?.rewards) ? template.data.rewards : [],
+    );
     setLoading(false);
     if (selected) {
       const fresh = (data || []).find((m: any) => m.id === selected.id);
@@ -176,6 +190,7 @@ export default function AdminWorkspace({
         programName={programName}
         companyName={companyName}
         portalSlug={portalSlug}
+        templateRewards={templateRewards}
       />
     );
   return (
@@ -318,6 +333,7 @@ function MemberWorkspace({
   programName = "Service Plan",
   companyName = "Company",
   portalSlug,
+  templateRewards = [],
 }: any) {
   const [tab, setTab] = useState("Overview"),
     [visits, setVisits] = useState<any[]>([]),
@@ -1093,6 +1109,7 @@ function MemberWorkspace({
           setReferralForm={setReferralForm}
           recording={recordingReferral}
           submit={addReferral}
+          templateRewards={templateRewards}
         />
       )}
     </section>

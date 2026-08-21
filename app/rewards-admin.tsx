@@ -9,8 +9,9 @@ export default function RewardsAdmin({
   setReferralForm,
   recording,
   submit,
+  templateRewards = [],
 }: any) {
-  const rewards = memberRewards([]);
+  const rewards = memberRewards(templateRewards);
   return (
     <article className="workspace-card">
       <div className="workspace-heading">
@@ -20,18 +21,20 @@ export default function RewardsAdmin({
         </div>
       </div>
       <div className="admin-reward-perks">
-        <span>
-          <b>🎂 {rewards[0]}</b>
-          <small>
-            {member.birth_month
-              ? `Birthday month: ${new Date(2026, member.birth_month - 1).toLocaleDateString("en-US", { month: "long" })}`
-              : "Birthday month not set"}
-          </small>
-        </span>
-        <span>
-          <b>✨ {rewards[1]}</b>
-          <small>Included with every active membership</small>
-        </span>
+        {rewards.map((reward: string, index: number) => (
+          <span key={`${reward}-${index}`}>
+            <b>
+              {index === 0 ? "🎂" : "✨"} {reward}
+            </b>
+            <small>
+              {index === 0
+                ? member.birth_month
+                  ? `Birthday month: ${new Date(2026, member.birth_month - 1).toLocaleDateString("en-US", { month: "long" })}`
+                  : "Birthday month not set"
+                : "Included with every active membership"}
+            </small>
+          </span>
+        ))}
       </div>
       <form className="admin-referral-form" onSubmit={submit}>
         <input
