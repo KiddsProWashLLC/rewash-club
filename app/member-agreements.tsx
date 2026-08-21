@@ -78,7 +78,12 @@ export default function MemberAgreements({
     });
     setBusy(false);
     if (error) return show(error.message);
-    show(`Agreement accepted. Welcome to ${brand.program_name}!`);
+    const notice = await db.functions.invoke("send-agreement-accepted-email", {
+      body: { agreement_id: selected.id },
+    });
+    show(notice.error || notice.data?.error
+      ? `Agreement accepted. Welcome to ${brand.program_name}! Your team can see the acceptance in ReWash.`
+      : `Agreement accepted. Welcome to ${brand.program_name}! Your team was notified by email.`);
     await load();
     onAccepted?.();
   };
