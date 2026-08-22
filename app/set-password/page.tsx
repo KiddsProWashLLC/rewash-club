@@ -8,7 +8,8 @@ export default function SetPassword() {
     [confirm, setConfirm] = useState(""),
     [error, setError] = useState(""),
     [done, setDone] = useState(false),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [verifyingToken, setVerifyingToken] = useState(false);
   const portal =
     typeof window === "undefined"
       ? ""
@@ -20,6 +21,25 @@ export default function SetPassword() {
   useEffect(() => {
     if (callbackError) setError(callbackError);
   }, [callbackError]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search),
+      tokenHash = params.get("token_hash"),
+      type = params.get("type");
+    if (!tokenHash || type !== "recovery") return;
+    setVerifyingToken(true);
+    void supabase.auth
+      .verifyOtp({ token_hash: tokenHash, type: "recovery" })
+      .then(({ error }) => {
+        if (error) setError("This password setup link is invalid or expired. Request a fresh link and use the newest message.");
+        else {
+          params.delete("token_hash");
+          params.delete("type");
+          const query = params.toString();
+          window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+        }
+        setVerifyingToken(false);
+      });
+  }, []);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password.length < 8) return setError("Use at least 8 characters.");
@@ -30,7 +50,7 @@ export default function SetPassword() {
     if (error) return setError(error.message);
     setDone(true);
   };
-  if (loading)
+  if (loading || verifyingToken)
     return (
       <main className="not-invited">
         <h1>Preparing password setup…</h1>

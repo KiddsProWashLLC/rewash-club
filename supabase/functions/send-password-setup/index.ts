@@ -76,10 +76,9 @@ Deno.serve(async (req) => {
     const org: any = Array.isArray(member.organizations)
       ? member.organizations[0]
       : member.organizations;
-    const base = String(origin || "https://app.rewashclub.com").replace(
-      /\/$/,
-      "",
-    );
+    const base = String(
+      Deno.env.get("APP_BASE_URL") || "https://app.rewashclub.com",
+    ).replace(/\/$/, "");
     const redirectTo = `${base}/set-password?portal=${encodeURIComponent(org.slug)}`;
     const { data: link, error: linkError } =
       await admin.auth.admin.generateLink({
@@ -87,7 +86,7 @@ Deno.serve(async (req) => {
         email: member.email,
         options: { redirectTo },
       });
-    if (linkError || !link.properties?.action_link)
+    if (linkError || !link.properties?.hashed_token)
       return json(
         {
           error:
@@ -95,6 +94,7 @@ Deno.serve(async (req) => {
         },
         400,
       );
+    const passwordSetupLink = `${redirectTo}&token_hash=${encodeURIComponent(link.properties.hashed_token)}&type=recovery`;
     const resendKey = Deno.env.get("RESEND_API_KEY");
     if (!resendKey)
       return json({ error: "Email delivery is not configured." }, 500);
@@ -115,7 +115,7 @@ Deno.serve(async (req) => {
         from,
         to: [member.email],
         subject: `Create your ${org.program_name} portal password`,
-        html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#12303a"><h1>Welcome, ${member.first_name}</h1><p>Your agreement is accepted and your ${org.program_name} portal is ready.</p><p><a href="${link.properties.action_link}" style="display:inline-block;background:${color};color:white;text-decoration:none;padding:15px 24px;border-radius:12px;font-weight:700">Create my password</a></p><p>This one-time setup link expires. After creating your password, sign in normally with your email and password.</p><p>${org.name}</p></div>`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#12303a"><h1>Welcome, ${member.first_name}</h1><p>Your agreement is accepted and your ${org.program_name} portal is ready.</p><p><a href="${passwordSetupLink}" style="display:inline-block;background:${color};color:white;text-decoration:none;padding:15px 24px;border-radius:12px;font-weight:700">Create my password</a></p><p>This one-time setup link expires. After creating your password, sign in normally with your email and password.</p><p>${org.name}</p></div>`,
       }),
     });
     if (!response.ok)
@@ -123,7 +123,7 @@ Deno.serve(async (req) => {
         { error: `Email provider error: ${await response.text()}` },
         502,
       );
-    const sms = await sendTransactionalSms(admin, member.organization_id, member, `${org.name}: Hi ${member.first_name}, create or reset your ${org.program_name} portal password here: ${link.properties.action_link} After setup, sign in at ${base}/portal/${org.slug}. Reply STOP to opt out.`, `password_setup:${member.id}`);
+    const sms = await sendTransactionalSms(admin, member.organization_id, member, `${org.name}: Hi ${member.first_name}, create or reset your ${org.program_name} portal password here: ${passwordSetupLink} After setup, sign in at ${base}/portal/${org.slug}. Reply STOP to opt out.`, `password_setup:${member.id}`);
     return json({ ok: true, sms });
   } catch (error) {
     return json(

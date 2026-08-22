@@ -169,10 +169,9 @@ Deno.serve(async (req) => {
         { error: acceptError?.message || "Agreement could not be accepted." },
         400,
       );
-    const origin = String(body.origin || "https://app.rewashclub.com").replace(
-      /\/$/,
-      "",
-    );
+    const origin = String(
+      Deno.env.get("APP_BASE_URL") || "https://app.rewashclub.com",
+    ).replace(/\/$/, "");
     const setupUrl = `${origin}/set-password?portal=${encodeURIComponent(organization.slug)}`;
     const { data: link, error: linkError } =
       await admin.auth.admin.generateLink({
@@ -180,12 +179,13 @@ Deno.serve(async (req) => {
         email: member.email,
         options: { redirectTo: setupUrl },
       });
-    if (linkError || !link?.properties?.action_link)
+    if (linkError || !link?.properties?.hashed_token)
       return json({
         accepted: true,
         warning:
           "Agreement accepted, but the password setup email could not be prepared.",
       });
+    const passwordSetupLink = `${setupUrl}&token_hash=${encodeURIComponent(link.properties.hashed_token)}&type=recovery`;
     const { data: acceptedMember } = await admin
       .from("members")
       .select("id,phone,first_name,last_name,organization_id")
@@ -198,7 +198,7 @@ Deno.serve(async (req) => {
           admin,
           member.organization_id,
           acceptedMember,
-          `${organization.name}: Hi ${member.first_name}, your agreement is accepted. Set up your ${organization.program_name} account password here: ${link.properties.action_link} After setup, sign in at ${origin}/portal/${organization.slug}. Reply STOP to opt out.`,
+          `${organization.name}: Hi ${member.first_name}, your agreement is accepted. Set up your ${organization.program_name} account password here: ${passwordSetupLink} After setup, sign in at ${origin}/portal/${organization.slug}. Reply STOP to opt out.`,
           `agreement_account_setup:${a.id}`,
         );
       } catch (smsError) {
@@ -214,7 +214,7 @@ Deno.serve(async (req) => {
       senderAddress = configuredFrom.match(/<([^>]+)>/)?.[1] || configuredFrom,
       from = `${organization.name} <${senderAddress}>`;
     if (resendKey) {
-      const memberHtml = `<div style="font-family:Arial,sans-serif;max-width:580px;margin:auto;color:#163f49"><div style="height:8px;background:${esc(organization.primary_color || "#0797b4")}"></div><div style="padding:30px;border:1px solid #dce7e9"><h1>Welcome to ${esc(organization.program_name)}</h1><p>Your agreement has been accepted. Create your password once, then use your email and password for future portal access.</p><a href="${esc(link.properties.action_link)}" style="display:inline-block;background:${esc(organization.primary_color || "#0797b4")};color:white;text-decoration:none;padding:14px 20px;border-radius:10px;font-weight:bold">Create my portal password</a><p style="color:#71868d;font-size:13px">This one-time setup link is for ${esc(member.email)}.</p></div></div>`;
+      const memberHtml = `<div style="font-family:Arial,sans-serif;max-width:580px;margin:auto;color:#163f49"><div style="height:8px;background:${esc(organization.primary_color || "#0797b4")}"></div><div style="padding:30px;border:1px solid #dce7e9"><h1>Welcome to ${esc(organization.program_name)}</h1><p>Your agreement has been accepted. Create your password once, then use your email and password for future portal access.</p><a href="${esc(passwordSetupLink)}" style="display:inline-block;background:${esc(organization.primary_color || "#0797b4")};color:white;text-decoration:none;padding:14px 20px;border-radius:10px;font-weight:bold">Create my portal password</a><p style="color:#71868d;font-size:13px">This one-time setup link is for ${esc(member.email)}.</p></div></div>`;
       const sends = [
         fetch("https://api.resend.com/emails", {
           method: "POST",
