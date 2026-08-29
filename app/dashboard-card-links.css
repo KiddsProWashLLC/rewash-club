@@ -1,0 +1,25 @@
+.live-dashboard-link {
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.live-dashboard-link:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--tenant-primary, #0897b6) 45%, #dbe7ea);
+  box-shadow: 0 16px 34px rgba(5, 61, 76, 0.11);
+}
+
+.live-dashboard-link:focus-visible {
+  outline: 3px solid
+    color-mix(in srgb, var(--tenant-primary, #0897b6) 35%, transparent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dashboard-link {
+    transition: none;
+  }
+}

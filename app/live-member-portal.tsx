@@ -7,6 +7,7 @@ import "./member-portal-clean.css";
 import "./member-apple.css";
 import "./member-admin-parity.css";
 import "./member-inbox.css";
+import "./dashboard-card-links.css";
 import MemberAgreements from "./member-agreements";
 import { FALLBACK_BRAND, initials, type TenantBrand } from "./tenant-brand";
 import "./rewards-polish.css";
@@ -565,7 +566,12 @@ export default function LiveMemberPortal({
             />
           )}{" "}
           {page === "Inbox" && (
-            <MemberInbox member={member} items={messages} reload={load} show={show} />
+            <MemberInbox
+              member={member}
+              items={messages}
+              reload={load}
+              show={show}
+            />
           )}{" "}
           {page === "Rewards" && (
             <Rewards
@@ -665,6 +671,12 @@ function Dashboard({
   go,
   openVisit,
 }: any) {
+  const activate = (event: React.KeyboardEvent, action: () => void) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      action();
+    }
+  };
   const property = member.properties?.[0],
     membership = member.memberships?.[0],
     services = upcoming?.visit_services || [],
@@ -692,7 +704,13 @@ function Dashboard({
       </div>
       <div className="live-hero">
         {upcoming ? (
-          <article className="live-next">
+          <article
+            className="live-next live-dashboard-link"
+            role="link"
+            tabIndex={0}
+            onClick={() => openVisit(upcoming)}
+            onKeyDown={(event) => activate(event, () => openVisit(upcoming))}
+          >
             <p>
               YEAR {upcoming.service_year || 1} · VISIT {upcoming.quarter} ·{" "}
               {visitStatus(upcoming) === "missed"
@@ -717,7 +735,14 @@ function Dashboard({
                 </small>
               ))}
             </div>
-            <button onClick={() => openVisit(upcoming)}>View visit →</button>
+            <button
+              onClick={(event) => {
+                event.stopPropagation();
+                openVisit(upcoming);
+              }}
+            >
+              View visit →
+            </button>
           </article>
         ) : (
           <Empty
@@ -730,7 +755,13 @@ function Dashboard({
             }
           />
         )}
-        <article className="live-member-card">
+        <article
+          className="live-member-card live-dashboard-link"
+          role="link"
+          tabIndex={0}
+          onClick={() => go("Settings")}
+          onKeyDown={(event) => activate(event, () => go("Settings"))}
+        >
           {brand.logo_url ? (
             <img src={brand.logo_url} alt={brand.name} />
           ) : (
@@ -751,25 +782,61 @@ function Dashboard({
         programName={brand.program_name}
       />
       <div className="live-kpis">
-        <article>
+        <article
+          className="live-dashboard-link"
+          role="link"
+          tabIndex={0}
+          onClick={() => go("Visits")}
+          onKeyDown={(event) => activate(event, () => go("Visits"))}
+        >
           <small>VISITS COMPLETE</small>
           <b>{completed}</b>
           <span>of {realVisitCount} recorded</span>
         </article>
-        <article>
+        <article
+          className="live-dashboard-link"
+          role="link"
+          tabIndex={0}
+          onClick={() => go("My Home")}
+          onKeyDown={(event) => activate(event, () => go("My Home"))}
+        >
           <small>HOME HEALTH</small>
           <b>{property?.home_health ?? "—"}</b>
           <span>{property?.home_health ? "out of 100" : "Not assessed"}</span>
         </article>
-        <article>
+        <article
+          className="live-dashboard-link"
+          role="link"
+          tabIndex={0}
+          onClick={() => go("Touch-Ups")}
+          onKeyDown={(event) => activate(event, () => go("Touch-Ups"))}
+        >
           <small>OPEN TOUCH-UPS</small>
           <b>{touches}</b>
-          <button onClick={() => go("Touch-Ups")}>View requests →</button>
+          <button
+            onClick={(event) => {
+              event.stopPropagation();
+              go("Touch-Ups");
+            }}
+          >
+            View requests →
+          </button>
         </article>
-        <article>
+        <article
+          className="live-dashboard-link"
+          role="link"
+          tabIndex={0}
+          onClick={() => go("Rewards")}
+          onKeyDown={(event) => activate(event, () => go("Rewards"))}
+        >
           <small>FREE MONTHS</small>
           <b>{membership?.free_months_earned || 0}</b>
-          <button onClick={() => go("Rewards")}>
+          <button
+            onClick={(event) => {
+              event.stopPropagation();
+              go("Rewards");
+            }}
+          >
             {referrals.length} referrals →
           </button>
         </article>
@@ -823,7 +890,16 @@ function Dashboard({
                 (x.service_year || 1) === displayedYear && x.quarter === q,
             );
             return (
-              <article key={q}>
+              <article
+                key={q}
+                className="live-dashboard-link"
+                role="link"
+                tabIndex={0}
+                onClick={() => (v ? openVisit(v) : go("Visits"))}
+                onKeyDown={(event) =>
+                  activate(event, () => (v ? openVisit(v) : go("Visits")))
+                }
+              >
                 <b>Visit {q}</b>
                 <span>
                   {v?.title || (planActive ? "Not created" : "Locked")}
@@ -1668,21 +1744,80 @@ function MemberInbox({ member, items, reload, show }: any) {
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
-    const { data, error } = await db.functions.invoke("member-send-message", { body: { body: text.trim() } });
-    if (error || data?.error) return show(data?.error || error?.message || "Message could not be sent.");
+    const { data, error } = await db.functions.invoke("member-send-message", {
+      body: { body: text.trim() },
+    });
+    if (error || data?.error)
+      return show(
+        data?.error || error?.message || "Message could not be sent.",
+      );
     setText("");
     show("Message sent to your service team.");
     void reload();
   };
-  return <section className="member-inbox-page"><Title eyebrow="DIRECT SUPPORT" title="Inbox" copy="Text your service team and keep every reply in one place."/><div className="member-inbox-thread">{items.length?items.map((message:any)=><article key={message.id} className={message.sender_type==="member"?"mine":"theirs"}><p>{message.body}</p><small>{message.sender_type==="member"?"You":"Service team"} · {fmt(message.created_at,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}</small></article>):<Empty icon="◌" title="Start a conversation" copy="Send your service team a message whenever you need help."/>}</div><form onSubmit={send}><textarea aria-label="Text your service team" rows={3} maxLength={1600} value={text} onChange={e=>setText(e.target.value)} placeholder="Write a message…"/><div><span>{text.length}/1600</span><button disabled={!text.trim()}>Send message →</button></div></form></section>;
+  return (
+    <section className="member-inbox-page">
+      <Title
+        eyebrow="DIRECT SUPPORT"
+        title="Inbox"
+        copy="Text your service team and keep every reply in one place."
+      />
+      <div className="member-inbox-thread">
+        {items.length ? (
+          items.map((message: any) => (
+            <article
+              key={message.id}
+              className={message.sender_type === "member" ? "mine" : "theirs"}
+            >
+              <p>{message.body}</p>
+              <small>
+                {message.sender_type === "member" ? "You" : "Service team"} ·{" "}
+                {fmt(message.created_at, {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+              </small>
+            </article>
+          ))
+        ) : (
+          <Empty
+            icon="◌"
+            title="Start a conversation"
+            copy="Send your service team a message whenever you need help."
+          />
+        )}
+      </div>
+      <form onSubmit={send}>
+        <textarea
+          aria-label="Text your service team"
+          rows={3}
+          maxLength={1600}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Write a message…"
+        />
+        <div>
+          <span>{text.length}/1600</span>
+          <button disabled={!text.trim()}>Send message →</button>
+        </div>
+      </form>
+    </section>
+  );
 }
 function Messages({ member, session, items, close, reload, show }: any) {
   const [text, setText] = useState("");
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-    const { data, error } = await db.functions.invoke("member-send-message", { body: { body: text.trim() } });
-    if (error || data?.error) return show(data?.error || error?.message || "Message could not be sent.");
+    const { data, error } = await db.functions.invoke("member-send-message", {
+      body: { body: text.trim() },
+    });
+    if (error || data?.error)
+      return show(
+        data?.error || error?.message || "Message could not be sent.",
+      );
     setText("");
     show("Message sent.");
     void reload();
