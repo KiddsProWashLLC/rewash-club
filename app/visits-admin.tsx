@@ -25,6 +25,15 @@ const fmt = (d?: string | null) =>
   d
     ? formatCareDateTime(d, { month: "short", day: "numeric", year: "numeric" })
     : "Date not set";
+const VISIT_WORK_KEY = "rewash:visit-work";
+const readVisitWork = () => {
+  if (typeof window === "undefined") return {} as any;
+  try {
+    return JSON.parse(sessionStorage.getItem(VISIT_WORK_KEY) || "{}");
+  } catch {
+    return {} as any;
+  }
+};
 export default function VisitsAdmin({
   showToast,
   programName = "Service Plan",
@@ -35,7 +44,9 @@ export default function VisitsAdmin({
   organizationId: string;
 }) {
   const [visits, setVisits] = useState<any[]>([]),
-    [selectedId, setSelectedId] = useState(""),
+    [selectedId, setSelectedId] = useState(
+      () => readVisitWork().selectedId || "",
+    ),
     [draft, setDraft] = useState<any>(null),
     [newService, setNewService] = useState(""),
     [newServiceDescription, setNewServiceDescription] = useState(""),
@@ -43,11 +54,15 @@ export default function VisitsAdmin({
     [catalog, setCatalog] = useState<CatalogService[]>([]),
     [photos, setPhotos] = useState<any[]>([]),
     [uploading, setUploading] = useState(false),
-    [stage, setStage] = useState("before"),
-    [category, setCategory] = useState("House"),
-    [description, setDescription] = useState(""),
+    [stage, setStage] = useState(() => readVisitWork().stage || "before"),
+    [category, setCategory] = useState(
+      () => readVisitWork().category || "House",
+    ),
+    [description, setDescription] = useState(
+      () => readVisitWork().description || "",
+    ),
     [saving, setSaving] = useState(false),
-    [search, setSearch] = useState(""),
+    [search, setSearch] = useState(() => readVisitWork().search || ""),
     [deferService, setDeferService] = useState<any>(null);
   const members = useMemo(() => {
     const map = new Map<string, any>();
@@ -59,11 +74,17 @@ export default function VisitsAdmin({
           address: v.properties?.address_line1,
         });
     });
-    return [...map.values()].filter((member) => `${member.first_name} ${member.last_name} ${member.email} ${member.address || ""}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) =>
-      `${a.last_name} ${a.first_name}`.localeCompare(
-        `${b.last_name} ${b.first_name}`,
-      ),
-    );
+    return [...map.values()]
+      .filter((member) =>
+        `${member.first_name} ${member.last_name} ${member.email} ${member.address || ""}`
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+      )
+      .sort((a, b) =>
+        `${a.last_name} ${a.first_name}`.localeCompare(
+          `${b.last_name} ${b.first_name}`,
+        ),
+      );
   }, [visits, search]);
   const loadPhotos = async (id: string) => {
     const { data } = await db
@@ -77,14 +98,17 @@ export default function VisitsAdmin({
     setSelectedId(id);
     const visit = list.find((x) => x.id === id);
     setDraft(visit ? { ...visit } : null);
-    setDescription("");
     if (visit) void loadPhotos(visit.id);
     else setPhotos([]);
   };
   const chooseMember = (memberId: string) => {
     const visit = visits
       .filter((v) => v.member_id === memberId)
-      .sort((a, b) => (a.service_year || 1) - (b.service_year || 1) || a.quarter - b.quarter)[0];
+      .sort(
+        (a, b) =>
+          (a.service_year || 1) - (b.service_year || 1) ||
+          a.quarter - b.quarter,
+      )[0];
     if (visit) selectVisit(visit.id);
   };
   const load = async (preferredId?: string) => {
@@ -109,18 +133,52 @@ export default function VisitsAdmin({
   };
   useEffect(() => {
     void load();
-    db.from("organization_service_catalog").select("*").eq("organization_id",organizationId).eq("active",true).order("name").then(({data})=>setCatalog((data||[]) as CatalogService[]));
+    db.from("organization_service_catalog")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .eq("active", true)
+      .order("name")
+      .then(({ data }) => setCatalog((data || []) as CatalogService[]));
   }, []);
+  useEffect(() => {
+    sessionStorage.setItem(
+      VISIT_WORK_KEY,
+      JSON.stringify({ selectedId, stage, category, description, search }),
+    );
+  }, [selectedId, stage, category, description, search]);
   const resetVisit = async () => {
-    if (!draft || !window.confirm(`Set ${draft.title} back to Needs scheduling?`)) return;
-    const { error } = await db.from("visits").update({ status: "unscheduled", scheduled_start: null, scheduled_end: null, completed_at: null, report_published_at: null, updated_at: new Date().toISOString() }).eq("id", draft.id);
+    if (
+      !draft ||
+      !window.confirm(`Set ${draft.title} back to Needs scheduling?`)
+    )
+      return;
+    const { error } = await db
+      .from("visits")
+      .update({
+        status: "unscheduled",
+        scheduled_start: null,
+        scheduled_end: null,
+        completed_at: null,
+        report_published_at: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", draft.id);
     if (error) return showToast(`Visit could not be reset: ${error.message}`);
-    await db.from("visit_services").update({ completed: false }).eq("visit_id", draft.id);
+    await db
+      .from("visit_services")
+      .update({ completed: false })
+      .eq("visit_id", draft.id);
     showToast("Visit moved back to Needs scheduling.");
     await load(draft.id);
   };
   const deleteVisit = async () => {
-    if (!draft || !window.confirm(`Permanently delete ${draft.title}? The member will no longer see it.`)) return;
+    if (
+      !draft ||
+      !window.confirm(
+        `Permanently delete ${draft.title}? The member will no longer see it.`,
+      )
+    )
+      return;
     const { error } = await db.from("visits").delete().eq("id", draft.id);
     if (error) return showToast(`Visit could not be deleted: ${error.message}`);
     showToast("Visit deleted from admin and member portal.");
@@ -175,16 +233,14 @@ export default function VisitsAdmin({
       original?.scheduled_start !== draft.scheduled_start ||
       original?.status !== draft.status
     ) {
-      const { error: noticeError } = await db
-        .from("notifications")
-        .insert({
-          member_id: draft.member_id,
-          title: `${programName} visit ${draft.status.replaceAll("_", " ")}`,
-          body: `${draft.title}${draft.scheduled_start ? ` · ${formatCareDateTime(draft.scheduled_start)} ET` : ""}`,
-          kind: "visit",
-          target_type: "visit",
-          target_id: draft.id,
-        });
+      const { error: noticeError } = await db.from("notifications").insert({
+        member_id: draft.member_id,
+        title: `${programName} visit ${draft.status.replaceAll("_", " ")}`,
+        body: `${draft.title}${draft.scheduled_start ? ` · ${formatCareDateTime(draft.scheduled_start)} ET` : ""}`,
+        kind: "visit",
+        target_type: "visit",
+        target_id: draft.id,
+      });
       if (noticeError) {
         setSaving(false);
         await load(draft.id);
@@ -259,16 +315,14 @@ export default function VisitsAdmin({
       })
       .eq("id", draft.id);
     if (error) return showToast("Report could not be published.");
-    const { error: noticeError } = await db
-      .from("notifications")
-      .insert({
-        member_id: draft.member_id,
-        title: `Your ${programName} service report is ready`,
-        body: `View the completed checklist, technician notes, recommendations, and photos for ${draft.title}.`,
-        kind: "visit_report",
-        target_type: "visit",
-        target_id: draft.id,
-      });
+    const { error: noticeError } = await db.from("notifications").insert({
+      member_id: draft.member_id,
+      title: `Your ${programName} service report is ready`,
+      body: `View the completed checklist, technician notes, recommendations, and photos for ${draft.title}.`,
+      kind: "visit_report",
+      target_type: "visit",
+      target_id: draft.id,
+    });
     showToast(
       noticeError
         ? "Report published, but its notification could not be created."
@@ -280,21 +334,44 @@ export default function VisitsAdmin({
     const files = Array.from(e.target.files || []);
     e.target.value = "";
     if (!files.length || !draft) return;
-    if (files.some((file) => file.size > 12 * 1024 * 1024))
-      return showToast("Each photo must be smaller than 12 MB.");
+    if (files.some((file) => file.size > 25 * 1024 * 1024))
+      return showToast("Each photo must be smaller than 25 MB.");
     setUploading(true);
-    let uploaded = 0;
+    let uploaded = 0,
+      firstError = "";
     for (const [index, file] of files.entries()) {
       const path = `${draft.member_id}/${draft.id}/${Date.now()}-${index}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
       const { error } = await db.storage.from("care-photos").upload(path, file);
-      if (error) continue;
-      const { error: recordError } = await db.from("photos").insert({ member_id: draft.member_id, property_id: draft.property_id, visit_id: draft.id, storage_path: path, caption: description.trim() || `${stage === "before" ? "Before" : stage === "after" ? "After" : "Service"} photo · ${category}`, category, stage });
-      if (recordError) await db.storage.from("care-photos").remove([path]);
-      else uploaded++;
+      if (error) {
+        firstError ||= error.message;
+        continue;
+      }
+      const { error: recordError } = await db
+        .from("photos")
+        .insert({
+          member_id: draft.member_id,
+          property_id: draft.property_id,
+          visit_id: draft.id,
+          storage_path: path,
+          caption:
+            description.trim() ||
+            `${stage === "before" ? "Before" : stage === "after" ? "After" : "Service"} photo · ${category}`,
+          category,
+          stage,
+        });
+      if (recordError) {
+        firstError ||= recordError.message;
+        await db.storage.from("care-photos").remove([path]);
+      } else uploaded++;
     }
     setUploading(false);
-    if (!uploaded) return showToast("Photos could not be uploaded.");
-    showToast(`${uploaded} ${stage} photo${uploaded === 1 ? "" : "s"} added to the report.${uploaded < files.length ? ` ${files.length - uploaded} could not be added.` : ""}`);
+    if (!uploaded)
+      return showToast(
+        `Photos could not be uploaded${firstError ? `: ${firstError}` : "."}`,
+      );
+    showToast(
+      `${uploaded} ${stage} photo${uploaded === 1 ? "" : "s"} added to the report.${uploaded < files.length ? ` ${files.length - uploaded} could not be added.` : ""}`,
+    );
     setDescription("");
     await loadPhotos(draft.id);
   };
@@ -410,13 +487,22 @@ function VisitPicker({
 }: any) {
   const memberVisits = visits
     .filter((v: any) => v.member_id === draft?.member_id)
-    .sort((a: any, b: any) => (a.service_year || 1) - (b.service_year || 1) || a.quarter - b.quarter);
+    .sort(
+      (a: any, b: any) =>
+        (a.service_year || 1) - (b.service_year || 1) || a.quarter - b.quarter,
+    );
   return (
     <section className="organized-visit-picker">
       <div className="picker-member">
         <label>
           1. Find member
-          <input className="visit-member-search" type="search" placeholder="Search name, email, or address" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input
+            className="visit-member-search"
+            type="search"
+            placeholder="Search name, email, or address"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </label>
         <label>
           Choose member
@@ -472,7 +558,14 @@ function VisitPicker({
     </section>
   );
 }
-function VisitDetails({ draft, setDraft, saving, save, resetVisit, deleteVisit }: any) {
+function VisitDetails({
+  draft,
+  setDraft,
+  saving,
+  save,
+  resetVisit,
+  deleteVisit,
+}: any) {
   return (
     <article className="visit-editor-card">
       <Head
@@ -557,7 +650,14 @@ function VisitDetails({ draft, setDraft, saving, save, resetVisit, deleteVisit }
       <button className="primary" disabled={saving} onClick={save}>
         {saving ? "Saving…" : "Save visit & notify member"}
       </button>
-      <div className="visit-record-actions"><button type="button" onClick={resetVisit}>Set to Needs scheduling</button><button type="button" className="danger" onClick={deleteVisit}>Delete visit</button></div>
+      <div className="visit-record-actions">
+        <button type="button" onClick={resetVisit}>
+          Set to Needs scheduling
+        </button>
+        <button type="button" className="danger" onClick={deleteVisit}>
+          Delete visit
+        </button>
+      </div>
     </article>
   );
 }
@@ -729,7 +829,7 @@ function PhotoManager({
           {uploading ? "Uploading…" : "Choose photos"}
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/*,.heic,.heif"
             multiple
             disabled={uploading}
             onChange={upload}
