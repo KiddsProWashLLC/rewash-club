@@ -277,34 +277,24 @@ export default function VisitsAdmin({
     await load(draft.id);
   };
   const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = "";
-    if (!file || !draft) return;
-    if (file.size > 12 * 1024 * 1024)
-      return showToast("Choose a photo smaller than 12 MB.");
-    if (!description.trim()) return showToast("Add a photo description first.");
+    if (!files.length || !draft) return;
+    if (files.some((file) => file.size > 12 * 1024 * 1024))
+      return showToast("Each photo must be smaller than 12 MB.");
     setUploading(true);
-    const path = `${draft.member_id}/${draft.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`,
-      { error } = await db.storage.from("care-photos").upload(path, file);
-    if (error) {
-      setUploading(false);
-      return showToast("Photo upload failed.");
+    let uploaded = 0;
+    for (const [index, file] of files.entries()) {
+      const path = `${draft.member_id}/${draft.id}/${Date.now()}-${index}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+      const { error } = await db.storage.from("care-photos").upload(path, file);
+      if (error) continue;
+      const { error: recordError } = await db.from("photos").insert({ member_id: draft.member_id, property_id: draft.property_id, visit_id: draft.id, storage_path: path, caption: description.trim() || `${stage === "before" ? "Before" : stage === "after" ? "After" : "Service"} photo · ${category}`, category, stage });
+      if (recordError) await db.storage.from("care-photos").remove([path]);
+      else uploaded++;
     }
-    const { error: recordError } = await db
-      .from("photos")
-      .insert({
-        member_id: draft.member_id,
-        property_id: draft.property_id,
-        visit_id: draft.id,
-        storage_path: path,
-        caption: description.trim(),
-        category,
-        stage,
-      });
-    if (recordError) await db.storage.from("care-photos").remove([path]);
     setUploading(false);
-    if (recordError) return showToast("Photo record could not be saved.");
-    showToast(`${stage} photo added to the report.`);
+    if (!uploaded) return showToast("Photos could not be uploaded.");
+    showToast(`${uploaded} ${stage} photo${uploaded === 1 ? "" : "s"} added to the report.${uploaded < files.length ? ` ${files.length - uploaded} could not be added.` : ""}`);
     setDescription("");
     await loadPhotos(draft.id);
   };
@@ -731,16 +721,17 @@ function PhotoManager({
         </select>
         <textarea
           rows={2}
-          placeholder="Photo description…"
+          placeholder="Optional note for these photos…"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
         <label className="primary">
-          {uploading ? "Uploading…" : "Upload photo"}
+          {uploading ? "Uploading…" : "Choose photos"}
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            disabled={uploading || !description.trim()}
+            multiple
+            disabled={uploading}
             onChange={upload}
           />
         </label>
