@@ -181,7 +181,7 @@ export default function LiveMemberPortal({
       (x) => x.error,
     );
     if (failed) {
-      show("Some CARE records could not be refreshed. Please try again.");
+      show("Some records could not be refreshed. Please try again.");
       setLoading(false);
       return;
     }
@@ -879,7 +879,7 @@ function Dashboard({
       <section className="live-card">
         <div className="live-card-head">
           <div>
-            <p>YOUR CARE PLAN</p>
+            <p>YOUR PLAN</p>
             <h2>Service visit history</h2>
           </div>
           <button onClick={() => go("Visits")}>View all →</button>
@@ -962,7 +962,7 @@ function Visits({
             </span>
             <span>
               <small>PROPERTY</small>
-              <b>{property?.address_line1 || "CARE property"}</b>
+              <b>{property?.address_line1 || "Your property"}</b>
             </span>
           </div>
         </article>
@@ -1013,13 +1013,13 @@ function Visits({
               <Empty
                 icon="✓"
                 title="Checklist pending"
-                copy="Your CARE team has not added services yet."
+                copy="Your service team has not added services yet."
               />
             )}
           </article>
           <article className="live-card">
             <p>TECHNICIAN NOTE</p>
-            <h2>{selected.technician_name || "Your CARE team"}</h2>
+            <h2>{selected.technician_name || "Your service team"}</h2>
             <span>
               {selected.technician_note ||
                 "A service note will appear here when your technician adds one."}
@@ -1041,9 +1041,9 @@ function Visits({
   return (
     <section>
       <Title
-        eyebrow="YOUR CARE SCHEDULE"
+        eyebrow="YOUR VISIT SCHEDULE"
         title="Visits"
-        copy="Every quarterly visit and service report from your live CARE record."
+        copy="Every quarterly visit and service report from your service record."
       />
       <div className="live-list">
         {visits.length ? (
@@ -1070,7 +1070,7 @@ function Visits({
           <Empty
             icon="⌁"
             title="No visits yet"
-            copy="Once your CARE team creates a visit, it will appear here."
+            copy="Once your service team creates a visit, it will appear here."
           />
         )}
       </div>
@@ -1092,7 +1092,7 @@ function Photos({ photos }: any) {
         <Empty
           icon="▧"
           title="No service photos yet"
-          copy="Before-and-after photos will appear after your CARE team uploads them."
+          copy="Before-and-after photos will appear after your service team uploads them."
         />
       )}
     </section>
@@ -1109,7 +1109,7 @@ function MemberPhoto({ photo }: any) {
   return (
     <figure>
       {url ? (
-        <img src={url} alt={photo.caption || "CARE service photo"} />
+        <img src={url} alt={photo.caption || "Service photo"} />
       ) : (
         <div />
       )}
@@ -1178,7 +1178,7 @@ function TouchUps({ member, requests, reload, show }: any) {
     <section>
       <div className="live-title-action">
         <Title
-          eyebrow="CARE MEMBER PRIORITY"
+          eyebrow="MEMBER PRIORITY"
           title="Touch-Ups"
           copy={
             used
@@ -1291,7 +1291,7 @@ function TouchUps({ member, requests, reload, show }: any) {
           <Empty
             icon="✦"
             title="No touch-up requests"
-            copy="Use your CARE benefit whenever a small exterior issue appears."
+            copy="Use your monthly touch-up whenever a small exterior issue appears."
           />
         )}
       </div>
@@ -1331,15 +1331,15 @@ function Home({ member, visits, touches, go }: any) {
       <article className="live-property member-home-card">
         <i>⌂</i>
         <div>
-          <small>PRIMARY CARE PROPERTY</small>
+          <small>PRIMARY PROPERTY</small>
           <h2>{p?.address_line1 || "Property pending"}</h2>
           <p>
             {p
               ? `${p.city}, ${p.state} ${p.postal_code}`
-              : "Contact CARE to complete your property."}
+              : "Contact your service team to complete your property."}
           </p>
           <span>
-            {m?.plan_name || "CARE"} · Member since{" "}
+            {m?.plan_name || "Service plan"} · Member since{" "}
             {fmt(m?.started_on, { month: "long", year: "numeric" })}
           </span>
         </div>
@@ -1362,7 +1362,7 @@ function Home({ member, visits, touches, go }: any) {
             <h2>{rating}</h2>
             <span>
               {p?.health_summary ||
-                "Your CARE team will add an assessment summary after inspecting your property."}
+                "Your service team will add an assessment summary after inspecting your property."}
             </span>
           </div>
         </div>
@@ -1426,14 +1426,14 @@ function Home({ member, visits, touches, go }: any) {
           <h2>{p?.watch_title || "Nothing urgent"}</h2>
           <span>
             {p?.watch_note ||
-              "Your CARE team will publish property observations here."}
+              "Your service team will publish property observations here."}
           </span>
           <button onClick={() => go("Touch-Ups")}>View touch-ups →</button>
         </article>
       </div>
       <section className="live-card">
         <p>MAINTENANCE TIMELINE</p>
-        <h2>Recorded CARE visits</h2>
+        <h2>Recorded visits</h2>
         {visits.length ? (
           visits
             .slice()
@@ -1479,7 +1479,7 @@ function Rewards({ brand, member, referrals, rewards, show }: any) {
   return (
     <section>
       <Title
-        eyebrow="CARE MEMBER PERKS"
+        eyebrow="MEMBER PERKS"
         title="Rewards"
         copy="Automatic member-only savings plus one free month for every verified referral."
       />
@@ -1504,7 +1504,7 @@ function Rewards({ brand, member, referrals, rewards, show }: any) {
         </article>
       </div>
       <article className="live-card">
-        <p>BUILT-IN CARE REWARDS</p>
+        <p>BUILT-IN REWARDS</p>
         <h2>Included with every active membership</h2>
         <div className="reward-perks">
           {rewards.length ? (
@@ -1526,7 +1526,7 @@ function Rewards({ brand, member, referrals, rewards, show }: any) {
       </article>
       <article className="live-card">
         <p>YOUR REFERRAL LINK</p>
-        <h2>Share CARE with a neighbor</h2>
+        <h2>Share with a neighbor</h2>
         <div className="live-link">
           <span>{link}</span>
           <button onClick={copy}>Copy link</button>
@@ -1742,7 +1742,7 @@ function Notices({ items, close, reload }: any) {
         aria-labelledby="notifications-title"
       >
         <div>
-          <p>CARE UPDATES</p>
+          <p>UPDATES</p>
           <h2 id="notifications-title">Notifications</h2>
           <button aria-label="Close notifications" onClick={close}>
             ×
@@ -1764,7 +1764,7 @@ function Notices({ items, close, reload }: any) {
           <Empty
             icon="♢"
             title="No notifications"
-            copy="CARE updates will appear here."
+            copy="Updates will appear here."
           />
         )}
       </aside>
@@ -1858,7 +1858,7 @@ function Messages({ member, session, items, close, reload, show }: any) {
     <>
       <button
         className="live-backdrop"
-        aria-label="Close CARE Concierge"
+        aria-label="Close Concierge"
         onClick={close}
       />
       <aside
@@ -1869,8 +1869,8 @@ function Messages({ member, session, items, close, reload, show }: any) {
       >
         <div>
           <p>MEMBER SUPPORT</p>
-          <h2 id="concierge-title">CARE Concierge</h2>
-          <button aria-label="Close CARE Concierge" onClick={close}>
+          <h2 id="concierge-title">Concierge</h2>
+          <button aria-label="Close Concierge" onClick={close}>
             ×
           </button>
         </div>
@@ -1896,13 +1896,13 @@ function Messages({ member, session, items, close, reload, show }: any) {
             <Empty
               icon="◌"
               title="Start a conversation"
-              copy="Send your CARE team a message whenever you need help."
+              copy="Send your service team a message whenever you need help."
             />
           )}
         </section>
         <form onSubmit={send}>
           <textarea
-            aria-label="Message to the CARE team"
+            aria-label="Message to the service team"
             rows={3}
             value={text}
             onChange={(e) => setText(e.target.value)}

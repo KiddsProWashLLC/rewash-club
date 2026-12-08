@@ -17,7 +17,7 @@ export default function RewardsAdmin({
     <article className="workspace-card">
       <div className="workspace-heading">
         <div>
-          <p className="eyebrow">CARE REWARDS</p>
+          <p className="eyebrow">REWARDS</p>
           <h2>Referrals & member perks</h2>
         </div>
       </div>

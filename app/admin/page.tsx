@@ -297,7 +297,7 @@ export default function AdminPage() {
   if (session.user.app_metadata?.role !== "admin")
     return (
       <main className="not-invited">
-        <img src="/kidds-prowash-logo.png" alt="" />
+        <img src="/rewash-club-logo.png" alt="" />
         <h1>Admin access required.</h1>
         <a href="/">Open member portal</a>
         <button onClick={() => supabase.auth.signOut()}>Sign out</button>

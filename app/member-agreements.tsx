@@ -111,7 +111,7 @@ export default function MemberAgreements({
         </button>
         <article>
           <div className="member-agreement-brand">
-            <img src={brand.logo_url || "/kidds-prowash-logo.png"} alt={brand.name} />
+            <img src={brand.logo_url || "/rewash-club-logo.png"} alt={brand.name} />
             <span>
               <small>SERVICE AGREEMENT</small>
               <b>{String(selected.status).toUpperCase()}</b>
@@ -287,7 +287,7 @@ export default function MemberAgreements({
           )}
           {selected.status === "declined" && (
             <div className="agreement-declined">
-              Agreement declined. Contact your CARE team if you would like to
+              Agreement declined. Contact your service team if you would like to
               reconsider.
             </div>
           )}

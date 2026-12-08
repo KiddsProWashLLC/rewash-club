@@ -728,7 +728,7 @@ function MemberWorkspace({
     void load();
   };
   const removePhoto = async (p: any) => {
-    if (!window.confirm("Remove this photo from the CARE record?")) return;
+    if (!window.confirm("Remove this photo from the member record?")) return;
     await db.storage.from("care-photos").remove([p.storage_path]);
     await db.from("photos").delete().eq("id", p.id);
     showToast("Photo removed.");
@@ -760,7 +760,7 @@ function MemberWorkspace({
     }
     await reload();
     back();
-    showToast(`${fullName} and their CARE records were deleted.`);
+    showToast(`${fullName} and their records were deleted.`);
   };
   const resendInvite = async () => {
     setSendingInvite(true);
@@ -785,7 +785,7 @@ function MemberWorkspace({
           {member.last_name[0]}
         </div>
         <div>
-          <span>CARE MEMBER #{member.member_number}</span>
+          <span>MEMBER #{member.member_number}</span>
           <h1>
             {member.first_name} {member.last_name}
           </h1>
@@ -823,7 +823,7 @@ function MemberWorkspace({
           >
             <div className="workspace-heading">
               <div>
-                <p className="eyebrow">EDIT CARE MEMBER</p>
+                <p className="eyebrow">EDIT MEMBER</p>
                 <h2>Profile, property & access</h2>
               </div>
             </div>
@@ -928,7 +928,7 @@ function MemberWorkspace({
                   </div>
                   <div>
                     <dt>Plan</dt>
-                    <dd>{membership?.plan_name || "Signature CARE"}</dd>
+                    <dd>{membership?.plan_name || "Service plan"}</dd>
                   </div>
                   <div>
                     <dt>Member since</dt>
@@ -962,7 +962,7 @@ function MemberWorkspace({
                 <p className="eyebrow">MEMBER LIFECYCLE</p>
                 <h2>Delete member</h2>
                 <p>
-                  Permanently remove this member and every CARE record connected
+                  Permanently remove this member and every Member record connected
                   to their property.
                 </p>
               </div>
@@ -974,7 +974,7 @@ function MemberWorkspace({
         ))}
       {tab === "Visits" && (
         <article className="workspace-card">
-          <p className="eyebrow">QUARTERLY CARE PLAN</p>
+          <p className="eyebrow">QUARTERLY SERVICE PLAN</p>
           <h2>Visits, schedules & checklists</h2>
           {[1, 2, 3, 4].map((q) => {
             const v = visits.find((x) => x.quarter === q);
@@ -1184,7 +1184,7 @@ function MemberWorkspace({
       {tab === "Messages" && (
         <div className="workspace-grid">
           <article className="workspace-card admin-thread">
-            <p className="eyebrow">CARE CONCIERGE</p>
+            <p className="eyebrow">CONCIERGE</p>
             <h2>Conversation</h2>
             {messages.length ? (
               messages.map((m) => (
@@ -1247,7 +1247,7 @@ function PhotoCard({ photo, remove }: any) {
   return (
     <figure className="admin-photo-card">
       {url ? (
-        <img src={url} alt={photo.caption || "CARE service photo"} />
+        <img src={url} alt={photo.caption || "Service photo"} />
       ) : (
         <div />
       )}
