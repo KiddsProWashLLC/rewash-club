@@ -69,6 +69,53 @@ Deno.serve(async (req) => {
     const member: any = a.members,
       organization: any = member.organizations,
       property = member.properties?.[0] || null;
+    if (body.action === "decline") {
+      if (!["sent", "viewed"].includes(a.status))
+        return json(
+          { error: "This agreement can no longer be declined." },
+          409,
+        );
+      const declinedAt = new Date().toISOString();
+      const { error: declineError } = await admin
+        .from("service_agreements")
+        .update({ status: "declined", updated_at: declinedAt })
+        .eq("id", a.id)
+        .in("status", ["sent", "viewed"]);
+      if (declineError)
+        return json({ error: "The agreement could not be declined." }, 400);
+      const reason = String(body.reason || "").trim().slice(0, 1000);
+      await admin.from("service_agreement_events").insert({
+        agreement_id: a.id,
+        event_type: "declined",
+        actor_type: "member",
+        note: reason || "Declined from the agreement link.",
+      });
+      const resendKey = Deno.env.get("RESEND_API_KEY");
+      if (resendKey && organization.support_email) {
+        const configured =
+          Deno.env.get("AGREEMENT_EMAIL_FROM") ||
+          Deno.env.get("VISIT_EMAIL_FROM") ||
+          "ReWash Club <hello@rewashclub.com>";
+        const address = configured.match(/<([^>]+)>/)?.[1] || configured;
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: `${organization.name} <${address}>`,
+            to: [organization.support_email],
+            reply_to: member.email,
+            subject: `${member.first_name} ${member.last_name} declined their agreement`,
+            html: `<div style="font-family:Arial,sans-serif"><h2>Agreement declined</h2><p>${esc(member.first_name)} ${esc(member.last_name)} declined ${esc(a.title)}.</p>${reason ? `<p>Their note: ${esc(reason)}</p>` : ""}</div>`,
+          }),
+        }).catch((emailError) =>
+          console.error("Decline notice failed", emailError),
+        );
+      }
+      return json({ declined: true });
+    }
     if (body.action !== "accept") {
       if (a.status === "sent")
         await admin
@@ -124,13 +171,18 @@ Deno.serve(async (req) => {
     const name = String(body.name || "").trim();
     let authUserId = member.auth_user_id as string | null;
     if (!authUserId) {
-      const { data: list } = await admin.auth.admin.listUsers({
-        page: 1,
-        perPage: 1000,
-      });
-      const existing = list?.users?.find(
-        (u) => u.email?.toLowerCase() === String(member.email).toLowerCase(),
-      );
+      // Look through every page of logins, not only the first 1,000.
+      const wanted = String(member.email).toLowerCase();
+      let existing: { id: string } | undefined;
+      for (let page = 1; page <= 100 && !existing; page++) {
+        const { data: list, error: listError } =
+          await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (listError) break;
+        existing = list?.users?.find(
+          (u) => u.email?.toLowerCase() === wanted,
+        );
+        if (!list?.users?.length || list.users.length < 1000) break;
+      }
       if (existing) authUserId = existing.id;
       else {
         const password = crypto.randomUUID() + crypto.randomUUID();
