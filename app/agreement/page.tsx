@@ -2,6 +2,7 @@
 import "./public-agreement.css";
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
+import { billingSummary, termsParagraphs } from "../plan-helpers";
 const money = (n: any) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     Number(n || 0),
@@ -138,7 +139,8 @@ export default function PublicAgreement() {
     o = data.organization,
     m = data.member,
     p = data.property,
-    schedule = a.service_schedule || {};
+    schedule = a.service_schedule || {},
+    billing = billingSummary(a);
   return (
     <main
       className="public-agreement"
@@ -169,19 +171,19 @@ export default function PublicAgreement() {
         </div>
       </section>
       <section className="agreement-public-pricing">
+        {billing.setup > 0 && (
+          <article>
+            <small>Initial payment</small>
+            <b>{money(billing.setup)}</b>
+          </article>
+        )}
         <article>
-          <small>Initial payment</small>
-          <b>{money(a.setup_amount || a.recurring_amount)}</b>
-        </article>
-        <article>
-          <small>Monthly payment</small>
-          <b>{money(a.recurring_amount)}</b>
+          <small>{billing.cadence} payment</small>
+          <b>{money(billing.recurring)}</b>
         </article>
         <article>
           <small>Annual value</small>
-          <b>
-            {money(a.annual_recurring_value || Number(a.recurring_amount) * 12)}
-          </b>
+          <b>{money(billing.annual)}</b>
         </article>
       </section>
       <section className="agreement-public-card">
@@ -226,11 +228,9 @@ export default function PublicAgreement() {
       <section className="agreement-public-card terms">
         <p className="public-kicker">TERMS</p>
         <h2>Service agreement</h2>
-        {String(a.terms || "")
-          .split(/\n\n+/)
-          .map((x: string) => (
-            <p key={x}>{x}</p>
-          ))}
+        {termsParagraphs(a.terms).map((x: string, i: number) => (
+          <p key={i}>{x}</p>
+        ))}
       </section>
       {!["sent", "viewed"].includes(a.status) ? (
         <section className="agreement-public-accept">

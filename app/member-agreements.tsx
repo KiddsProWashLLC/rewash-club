@@ -9,6 +9,7 @@ import {
   DEFAULT_BENEFITS,
   DEFAULT_SCHEDULE,
 } from "./agreement-content";
+import { billingSummary, termsParagraphs } from "./plan-helpers";
 import { FALLBACK_BRAND, type TenantBrand } from "./tenant-brand";
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -109,7 +110,8 @@ export default function MemberAgreements({
   };
   const mark = brand.name.split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase();
   const startText = (a: any) => (a.starts_on ? new Date(a.starts_on + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "");
-  if (selected)
+  const billing = selected ? billingSummary(selected) : null;
+  if (selected && billing)
     return (
       <div className="ds-page mp-agreement">
         <button className="ds-back ds-back-inline" onClick={() => setSelected(null)}>
@@ -181,17 +183,22 @@ export default function MemberAgreements({
             <section className="mp-doc-section">
               <h2>Terms</h2>
               <ol className="mp-terms">
-                {CARE_TERMS.map(([title, copy]) => (
-                  <li key={title}><b>{title}.</b> {copy}</li>
+                {(termsParagraphs(selected.terms).length
+                  ? termsParagraphs(selected.terms)
+                  : CARE_TERMS.map(([title, copy]) => `${title}. ${copy}`)
+                ).map((term, i) => (
+                  <li key={i}>{term.replace(/^\d+\.\s*/, "")}</li>
                 ))}
               </ol>
             </section>
             <section className="mp-doc-section">
               <h2>Payments</h2>
               <div className="mp-price-row">
-                <div><small>First payment</small><b>{money(selected.setup_amount || selected.recurring_amount)}</b><em>Covers the first quarter&apos;s cleaning</em></div>
-                <div><small>Monthly after that</small><b>{money(selected.recurring_amount)}</b><em>12 payments a year</em></div>
-                <div><small>Yearly total</small><b>{money(Number(selected.recurring_amount) * 12)}</b></div>
+                {billing.setup > 0 && (
+                  <div><small>First payment</small><b>{money(billing.setup)}</b><em>Due when your plan starts</em></div>
+                )}
+                <div><small>{billing.setup > 0 ? "Then" : "Payment"} per {billing.periodLabel}</small><b>{money(billing.recurring)}</b><em>{billing.paymentsPerYear} payment{billing.paymentsPerYear === 1 ? "" : "s"} a year</em></div>
+                <div><small>Yearly total</small><b>{money(billing.annual)}</b><em>Not counting the first payment</em></div>
               </div>
             </section>
           </div>

@@ -1,0 +1,60 @@
+/* Admin notification bell and settings. Uses design-system tokens only. */
+.admin-bell { position: relative; }
+.admin-bell-button { position: relative; padding-inline: 10px; }
+.admin-bell-count {
+  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px;
+  padding: 0 5px; border-radius: 9px; background: var(--ds-bad, #c0392b); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.admin-bell-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60;
+  width: min(380px, calc(100vw - 24px)); max-height: 70vh; overflow: auto;
+  background: var(--ds-surface, #fff); border: 1px solid var(--ds-line, #e3e7ea);
+  border-radius: var(--ds-radius-lg, 14px); box-shadow: var(--ds-shadow-lg, 0 12px 32px rgba(0,0,0,.14));
+}
+.admin-bell-panel header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 12px 14px; border-bottom: 1px solid var(--ds-line-soft, #eef1f3);
+  position: sticky; top: 0; background: var(--ds-surface, #fff);
+}
+.admin-bell-panel header span { display: flex; gap: 10px; }
+.admin-bell-panel header button,
+.notification-table th button {
+  background: none; border: 0; padding: 0; color: var(--brand-700, var(--brand));
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.admin-bell-panel ul { list-style: none; margin: 0; padding: 0; }
+.admin-bell-panel li button {
+  display: grid; gap: 3px; width: 100%; text-align: left; padding: 11px 14px;
+  background: none; border: 0; border-bottom: 1px solid var(--ds-line-soft, #eef1f3);
+  font: inherit; color: var(--ds-ink, #1d2a30); cursor: pointer;
+}
+.admin-bell-panel li button:hover { background: var(--ds-surface-2, #f6f8f9); }
+.admin-bell-panel li.unread button { background: var(--brand-50, #eef8fa); }
+.admin-bell-panel li.unread b::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px;
+  border-radius: 50%; background: var(--brand); vertical-align: middle;
+}
+.admin-bell-panel li span {
+  color: var(--ds-ink-2, #4a5a61); font-size: 13px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.admin-bell-panel li small, .admin-bell-empty { color: var(--ds-muted, #7a8a90); font-size: 12px; }
+.admin-bell-empty { padding: 18px 14px; margin: 0; font-size: 14px; }
+
+.notification-settings .notification-note { color: var(--ds-muted, #6b7b81); margin: 0 0 16px; }
+.notification-person { padding: 18px; margin-bottom: 16px; }
+.notification-person > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.notification-person > header div { display: grid; gap: 2px; }
+.notification-person > header small { color: var(--ds-muted); text-transform: capitalize; }
+.notification-contact { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.notification-contact label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.notification-contact input[aria-invalid="true"] { border-color: var(--ds-bad, #c0392b); }
+.notification-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.notification-table th { text-align: left; font-size: 12px; color: var(--ds-muted); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--ds-line); }
+.notification-table th:not(:first-child), .notification-table td:not(:first-child) { text-align: center; width: 92px; }
+.notification-table th span { display: flex; gap: 8px; justify-content: center; margin-top: 4px; }
+.notification-table td { padding: 9px 6px; border-bottom: 1px solid var(--ds-line-soft); vertical-align: middle; }
+.notification-table td b { display: block; font-weight: 600; }
+.notification-table td small { color: var(--ds-muted); font-size: 12px; }
+.notification-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--brand); }
