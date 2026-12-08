@@ -109,3 +109,33 @@ test("auth user lookup searches past the first page", async () => {
   assert.deepEqual(calls, [1, 2]);
   assert.equal(await findAuthUserByEmail(admin, "missing@example.com", 2), null);
 });
+
+import { portalOpen, currentMembership, closedReason, likeExact } from "../app/plan-helpers.ts";
+
+test("portalOpen lets active members in without a membership row", () => {
+  assert.equal(portalOpen({ status: "active", memberships: [] }), true);
+  assert.equal(portalOpen({ status: "active" }), true);
+  assert.equal(portalOpen({ status: "invited", memberships: [{ status: "pending" }] }), true);
+});
+
+test("portalOpen checks every membership, not just the first", () => {
+  assert.equal(portalOpen({ status: "active", memberships: [{ status: "cancelled" }, { status: "active" }] }), true);
+  assert.equal(portalOpen({ status: "active", memberships: [{ status: "pending" }] }), true);
+  assert.equal(portalOpen({ status: "active", memberships: [{ status: "paused" }, { status: "cancelled" }] }), false);
+  assert.equal(portalOpen({ status: "paused", memberships: [{ status: "active" }] }), false);
+});
+
+test("currentMembership prefers the active one", () => {
+  const m = currentMembership([{ status: "cancelled", started_on: "2026-12-01" }, { status: "active", started_on: "2025-01-01" }]);
+  assert.equal(m.status, "active");
+  assert.equal(currentMembership([]), undefined);
+});
+
+test("closedReason names the real cause", () => {
+  assert.equal(closedReason({ status: "active", memberships: [{ status: "paused" }] }), "paused");
+  assert.equal(closedReason({ status: "on_hold" }), "on hold");
+});
+
+test("likeExact escapes wildcards", () => {
+  assert.equal(likeExact(" Jo_e%x@Mail.com "), "Jo\\_e\\%x@Mail.com");
+});

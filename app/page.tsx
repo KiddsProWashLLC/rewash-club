@@ -4,6 +4,7 @@ import { supabase } from "./supabase";
 import "./theme/auth.css";
 import { useAuthSession } from "./use-auth-session";
 import LiveMemberPortal from "./live-member-portal";
+import { closedReason, likeExact, portalOpen } from "./plan-helpers";
 import MemberAgreements from "./member-agreements";
 import MarketingSite from "./marketing-site";
 import {
@@ -85,7 +86,7 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
     let query = supabase
       .from("members")
       .select("*,properties(*),memberships(*)")
-      .eq("email", session.user.email || "");
+      .ilike("email", likeExact(session.user.email || ""));
     if (brand.id) query = query.eq("organization_id", brand.id);
     query.maybeSingle().then(async ({ data }) => {
       if (data && !data.auth_user_id) {
@@ -159,10 +160,7 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
         signOut={() => supabase.auth.signOut()}
       />
     );
-  if (
-    member.status !== "active" ||
-    member.memberships?.[0]?.status !== "active"
-  )
+  if (!portalOpen(member))
     return (
       <Inactive
         brand={brand}
@@ -355,7 +353,7 @@ function Inactive({
     <main className="ds-auth-state">
       <div className="ds-auth-card">
         {brand.logo_url && <img className="ds-auth-logo" src={brand.logo_url} alt={brand.name} />}
-        <span className="ds-auth-tag">Membership {member.status.replaceAll("_", " ")}</span>
+        <span className="ds-auth-tag">Membership {closedReason(member)}</span>
         <h2>Your {brand.program_name} portal isn&apos;t available right now.</h2>
         <p className="ds-auth-sub">If you think your membership should be active, contact the {brand.program_name} team.</p>
         <a className="ds-auth-submit" href={`mailto:${support}`}>Contact support</a>
