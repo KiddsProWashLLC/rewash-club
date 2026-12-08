@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase as db } from "./supabase";
+import { humanize as statusLabel } from "./theme/ui";
 
 export const TOUCH_STATUSES = [
   "received",
@@ -112,7 +113,7 @@ export default function TouchupAdminCard({
           >
             {TOUCH_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {label(status)}
+                {statusLabel(status)}
               </option>
             ))}
           </select>

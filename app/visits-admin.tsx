@@ -9,7 +9,7 @@ import DeferServiceDialog from "./defer-service-dialog";
 import { type CatalogService } from "./service-library";
 import ServiceMovementHistory from "./service-movement-history";
 import { Icon } from "./theme/icons";
-import { Card, PageHead, StatusPill } from "./theme/ui";
+import { Card, PageHead, StatusPill, humanize as statusLabel } from "./theme/ui";
 const STATUSES = [
   "unscheduled",
   "scheduled",
@@ -576,7 +576,7 @@ function VisitDetails({
             >
               {STATUSES.map((x) => (
                 <option key={x} value={x}>
-                  {x.replaceAll("_", " ")}
+                  {statusLabel(x)}
                 </option>
               ))}
             </select>

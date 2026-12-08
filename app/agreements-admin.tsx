@@ -735,7 +735,7 @@ export default function AgreementsAdmin({
                       <StatusPill status={shownStatus(a)} label={shownStatus(a) === "accepted" ? "Signed" : undefined} />
                       {a.status === "accepted" && a.accepted_at && (
                         <small className="ds-cell-sub">
-                          {new Date(a.accepted_at).toLocaleDateString()}
+                          {new Date(a.accepted_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                         </small>
                       )}
                     </td>

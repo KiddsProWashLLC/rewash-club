@@ -320,7 +320,7 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
                 </section>
               )}
               <details className="ad-section ad-terms">
-                <summary>Terms ({termsParagraphs(a.terms).length} clauses)</summary>
+                <summary>Terms ({termsParagraphs(a.terms).length} {termsParagraphs(a.terms).length === 1 ? "clause" : "clauses"})</summary>
                 {termsParagraphs(a.terms).map((term, i) => (
                   <p key={i}>{term}</p>
                 ))}

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { TwilioComplianceEmbed } from "@twilio/twilio-compliance-embed";
 import "./communications-settings.css";
+import { humanize } from "./theme/ui";
 import "./communications-onboarding.css";
 import "./communications-contrast.css";
 
@@ -276,7 +277,7 @@ export default function CommunicationsSettings({
       <div className="ds-comm-head">
         <p className="ds-note">Set up one business number and a shared team inbox for texting customers.</p>
         <span className={`ds-pill ${ready ? "ds-pill-ok" : "ds-pill-warn"}`}>
-          {ready ? "Texting is live" : form.status.replaceAll("_", " ")}
+          {ready ? "Texting is live" : humanize(form.status)}
         </span>
       </div>
       <div className="comm-progress">
