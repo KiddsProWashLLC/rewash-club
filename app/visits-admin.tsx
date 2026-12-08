@@ -6,6 +6,7 @@ import LocalDateTimeInput, {
   formatCareDateTime,
 } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
+import { notifyVisitChange } from "./visit-change-notice";
 import { type CatalogService } from "./service-library";
 import ServiceMovementHistory from "./service-movement-history";
 import { Icon } from "./theme/icons";
@@ -248,11 +249,28 @@ export default function VisitsAdmin({
         );
       }
     }
+    const startTime = (value: string | null | undefined) =>
+        value ? new Date(value).getTime() : null,
+      dateChanged =
+      startTime(original?.scheduled_start) !== startTime(draft.scheduled_start) &&
+      !["completed", "cancelled"].includes(draft.status);
+    const delivery = dateChanged
+      ? await notifyVisitChange({
+          kind: "visit_rescheduled",
+          visit_id: draft.id,
+          previous_start: original?.scheduled_start || null,
+        })
+      : "";
     setSaving(false);
     showToast(
-      draft.scheduled_start
-        ? "Visit saved. Unscheduled follow-ups were placed three months apart."
-        : "Visit saved and member notified.",
+      [
+        draft.scheduled_start
+          ? "Visit saved. Unscheduled follow-ups were placed three months apart."
+          : "Visit saved.",
+        delivery,
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
     await load(draft.id);
   };
