@@ -102,73 +102,68 @@ export default function TouchupAdminCard({
     onSaved();
   };
   return (
-    <form onSubmit={save} style={{ display: "grid", gap: 8 }}>
-      <label>
-        Status
-        <select
-          value={form.status}
-          onChange={(e) => setForm({ ...form, status: e.target.value })}
-        >
-          {TOUCH_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {label(status)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <details>
-        <summary>Assign, notes and billing</summary>
-        <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-          <label>
-            Assigned to
+    <form onSubmit={save} className="ds-touch-form">
+      <div className="ds-form-grid">
+        <label className="ds-field">
+          Status
+          <select
+            value={form.status}
+            onChange={(e) => setForm({ ...form, status: e.target.value })}
+          >
+            {TOUCH_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {label(status)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="ds-field">
+          Assigned to
+          <input
+            value={form.assigned_staff_name}
+            placeholder="Technician name"
+            onChange={(e) =>
+              setForm({ ...form, assigned_staff_name: e.target.value })
+            }
+          />
+        </label>
+        <label className="ds-field wide">
+          Update for the member
+          <textarea
+            rows={2}
+            value={form.member_note}
+            placeholder="Shown in the member's portal"
+            onChange={(e) => setForm({ ...form, member_note: e.target.value })}
+          />
+        </label>
+        {form.status === "paid_service_recommended" && (
+          <label className="ds-field wide">
+            Recommended price ($)
             <input
-              value={form.assigned_staff_name}
-              placeholder="Technician name"
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.recommended_price}
               onChange={(e) =>
-                setForm({ ...form, assigned_staff_name: e.target.value })
+                setForm({ ...form, recommended_price: e.target.value })
               }
             />
           </label>
-          <label>
-            Update for the member
-            <textarea
-              rows={2}
-              value={form.member_note}
-              placeholder="Shown in the member's portal"
-              onChange={(e) => setForm({ ...form, member_note: e.target.value })}
-            />
-          </label>
-          {form.status === "paid_service_recommended" && (
-            <label>
-              Recommended price ($)
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.recommended_price}
-                onChange={(e) =>
-                  setForm({ ...form, recommended_price: e.target.value })
-                }
-              />
-            </label>
-          )}
-          <label>
-            <input
-              type="checkbox"
-              checked={form.included}
-              onChange={(e) => setForm({ ...form, included: e.target.checked })}
-            />{" "}
-            Uses this month&apos;s included touch-up
-          </label>
-          <small>
-            Untick to waive it, so the member can still request their included
-            touch-up this month.
-          </small>
-        </div>
-      </details>
-      <button className="primary" disabled={saving}>
-        {saving ? "Saving…" : "Save"}
-      </button>
+        )}
+      </div>
+      <label className="ds-check" title="Untick to waive it, so the member can still request their included touch-up this month.">
+        <input
+          type="checkbox"
+          checked={form.included}
+          onChange={(e) => setForm({ ...form, included: e.target.checked })}
+        />
+        Counts as this month&apos;s included touch-up
+      </label>
+      <div className="ds-form-actions">
+        <button className="ds-btn ds-btn-primary ds-btn-sm" disabled={saving}>
+          {saving ? "Saving…" : "Save and notify"}
+        </button>
+      </div>
     </form>
   );
 }

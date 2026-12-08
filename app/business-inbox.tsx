@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase";
-import "./business-inbox.css";
-import "./business-inbox-contrast.css";
+import { Icon } from "./theme/icons";
+import { Empty, PageHead, StatusPill } from "./theme/ui";
 
 const fmt = (d: string) => new Date(d).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const initials = (x: any) => (`${x?.members?.first_name?.[0] || x?.contact_name?.[0] || "?"}${x?.members?.last_name?.[0] || ""}`).toUpperCase();
@@ -93,13 +93,42 @@ export default function BusinessInbox({ organizationId, companyName: _companyNam
     setPreference(data); showToast("SMS consent recorded.");
   };
 
-  return <section className="admin-page inbox-page">
-    <div className="page-title-row"><div><p className="eyebrow">SHARED TEAM INBOX</p><h1>Inbox</h1><p>Every customer with a mobile number is listed here. Search only narrows the full list.</p></div><button className="primary" onClick={() => setNewOpen(true)}>+ New message</button></div>
-    {newOpen && <div className="inbox-new"><div><b>Start a conversation</b><span>Choose an existing customer with a mobile number.</span></div><select value={newMember} onChange={(e) => setNewMember(e.target.value)}><option value="">Choose customer…</option>{members.map((m) => <option key={m.id} value={m.id}>{m.first_name} {m.last_name} · {m.phone}</option>)}</select><button className="primary" onClick={start}>Open conversation</button><button onClick={() => setNewOpen(false)}>Cancel</button></div>}
-    <div className={`inbox-shell ${active ? "has-active" : ""}`}>
-      <aside className="inbox-list"><header><input aria-label="Search conversations" placeholder="Search customers or conversations…" value={query} onChange={(e) => setQuery(e.target.value)} /><div>{["all", "open", "closed"].map((x) => <button key={x} className={filter === x ? "active" : ""} onClick={() => setFilter(x)}>{x}</button>)}</div><small className="inbox-count">{visible.length} of {inboxRows.length} customers</small></header>{loading ? <div className="inbox-empty">Loading inbox…</div> : visible.length ? visible.map((c) => <button className={selectedId === c.id ? "active" : ""} key={c.id} onClick={() => chooseConversation(c)}><i>{initials(c)}</i><span><b>{c.members ? `${c.members.first_name} ${c.members.last_name}` : c.contact_name || c.normalized_phone}</b><small>{c.last_message_preview || "No messages yet"}</small></span><em>{c.last_message_at ? fmt(c.last_message_at) : "New"}</em></button>) : <div className="inbox-empty"><b>No matching customers</b><span>Clear the search or change the filter to see everyone.</span></div>}</aside>
-      <main className="inbox-thread">{active ? <><header><button className="inbox-mobile-back" aria-label="Back to conversations" onClick={() => setSelectedId("")}>←</button><i>{initials(active)}</i><div><h2>{active.members ? `${active.members.first_name} ${active.members.last_name}` : active.contact_name || active.normalized_phone}</h2><span>{active.normalized_phone} · {active.status}</span></div><button onClick={assign}>{active.assigned_auth_user_id ? "Unassign" : "Assign to me"}</button></header><div className="thread-body">{messages.length ? messages.map((m) => <article key={m.id} className={m.direction === "inbound" ? "inbound" : "outbound"}><p>{m.body}</p><small>{m.is_automated ? "Automated · " : ""}{fmt(m.created_at)}{m.direction === "outbound" && ` · ${m.provider_status || "queued"}`}</small>{m.provider_error_message && <em>{m.provider_error_message}</em>}</article>) : <div className="inbox-empty"><b>Start the conversation</b><span>Send a useful service update—never unsolicited marketing.</span></div>}<div ref={end} /></div><form onSubmit={send}><textarea aria-label="Text message" maxLength={1600} rows={3} placeholder={`Text ${active.contact_name || "customer"}…`} value={body} onChange={(e) => setBody(e.target.value)} /><div><span>{body.length}/1600 · Reply STOP to opt out</span><button className="primary" disabled={sending || !body.trim()}>{sending ? "Sending…" : "Send text →"}</button></div></form></> : <div className="inbox-empty choose"><b>Select a customer</b><span>Everyone with a mobile number appears in the list.</span></div>}</main>
-      <aside className="inbox-context">{active && <><p className="eyebrow">CUSTOMER</p><div className="context-person"><i>{initials(active)}</i><h2>{active.contact_name || `${active.members?.first_name || ""} ${active.members?.last_name || ""}`}</h2><span>{active.members?.email || active.normalized_phone}</span></div><dl><div><dt>Mobile</dt><dd>{active.normalized_phone}</dd></div><div><dt>Property</dt><dd>{active.members?.properties?.[0]?.address_line1 || "Not linked"}</dd></div><div><dt>Plan</dt><dd>{active.members?.memberships?.[0]?.plan_name || "Not linked"}</dd></div><div><dt>SMS consent</dt><dd>{preference?.sms_consent_status?.replaceAll("_", " ") || "Not recorded"}</dd></div></dl>{active.member_id && preference?.sms_consent_status !== "opted_in" && <button className="context-consent" onClick={recordConsent}>Record SMS consent</button>}<div className="context-note"><b>Shared team visibility</b><span>Replies, delivery events, reminders, and manual texts all stay in this thread.</span></div></>}</aside>
+  const who = (c: any) => c.members ? `${c.members.first_name} ${c.members.last_name}` : c.contact_name || c.normalized_phone;
+  return <section className="ds-page inbox-page">
+    <PageHead title="Inbox" subtitle="Text customers from your business number. Everyone with a mobile number is listed." actions={<button className="ds-btn ds-btn-primary" onClick={() => setNewOpen(true)}><Icon name="plus" size={16} />New message</button>} />
+    {newOpen && <section className="ds-card"><div className="ds-card-body ds-inline-form">
+      <label className="ds-field">Start a conversation with<select value={newMember} onChange={(e) => setNewMember(e.target.value)}><option value="">Choose a customer…</option>{members.map((m) => <option key={m.id} value={m.id}>{m.first_name} {m.last_name} · {m.phone}</option>)}</select></label>
+      <div className="ds-form-actions" style={{ margin: 0 }}><button className="ds-btn ds-btn-ghost" onClick={() => setNewOpen(false)}>Cancel</button><button className="ds-btn ds-btn-primary" disabled={!newMember} onClick={start}>Open conversation</button></div>
+    </div></section>}
+    <div className={`ds-card ds-inbox3 ${active ? "has-active" : ""}`}>
+      <aside className="ds-inbox-list">
+        <div className="ds-inbox-tools">
+          <span className="ds-search"><input aria-label="Search conversations" type="search" placeholder="Search customers…" value={query} onChange={(e) => setQuery(e.target.value)} /></span>
+          <div className="ds-seg">{["all", "open", "closed"].map((x) => <button key={x} className={filter === x ? "active" : ""} onClick={() => setFilter(x)}>{x[0].toUpperCase() + x.slice(1)}</button>)}</div>
+          <small className="ds-note">{visible.length} of {inboxRows.length} customers</small>
+        </div>
+        <div className="ds-list ds-inbox-rows">{loading ? <Empty>Loading inbox…</Empty> : visible.length ? visible.map((c) => <button className={`ds-route-pick ${selectedId === c.id ? "active" : ""}`} key={c.id} onClick={() => chooseConversation(c)}><span className="ds-avatar">{initials(c)}</span><span className="ds-item-body"><b>{who(c)}</b><small className="ds-ellipsis">{c.last_message_preview || "No messages yet"}</small></span><small className="ds-inbox-when">{c.last_message_at ? fmt(c.last_message_at) : "New"}</small></button>) : <Empty>No matching customers. Clear the search to see everyone.</Empty>}</div>
+      </aside>
+      <main className="ds-inbox-thread">{active ? <>
+        <div className="ds-inbox-head">
+          <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-inbox-back" aria-label="Back to conversations" onClick={() => setSelectedId("")}><Icon name="back" size={18} /></button>
+          <span className="ds-avatar">{initials(active)}</span>
+          <div className="ds-item-body"><b>{who(active)}</b><small>{active.normalized_phone}</small></div>
+          <StatusPill status={active.status} />
+          <button className="ds-btn ds-btn-sm" onClick={assign}>{active.assigned_auth_user_id ? "Unassign" : "Assign to me"}</button>
+        </div>
+        <div className="ds-thread">{messages.length ? messages.map((m) => <div key={m.id} className={m.direction === "inbound" ? "ds-bubble" : "ds-bubble ds-bubble-out"}>{m.body}<small>{m.is_automated ? "Automated · " : ""}{fmt(m.created_at)}{m.direction === "outbound" && ` · ${m.provider_status || "queued"}`}</small>{m.provider_error_message && <small className="ds-bubble-err">{m.provider_error_message}</small>}</div>) : <div className="ds-empty-state"><b>Start the conversation</b><br />Send a useful service update. Never send unsolicited marketing.</div>}<div ref={end} /></div>
+        <form className="ds-composer ds-composer-sms" onSubmit={send}>
+          <textarea aria-label="Text message" maxLength={1600} rows={2} placeholder={`Text ${active.contact_name || "customer"}…`} value={body} onChange={(e) => setBody(e.target.value)} />
+          <div className="ds-composer-foot"><span className="ds-note">{body.length}/1600 · Customers can reply STOP to opt out</span><button className="ds-btn ds-btn-primary" disabled={sending || !body.trim()}>{sending ? "Sending…" : "Send text"}</button></div>
+        </form>
+      </> : <div className="ds-empty-state ds-inbox-choose"><Icon name="inbox" size={28} /><b>Select a customer</b><br />Pick someone on the left to see the thread.</div>}</main>
+      <aside className="ds-inbox-context">{active && <>
+        <div className="ds-inbox-person"><span className="ds-avatar ds-avatar-lg">{initials(active)}</span><b>{active.contact_name || `${active.members?.first_name || ""} ${active.members?.last_name || ""}`}</b><small>{active.members?.email || active.normalized_phone}</small></div>
+        <dl className="ds-kv"><div><dt>Mobile</dt><dd>{active.normalized_phone}</dd></div><div><dt>Property</dt><dd>{active.members?.properties?.[0]?.address_line1 || "Not linked"}</dd></div><div><dt>Plan</dt><dd>{active.members?.memberships?.[0]?.plan_name || "Not linked"}</dd></div><div><dt>SMS consent</dt><dd>{preference?.sms_consent_status ? <StatusPill status={preference.sms_consent_status} tone={preference.sms_consent_status === "opted_in" ? "ok" : "warn"} label={preference.sms_consent_status.replaceAll("_", " ")} /> : "Not recorded"}</dd></div></dl>
+        {active.member_id && preference?.sms_consent_status !== "opted_in" && <button className="ds-btn ds-btn-sm" style={{ width: "100%" }} onClick={recordConsent}>Record SMS consent</button>}
+        <p className="ds-note">Replies, delivery updates, reminders and manual texts all stay in this thread for the whole team.</p>
+      </>}</aside>
     </div>
   </section>;
 }

@@ -1,5 +1,7 @@
 "use client";
 import { memberRewards } from "./reward-defaults";
+import { Icon } from "./theme/icons";
+import { Card, Empty, StatusPill } from "./theme/ui";
 
 export default function RewardsAdmin({
   member,
@@ -14,74 +16,81 @@ export default function RewardsAdmin({
 }: any) {
   const rewards = memberRewards(templateRewards);
   return (
-    <article className="workspace-card">
-      <div className="workspace-heading">
-        <div>
-          <p className="eyebrow">REWARDS</p>
-          <h2>Referrals & member perks</h2>
+    <div className="ds-grid-2">
+      <Card title="Member perks">
+        <div className="ds-list">
+          {rewards.map((reward: string, index: number) => (
+            <div className="ds-item" key={`${reward}-${index}`}>
+              <span className="ds-icon-tile">
+                <Icon name="gift" size={18} />
+              </span>
+              <div className="ds-item-body">
+                <b>{reward}</b>
+                <small>
+                  {index === 0
+                    ? member.birth_month
+                      ? `Birthday month: ${new Date(2026, member.birth_month - 1).toLocaleDateString("en-US", { month: "long" })}`
+                      : "Birthday month not set"
+                    : "Included with every active membership"}
+                </small>
+              </div>
+            </div>
+          ))}
         </div>
-      </div>
-      <div className="admin-reward-perks">
-        {rewards.map((reward: string, index: number) => (
-          <span key={`${reward}-${index}`}>
-            <b>
-              {index === 0 ? "🎂" : "✨"} {reward}
-            </b>
-            <small>
-              {index === 0
-                ? member.birth_month
-                  ? `Birthday month: ${new Date(2026, member.birth_month - 1).toLocaleDateString("en-US", { month: "long" })}`
-                  : "Birthday month not set"
-                : "Included with every active membership"}
-            </small>
-          </span>
-        ))}
-      </div>
-      <form className="admin-referral-form" onSubmit={submit}>
-        <input
-          required
-          placeholder="Referred customer name"
-          value={referralForm.name}
-          onChange={(e) =>
-            setReferralForm({ ...referralForm, name: e.target.value })
-          }
-        />
-        <input
-          type="email"
-          placeholder="Email (optional)"
-          value={referralForm.email}
-          onChange={(e) =>
-            setReferralForm({ ...referralForm, email: e.target.value })
-          }
-        />
-        <button className="primary" disabled={recording}>
-          {recording ? "Recording…" : "+ Record verified referral"}
-        </button>
-      </form>
-      <div className="reward-admin-total">
-        <b>{membership?.free_months_earned || 0}</b>
-        <span>FREE MONTHS EARNED</span>
-      </div>
-      {referrals.map((r: any) => (
-        <div className="workspace-row" key={r.id}>
-          <span>
-            <b>{r.referred_name}</b>
-            <small>
-              {r.referred_email || "No email"}
-              {r.referred_phone ? ` · ${r.referred_phone}` : ""} ·{" "}
-              {r.source === "link" ? "From referral link" : "Added by staff"} ·{" "}
-              {r.reward_months || 1} free month
-            </small>
-          </span>
-          {r.status === "verified" ? (
-            <em>verified</em>
-          ) : (
-            <button className="primary" onClick={() => verify(r.id)}>
-              Verify &amp; award free month
-            </button>
-          )}
-        </div>
-      ))}
-    </article>
+      </Card>
+      <Card title="Referrals" meta={`${membership?.free_months_earned || 0} free months earned`}>
+        <form className="ds-card-body ds-inline-form" onSubmit={submit}>
+          <label className="ds-field">
+            Referred customer name
+            <input
+              required
+              value={referralForm.name}
+              onChange={(e) =>
+                setReferralForm({ ...referralForm, name: e.target.value })
+              }
+            />
+          </label>
+          <label className="ds-field">
+            Email <small>Optional</small>
+            <input
+              type="email"
+              value={referralForm.email}
+              onChange={(e) =>
+                setReferralForm({ ...referralForm, email: e.target.value })
+              }
+            />
+          </label>
+          <button className="ds-btn ds-btn-primary" disabled={recording}>
+            {recording ? "Recording…" : "Record verified referral"}
+          </button>
+        </form>
+        {referrals.length ? (
+          <div className="ds-list" style={{ borderTop: "1px solid var(--ds-line-soft)" }}>
+            {referrals.map((r: any) => (
+              <div className="ds-item" key={r.id}>
+                <div className="ds-item-body">
+                  <b>{r.referred_name}</b>
+                  <small>
+                    {r.referred_email || "No email"}
+                    {r.referred_phone ? ` · ${r.referred_phone}` : ""} ·{" "}
+                    {r.source === "link" ? "From referral link" : "Added by staff"} ·{" "}
+                    {r.reward_months || 1} free month
+                  </small>
+                </div>
+                {r.status === "verified" ? (
+                  <StatusPill status="verified" label="Verified" tone="ok" />
+                ) : (
+                  <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={() => verify(r.id)}>
+                    Verify and award free month
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty>No referrals yet.</Empty>
+        )}
+      </Card>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
-import "./member-agreements.css";
-import "./member-agreement-consent.css";
+import { Icon } from "./theme/icons";
+import { StatusPill } from "./theme/ui";
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import {
@@ -27,6 +27,10 @@ const agreementServices = (agreement: any) => {
       service,
       CARE_SERVICES.find(([defaultName]) => defaultName === service)?.[1] || "",
     ] as const);
+};
+const humanFrequency = (value?: string | null) => {
+  const v = String(value || "monthly").replaceAll("_", " ");
+  return v.charAt(0).toUpperCase() + v.slice(1);
 };
 export default function MemberAgreements({
   brand = FALLBACK_BRAND,
@@ -104,244 +108,157 @@ export default function MemberAgreements({
     show("Agreement declined.");
     await load();
   };
+  const mark = brand.name.split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase();
+  const startText = (a: any) => (a.starts_on ? new Date(a.starts_on + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "");
   const billing = selected ? billingSummary(selected) : null;
   if (selected && billing)
     return (
-      <section className="member-agreement-detail">
-        <button className="agreement-back" onClick={() => setSelected(null)}>
-          ← Back to agreements
+      <div className="ds-page mp-agreement">
+        <button className="ds-back ds-back-inline" onClick={() => setSelected(null)}>
+          <Icon name="back" size={16} /> All agreements
         </button>
-        <article>
-          <div className="member-agreement-brand">
-            <img src={brand.logo_url || "/rewash-club-logo.png"} alt={brand.name} />
-            <span>
-              <small>SERVICE AGREEMENT</small>
-              <b>{String(selected.status).toUpperCase()}</b>
-            </span>
-          </div>
-          <h1>{selected.title}</h1>
-          <p>
-            Prepared for {member.first_name} {member.last_name}
-          </p>
-          <div className="member-agreement-pricing">
-            <span>
-              <small>{selected.billing_frequency} service plan</small>
-              <b>{money(selected.recurring_amount)}</b>
-            </span>
-            <span>
-              <small>Initial investment</small>
-              <b>{money(selected.setup_amount)}</b>
-            </span>
-            <span>
-              <small>Starts</small>
-              <b>
-                {selected.starts_on
-                  ? new Date(
-                      selected.starts_on + "T12:00:00",
-                    ).toLocaleDateString()
-                  : "Upon acceptance"}
-              </b>
-            </span>
-          </div>
-          {selected.service_agreement_items?.length > 0 && (
-            <div className="member-agreement-services">
-              <h2>Included services</h2>
-              {selected.service_agreement_items.map((x: any) => (
-                <div key={x.id}>
-                  <span>
-                    <b>{x.name}</b>
-                    <small>{x.description}</small>
-                  </span>
-                  <em>{money(x.quantity * x.unit_price)}</em>
-                </div>
-              ))}
+        <article className="ds-card mp-doc">
+          <header className="mp-doc-head">
+            <div className="mp-doc-brand">
+              {brand.logo_url ? <img src={brand.logo_url} alt={brand.name} /> : <span className="ds-brand-mark">{mark}</span>}
+              <span><b>{brand.name}</b><small>Service agreement</small></span>
             </div>
-          )}
-          <div className="digital-care-agreement">
-            <section>
-              <p className="eyebrow">SERVICE SCHEDULE</p>
-              <h2>Your four-visit {brand.program_name} plan</h2>
-              <div className="member-schedule-table">
-                <div className="member-schedule-row head">
-                  <b>Services</b>
-                  {[1, 2, 3, 4].map((q) => (
-                    <b key={q}>
-                      {agreementLabels(selected)[q - 1]}
-                      <small>
-                        {(selected.visit_months || {})[String(q)] ||
-                          ["January", "April", "July", "October"][q - 1]}
-                      </small>
-                    </b>
+            <StatusPill status={selected.status} />
+          </header>
+          <div className="mp-doc-body">
+            <h1>{selected.title}</h1>
+            <p className="ds-note">Prepared for {member.first_name} {member.last_name}</p>
+            <div className="mp-price-row">
+              <div><small>{humanFrequency(selected.billing_frequency)} price</small><b>{money(selected.recurring_amount)}</b></div>
+              <div><small>First payment</small><b>{money(selected.setup_amount)}</b></div>
+              <div><small>Starts</small><b>{startText(selected) || "When you accept"}</b></div>
+            </div>
+            {selected.service_agreement_items?.length > 0 && (
+              <section className="mp-doc-section">
+                <h2>Included services</h2>
+                <div className="ds-list ds-bordered">
+                  {selected.service_agreement_items.map((x: any) => (
+                    <div className="ds-item" key={x.id}>
+                      <span className="ds-item-body"><b>{x.name || x.service_name}</b>{x.description && <small>{x.description}</small>}</span>
+                      <b className="mp-price">{money(x.quantity * x.unit_price)}</b>
+                    </div>
                   ))}
                 </div>
-                {agreementServices(selected).map(([service, copy]) => (
-                  <div className="member-schedule-row" key={service}>
-                    <span>
-                      <b>{service}</b>
-                      {copy && <small>{copy}</small>}
-                    </span>
-                    {[1, 2, 3, 4].map((q) => (
-                      <i key={q}>
-                        {(
-                          (selected.service_schedule &&
-                            selected.service_schedule[service]) ||
-                          DEFAULT_SCHEDULE[service] ||
-                          []
-                        ).includes(q)
-                          ? "✓"
-                          : ""}
-                      </i>
+              </section>
+            )}
+            <section className="mp-doc-section">
+              <h2>Your visit schedule</h2>
+              <div className="ds-table-wrap ds-bordered">
+                <table className="ds-table ds-matrix">
+                  <thead>
+                    <tr>
+                      <th>Service</th>
+                      {[1, 2, 3, 4].map((q) => (
+                        <th className="ds-center" key={q}>
+                          {agreementLabels(selected)[q - 1]}
+                          <small>{(selected.visit_months || {})[String(q)] || ["January", "April", "July", "October"][q - 1]}</small>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {agreementServices(selected).map(([service, copy]) => (
+                      <tr key={service}>
+                        <td><b>{service}</b>{copy && <span className="ds-cell-sub">{copy}</span>}</td>
+                        {[1, 2, 3, 4].map((q) => {
+                          const on = ((selected.service_schedule && selected.service_schedule[service]) || DEFAULT_SCHEDULE[service] || []).includes(q);
+                          return <td className="ds-center" key={q}>{on ? <span className="mp-yes" aria-label="Included"><Icon name="check" size={14} /></span> : <span className="mp-no" aria-label="Not included">–</span>}</td>;
+                        })}
+                      </tr>
                     ))}
-                  </div>
-                ))}
+                  </tbody>
+                </table>
               </div>
-              <ul className="member-benefits">
-                {(selected.included_benefits?.length
-                  ? selected.included_benefits
-                  : DEFAULT_BENEFITS
-                ).map((x: string) => (
-                  <li key={x}>{x}</li>
+              <ul className="mp-benefits">
+                {(selected.included_benefits?.length ? selected.included_benefits : DEFAULT_BENEFITS).map((x: string) => (
+                  <li key={x}><Icon name="check" size={14} />{x}</li>
                 ))}
               </ul>
             </section>
-            <section className="member-agreement-terms">
-              <p className="eyebrow">SERVICE AGREEMENT</p>
-              <h2>Terms you are accepting</h2>
-              <div className="care-term-list">
+            <section className="mp-doc-section">
+              <h2>Terms</h2>
+              <ol className="mp-terms">
                 {(termsParagraphs(selected.terms).length
                   ? termsParagraphs(selected.terms)
-                  : CARE_TERMS.map(([title, copy]) => `${title} — ${copy}`)
+                  : CARE_TERMS.map(([title, copy]) => `${title}. ${copy}`)
                 ).map((term, i) => (
-                  <div key={i}>
-                    <span>{i + 1}</span>
-                    <p>{term.replace(/^\d+\.\s*/, "")}</p>
-                  </div>
+                  <li key={i}>{term.replace(/^\d+\.\s*/, "")}</li>
                 ))}
-              </div>
+              </ol>
             </section>
-            <section className="payment-schedule">
-              <p className="eyebrow">PAYMENT SCHEDULE</p>
-              <h2>{billing.cadence} investment</h2>
-              <div>
+            <section className="mp-doc-section">
+              <h2>Payments</h2>
+              <div className="mp-price-row">
                 {billing.setup > 0 && (
-                  <span>
-                    <small>Initial payment</small>
-                    <b>{money(billing.setup)}</b>
-                    <em>Due when your plan starts</em>
-                  </span>
+                  <div><small>First payment</small><b>{money(billing.setup)}</b><em>Due when your plan starts</em></div>
                 )}
-                <span>
-                  <small>
-                    {billing.setup > 0 ? "Then" : "Payment"} per {billing.periodLabel}
-                  </small>
-                  <b>{money(billing.recurring)}</b>
-                  <em>
-                    {billing.paymentsPerYear} payment
-                    {billing.paymentsPerYear === 1 ? "" : "s"} per year
-                  </em>
-                </span>
-                <span>
-                  <small>Annual recurring value</small>
-                  <b>{money(billing.annual)}</b>
-                  <em>Not including the initial payment</em>
-                </span>
+                <div><small>{billing.setup > 0 ? "Then" : "Payment"} per {billing.periodLabel}</small><b>{money(billing.recurring)}</b><em>{billing.paymentsPerYear} payment{billing.paymentsPerYear === 1 ? "" : "s"} a year</em></div>
+                <div><small>Yearly total</small><b>{money(billing.annual)}</b><em>Not counting the first payment</em></div>
               </div>
             </section>
           </div>
           {["sent", "viewed"].includes(selected.status) && (
-            <div className="member-agreement-accept">
-              <label>
-                Legal name
-                <input value={name} onChange={(e) => setName(e.target.value)} />
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={agree}
-                  onChange={(e) => setAgree(e.target.checked)}
-                />{" "}
-                I have reviewed the complete {brand.program_name} Service Agreement, service
-                schedule, pricing, and included benefits, and I agree to these
-                terms.
-              </label>
-              <div className="agreement-sms-consent">
-                <label>
-                  Mobile number
-                  <input type="tel" autoComplete="tel" placeholder="(555) 555-5555" value={mobilePhone} onChange={(e) => setMobilePhone(e.target.value)} />
-                </label>
-                <label>
-                  <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} />{" "}
-                  I agree to receive service-related text messages from {brand.name}, including appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and support replies. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase.
-                </label>
-                <p>
-                  Review the <a href={`/legal/${brand.slug}/privacy`} target="_blank" rel="noreferrer">Privacy Policy</a> and <a href={`/legal/${brand.slug}/sms-terms`} target="_blank" rel="noreferrer">SMS Terms</a>.
-                </p>
+            <div className="mp-sign">
+              <h2>Accept this agreement</h2>
+              <div className="ds-form-grid">
+                <label className="ds-field">Your full legal name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+                <label className="ds-field">Mobile number<input type="tel" autoComplete="tel" placeholder="(555) 555-5555" value={mobilePhone} onChange={(e) => setMobilePhone(e.target.value)} /></label>
               </div>
-              <div>
-                <button className="secondary" disabled={busy} onClick={decline}>
-                  Decline
-                </button>
-                <button className="agreement-accept-button" disabled={busy || !agree} onClick={accept}>
-                  {busy ? "Saving…" : "Accept agreement"}
-                </button>
+              <label className="mp-consent">
+                <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+                <span>I have reviewed the complete {brand.program_name} Service Agreement, service schedule, pricing, and included benefits, and I agree to these terms.</span>
+              </label>
+              <label className="mp-consent">
+                <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} />
+                <span>I agree to receive service-related text messages from {brand.name}, including appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and support replies. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase.</span>
+              </label>
+              <p className="ds-note">
+                Review the <a href={`/legal/${brand.slug}/privacy`} target="_blank" rel="noreferrer">Privacy Policy</a> and <a href={`/legal/${brand.slug}/sms-terms`} target="_blank" rel="noreferrer">SMS Terms</a>.
+              </p>
+              <div className="ds-form-actions">
+                <button className="ds-btn ds-btn-ghost" disabled={busy} onClick={decline}>Decline</button>
+                <button className="ds-btn ds-btn-primary" disabled={busy || !agree} onClick={accept}>{busy ? "Saving…" : "Accept agreement"}</button>
               </div>
             </div>
           )}
           {selected.status === "accepted" && (
-            <div className="agreement-accepted">
-              ✓ Accepted by {selected.accepted_by_name} on{" "}
-              {new Date(selected.accepted_at).toLocaleDateString()}
-            </div>
+            <div className="mp-signed ok"><Icon name="check" size={16} /> Accepted{selected.accepted_by_name ? ` by ${selected.accepted_by_name}` : ""} on {new Date(selected.accepted_at).toLocaleDateString()}</div>
           )}
           {selected.status === "declined" && (
-            <div className="agreement-declined">
-              Agreement declined. Contact your service team if you would like to
-              reconsider.
-            </div>
+            <div className="mp-signed bad">You declined this agreement. Contact your service team if you&apos;d like to reconsider.</div>
           )}
         </article>
-      </section>
+      </div>
     );
   return (
-    <section>
-      <div className="live-title">
-        <p>{brand.program_name.toUpperCase()} SERVICE PLAN</p>
-        <h1>Agreements</h1>
-        <span>Review your service pricing, terms, and acceptance status.</span>
-      </div>
-      <div className="member-agreement-list">
+    <div className="ds-page">
+      <div className="ds-page-head mp-title"><div><h1>Agreement</h1><p>Your service plan, pricing and terms.</p></div></div>
+      <section className="ds-card">
         {items.length ? (
-          items.map((a) => (
-            <button key={a.id} onClick={() => setSelected(a)}>
-              <span>
-                <small>{a.status.replaceAll("_", " ")}</small>
-                <b>{a.title}</b>
-                <em>
-                  {a.starts_on
-                    ? "Starts " +
-                      new Date(a.starts_on + "T12:00:00").toLocaleDateString()
-                    : "Start date pending"}
-                </em>
-              </span>
-              <span>
-                <b>{money(a.recurring_amount)}</b>
-                <small>{a.billing_frequency}</small>
-                <em>Review →</em>
-              </span>
-            </button>
-          ))
+          <div className="ds-list">
+            {items.map((a) => (
+              <button key={a.id} className="ds-route-pick" onClick={() => setSelected(a)}>
+                <span className="ds-icon-tile"><Icon name="agreement" size={18} /></span>
+                <span className="ds-item-body"><b>{a.title}</b><small>{startText(a) ? `Starts ${startText(a)}` : "Start date to be set"}</small></span>
+                <span className="mp-agree-price"><b>{money(a.recurring_amount)}</b><small>{humanFrequency(a.billing_frequency)}</small></span>
+                <StatusPill status={a.status} />
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
+          </div>
         ) : (
-          <div className="live-empty agreement-preparing">
-            <i>▤</i>
-            <b>Your agreement is being prepared</b>
-            <span>
-              You can explore your portal now. Your service details, visits, and
-              benefits will populate after your team sends the agreement and you
-              accept it.
-            </span>
+          <div className="mp-empty">
+            <span className="ds-icon-tile"><Icon name="agreement" size={20} /></span>
+            <h3>Your agreement is being prepared</h3>
+            <p>Look around in the meantime. Your visits and benefits fill in once your team sends the agreement and you accept it.</p>
           </div>
         )}
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

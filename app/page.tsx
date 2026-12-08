@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
+import "./theme/auth.css";
 import { useAuthSession } from "./use-auth-session";
 import LiveMemberPortal from "./live-member-portal";
 import MemberAgreements from "./member-agreements";
@@ -182,9 +183,8 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
 
 function Loading({ copy }: { copy: string }) {
   return (
-    <div className="portal-loading">
-      <img src="/rewash-club-logo.png" alt="ReWash Club" />
-      <span />
+    <div className="ds-auth-state ds-loading-screen" role="status">
+      <span className="ds-spinner" />
       <p>{copy}</p>
     </div>
   );
@@ -221,90 +221,46 @@ function Auth({
       setSent(true);
     }
   };
+  const mark = brand.name.split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase();
   return (
-    <main className="auth-page">
-      <section className="auth-brand">
-        <img
-          src={brand.logo_url || "/rewash-club-logo.png"}
-          alt={brand.name}
-        />
-        <div>
-          <small>{brand.program_name.toUpperCase()} MEMBER PORTAL</small>
-          <h1>
-            Your home,
-            <br />
-            taken care of.
-          </h1>
-          <p>
-            Visits, service photos, touch-ups, rewards, and your complete{" "}
-            {brand.program_name} history—all in one secure place.
-          </p>
+    <main className="ds-auth">
+      <section className="ds-auth-side">
+        <div className="ds-auth-brand">
+          {brand.logo_url ? <img src={brand.logo_url} alt="" /> : <b>{mark}</b>}
+          <span><strong>{brand.name}</strong><small>{brand.program_name}</small></span>
         </div>
-        <span>
-          ✓ Available exclusively to active {brand.program_name} members
-        </span>
+        <div className="ds-auth-pitch">
+          <h1>Your home, taken care of.</h1>
+          <p>Your visits, photos, touch-ups, rewards and agreement, all in one place.</p>
+        </div>
+        <small className="ds-auth-fine">For active {brand.program_name} members</small>
       </section>
-      <section className="auth-card">
-        <div>
-          <p className="eyebrow">SECURE MEMBER ACCESS</p>
-          <h2>
-            {sent ? "Check your email" : `Welcome to ${brand.program_name}`}
-          </h2>
-          <p>
+      <section className="ds-auth-main">
+        <div className="ds-auth-card">
+          <h2>{sent ? "Check your email" : "Sign in"}</h2>
+          <p className="ds-auth-sub">
             {sent
-              ? `We sent a password reset email to ${email}. Check your junk folder too.`
-              : "Sign in with your email and password."}
+              ? `We sent a password reset link to ${email}. Check your junk folder too.`
+              : `Welcome back to ${brand.program_name}.`}
           </p>
-        </div>
-        {!sent ? (
-          <>
-            <form onSubmit={signIn}>
-              <label htmlFor="member-email">Email address</label>
-              <input
-                id="member-email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-              />
-              <label htmlFor="member-password">Password</label>
-              <input
-                id="member-password"
-                type="password"
-                required
-                minLength={8}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Your password"
-              />
-              <button>Sign in →</button>
-            </form>
-            <div className="auth-methods">
-              <button
-                className="text-button"
-                type="button"
-                onClick={resetPassword}
-              >
-                Forgot password?
-              </button>
-            </div>
-          </>
-        ) : (
-          <button className="text-button" onClick={() => setSent(false)}>
-            Use a different email
-          </button>
-        )}
-        {error && <div className="auth-error">{error}</div>}
-        <div className="auth-help">
-          <b>Not invited yet?</b>
-          <span>
-            Your {brand.program_name} team creates your account when membership
-            begins.
-          </span>
-          <a href={`mailto:${support}`}>Contact {brand.program_name} support</a>
+          {!sent ? (
+            <>
+              <form onSubmit={signIn} className="ds-auth-form">
+                <label htmlFor="member-email">Email</label>
+                <input id="member-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+                <div className="ds-auth-row"><label htmlFor="member-password">Password</label><button className="ds-auth-link" type="button" onClick={resetPassword}>Forgot password?</button></div>
+                <input id="member-password" type="password" required minLength={8} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Your password" />
+                <button className="ds-auth-submit">Sign in</button>
+              </form>
+            </>
+          ) : (
+            <button className="ds-auth-secondary" onClick={() => setSent(false)}>Use a different email</button>
+          )}
+          {error && <div className="ds-auth-error">{error}</div>}
+          <div className="ds-auth-help">
+            <b>Don&apos;t have an account yet?</b> Your {brand.program_name} team sets it up when your membership starts.{" "}
+            <a href={`mailto:${support}`}>Contact support</a>
+          </div>
         </div>
       </section>
     </main>
@@ -321,18 +277,15 @@ function NotInvited({
 }) {
   const support = brand.support_email || "support@rewashclub.com";
   return (
-    <main className="not-invited">
-      <img src={brand.logo_url || "/rewash-club-logo.png"} alt={brand.name} />
-      <span>MEMBERSHIP INVITATION NEEDED</span>
-      <h1>
-        We couldn’t find a {brand.program_name} membership for {email}.
-      </h1>
-      <p>
-        Use the email address your {brand.program_name} team entered when
-        creating your profile.
-      </p>
-      <a href={`mailto:${support}`}>Contact {brand.program_name} support</a>
-      <button onClick={signOut}>Try a different email</button>
+    <main className="ds-auth-state">
+      <div className="ds-auth-card">
+        {brand.logo_url && <img className="ds-auth-logo" src={brand.logo_url} alt={brand.name} />}
+        <span className="ds-auth-tag">No membership found</span>
+        <h2>We couldn&apos;t find a {brand.program_name} membership for {email}.</h2>
+        <p className="ds-auth-sub">Sign in with the email your {brand.program_name} team used when they set up your account.</p>
+        <button className="ds-auth-submit" onClick={signOut}>Try a different email</button>
+        <a className="ds-auth-secondary" href={`mailto:${support}`}>Contact support</a>
+      </div>
     </main>
   );
 }
@@ -399,16 +352,15 @@ function Inactive({
 }) {
   const support = brand.support_email || "support@rewashclub.com";
   return (
-    <main className="not-invited">
-      <img src={brand.logo_url || "/rewash-club-logo.png"} alt={brand.name} />
-      <span>MEMBERSHIP {member.status.toUpperCase()}</span>
-      <h1>Your {brand.program_name} portal is currently unavailable.</h1>
-      <p>
-        Contact the {brand.program_name} team if you believe your membership
-        should be active.
-      </p>
-      <a href={`mailto:${support}`}>Contact {brand.program_name} support</a>
-      <button onClick={signOut}>Sign out</button>
+    <main className="ds-auth-state">
+      <div className="ds-auth-card">
+        {brand.logo_url && <img className="ds-auth-logo" src={brand.logo_url} alt={brand.name} />}
+        <span className="ds-auth-tag">Membership {member.status.replaceAll("_", " ")}</span>
+        <h2>Your {brand.program_name} portal isn&apos;t available right now.</h2>
+        <p className="ds-auth-sub">If you think your membership should be active, contact the {brand.program_name} team.</p>
+        <a className="ds-auth-submit" href={`mailto:${support}`}>Contact support</a>
+        <button className="ds-auth-secondary" onClick={signOut}>Sign out</button>
+      </div>
     </main>
   );
 }

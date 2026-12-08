@@ -143,7 +143,7 @@ export default function NotificationSettings({
       <p className="notification-note">
         Owners and admins get every alert by email and text until they change
         it. Texts need a mobile number below and active texting (Settings →
-        Communications).
+        Messaging).
       </p>
       {people.map((person) => (
         <article className="ds-panel notification-person" key={person.auth_user_id}>

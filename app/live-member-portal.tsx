@@ -1,37 +1,31 @@
 "use client";
-import "./live-member-portal.css";
-import "./premium-member.css";
-import "./member-health-premium.css";
-import "./member-mobile-nav.css";
-import "./member-portal-clean.css";
-import "./member-apple.css";
-import "./member-admin-parity.css";
-import "./member-inbox.css";
-import "./dashboard-card-links.css";
 import MemberAgreements from "./member-agreements";
 import { FALLBACK_BRAND, initials, type TenantBrand } from "./tenant-brand";
-import "./rewards-polish.css";
 import { memberRewards as mergeMemberRewards } from "./reward-defaults";
-import "./photo-sections.css";
-import "./service-plan-custom.css";
 import MemberPhotos from "./member-photos";
 import MemberServiceApprovals from "./member-service-approvals";
 import ServiceMovementHistory from "./service-movement-history";
 import { formatCareDateTime } from "./local-date-time-input";
 import { useEffect, useMemo, useState } from "react";
+import "./theme/design-system.css";
+import "./theme/portal.css";
+import { Icon, type IconName } from "./theme/icons";
+import { Stat, StatusPill } from "./theme/ui";
 import type { Session } from "@supabase/supabase-js";
 import { supabase as db } from "./supabase";
-const NAV = [
-  ["Dashboard", "⌂"],
-  ["Visits", "⌁"],
-  ["Photos", "▧"],
-  ["Touch-Ups", "✦"],
-  ["My Home", "◇"],
-  ["Agreements", "▤"],
-  ["Inbox", "◌"],
-  ["Rewards", "☆"],
-  ["Settings", "●"],
+const NAV: [string, string, IconName, string][] = [
+  ["Dashboard", "Overview", "home", "Your plan"],
+  ["Visits", "Visits", "calendar", "Your plan"],
+  ["Photos", "Photos", "photo", "Your plan"],
+  ["Touch-Ups", "Touch-ups", "sparkle", "Your plan"],
+  ["My Home", "Home health", "heart", "Your plan"],
+  ["Agreements", "Agreement", "agreement", "Account"],
+  ["Inbox", "Messages", "inbox", "Account"],
+  ["Rewards", "Rewards", "gift", "Account"],
+  ["Settings", "Settings", "settings", "Account"],
 ];
+const TABS = ["Dashboard", "Visits", "Touch-Ups", "Inbox"];
+
 const MEMBER_PAGES = new Set(NAV.map(([page]) => page));
 const STATUS_ORDER = [
   "scheduled",
@@ -386,135 +380,98 @@ export default function LiveMemberPortal({
       (t) => !["completed", "declined"].includes(t.status),
     ).length;
   if (loading) return <Loading brand={brand} />;
+  const pageLabel = NAV.find(([p]) => p === page)?.[1] || page;
+  const navButton = ([p, text, icon]: [string, string, IconName, string]) => (
+    <button
+      key={p}
+      className={page === p ? "nav-item active" : "nav-item"}
+      aria-current={page === p ? "page" : undefined}
+      onClick={() => go(p)}
+    >
+      <Icon name={icon} />
+      <span className="mp-nav-text">{text}</span>
+      {p === "Touch-Ups" && openTouches > 0 ? <span className="ds-count">{openTouches}</span> : null}
+    </button>
+  );
   return (
-    <main className="live-shell">
+    <main className="app-shell mp-shell">
       {menu && (
-        <button
-          className="member-menu-backdrop"
-          aria-label="Close member navigation"
-          onClick={() => setMenu(false)}
-        />
+        <button className="admin-menu-backdrop" aria-label="Close member navigation" onClick={() => setMenu(false)} />
       )}
-      <aside className={`live-side ${menu ? "mobile-open" : ""}`}>
-        <div className="member-mobile-menu-head">
-          <span>
-            <small>YOUR ACCOUNT</small>
-            <b>Member portal</b>
-          </span>
+      <aside className={`sidebar ds-sidebar ${menu ? "mobile-open" : ""}`}>
+        <div className="admin-mobile-menu-head">
+          <b>Menu</b>
           <button aria-label="Close menu" onClick={() => setMenu(false)}>
-            ×
+            <Icon name="close" />
           </button>
         </div>
-        <div className="member-platform">
-          <b>ReWash</b>
-          <span>CLUB</span>
-        </div>
-        <div className="live-brand">
+        <div className="brand ds-brand">
           {brand.logo_url ? (
-            <img src={brand.logo_url} alt={brand.name} />
+            <img className="brand-logo" src={brand.logo_url} alt="" />
           ) : (
-            <div className="avatar">{initials(brand.name)}</div>
+            <div className="ds-brand-mark">{initials(brand.name)}</div>
           )}
           <span>
-            <b>{brand.program_name}</b>
-            <small>MEMBER PORTAL</small>
+            <strong>{brand.name}</strong>
+            <small>{brand.program_name}</small>
           </span>
         </div>
-        <p className="member-nav-label">EXPLORE</p>
         <nav aria-label="Member portal sections">
-          {NAV.map(([p, i]) => (
-            <button
-              key={p}
-              className={page === p ? "active" : ""}
-              onClick={() => go(p)}
-            >
-              <i aria-hidden="true">{i}</i>
-              <span>{p}</span>
-              {p === "Touch-Ups" && openTouches > 0 ? (
-                <em>{openTouches}</em>
-              ) : null}
-            </button>
+          {["Your plan", "Account"].map((group) => (
+            <div className="ds-nav-group" key={group}>
+              <div className="nav-label">{group}</div>
+              {NAV.filter((item) => item[3] === group).map(navButton)}
+            </div>
           ))}
         </nav>
-        <p className="member-nav-label member-support-label">SUPPORT</p>
-        <button
-          className="live-concierge"
-          onClick={() => setPanels({ ...panels, messages: true })}
-        >
-          ◌{" "}
-          <span>
-            <b>{brand.program_name} Concierge</b>
-            <small>Message your {brand.program_name} team</small>
-          </span>
-        </button>
-        <div className="live-user">
-          <span>
-            {member.first_name[0]}
-            {member.last_name[0]}
-          </span>
-          <div>
-            <b>
-              {member.first_name} {member.last_name}
-            </b>
-            <small>Member #{member.member_number}</small>
-          </div>
-        </div>
-        <button className="member-drawer-signout" onClick={signOut}>
-          <i>↪</i>
-          <span>
-            <b>Sign out</b>
-            <small>Securely end this session</small>
-          </span>
-        </button>
-      </aside>
-      <section className="live-main">
-        <header>
-          <button
-            className="member-menu-button"
-            aria-label="Open member navigation"
-            aria-expanded={menu}
-            onClick={() => setMenu(true)}
-          >
-            ☰
+        <div className="sidebar-bottom">
+          <button className="mp-help" onClick={() => setPanels({ ...panels, messages: true })}>
+            <Icon name="inbox" size={18} />
+            <span><b>Need something?</b><small>Message the {brand.name} team</small></span>
           </button>
-          <div className="live-mobile-brand">
-            {brand.logo_url ? (
-              <img src={brand.logo_url} alt={brand.name} />
-            ) : (
-              <span className="avatar">{initials(brand.name)}</span>
-            )}
-            <b>{brand.program_name}</b>
-          </div>
-          <div className="live-header-actions">
-            <button
-              className="live-header-action"
-              onClick={() => setPanels({ ...panels, notices: true })}
-            >
-              <i aria-hidden="true">♢</i>
-              <b>Notifications</b>
-              {unread > 0 && <em>{unread}</em>}
+          <div className="profile-mini">
+            <div className="avatar">{initials(`${member.first_name} ${member.last_name}`)}</div>
+            <span>
+              <strong>{member.first_name} {member.last_name}</strong>
+              <small>Member #{member.member_number}</small>
+            </span>
+            <button aria-label="Sign out" title="Sign out" onClick={signOut}>
+              <Icon name="signout" />
             </button>
-            <button
-              className="live-header-action live-profile-action"
-              onClick={() => go("Settings")}
-            >
-              <span>
-                {member.first_name[0]}
-                {member.last_name[0]}
-              </span>
-              <b>Settings</b>
+          </div>
+          <small className="powered-by">Powered by ReWash Club</small>
+        </div>
+      </aside>
+      <section className="content">
+        <header className="topbar ds-topbar">
+          <button className="admin-menu-button" aria-label="Open member navigation" aria-expanded={menu} onClick={() => setMenu(true)}>
+            <Icon name="menu" size={20} />
+          </button>
+          <div className="mobile-brand">
+            {brand.logo_url ? (
+              <img src={brand.logo_url} alt="" />
+            ) : (
+              <div className="ds-brand-mark">{initials(brand.name)}</div>
+            )}
+            <strong>{page === "Dashboard" ? brand.name : pageLabel}</strong>
+          </div>
+          {page !== "Dashboard" && (
+            <button className="ds-back" onClick={goBack}>
+              <Icon name="back" size={16} /> Back
+            </button>
+          )}
+          <div className="top-actions">
+            <button className="ds-btn mp-bell" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} onClick={() => setPanels({ ...panels, notices: true })}>
+              <Icon name="alert" size={16} />
+              <span className="ds-hide-sm">Notifications</span>
+              {unread > 0 && <span className="ds-unread">{unread}</span>}
+            </button>
+            <button className="ds-btn ds-btn-primary ds-hide-sm" onClick={() => go("Touch-Ups")}>
+              <Icon name="plus" size={16} /> Request touch-up
             </button>
           </div>
         </header>
-        <div className="live-page">
-          {page !== "Dashboard" && !selected && (
-            <div className="admin-page-navigation member-page-navigation">
-              <button className="admin-back-button" onClick={goBack}>
-                ← <span>Back</span>
-              </button>
-              <span>{page}</span>
-            </div>
-          )}
+        <div className="page mp-page">
           {page === "Dashboard" && (
             <Dashboard
               member={member}
@@ -593,6 +550,18 @@ export default function LiveMemberPortal({
           )}
         </div>
       </section>
+      <nav className="mp-tabbar" aria-label="Quick navigation">
+        {NAV.filter(([p]) => TABS.includes(p)).map(([p, text, icon]) => (
+          <button key={p} className={page === p ? "active" : ""} aria-current={page === p ? "page" : undefined} onClick={() => go(p)}>
+            <Icon name={icon} size={20} />
+            <span>{text}</span>
+          </button>
+        ))}
+        <button className={menu ? "active" : ""} onClick={() => setMenu(true)}>
+          <Icon name="menu" size={20} />
+          <span>More</span>
+        </button>
+      </nav>
       {panels.notices && (
         <Notices
           items={notifications}
@@ -610,20 +579,21 @@ export default function LiveMemberPortal({
           show={show}
         />
       )}{" "}
-      {toast && <div className="live-toast">✓ {toast}</div>}
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <Icon name="check" size={16} />
+          {toast}
+        </div>
+      )}
     </main>
   );
 }
 function Loading({ brand = FALLBACK_BRAND }: { brand?: TenantBrand }) {
   return (
-    <div className="portal-loading">
-      {brand.logo_url ? (
-        <img src={brand.logo_url} alt={brand.name} />
-      ) : (
-        <div className="avatar">{initials(brand.name)}</div>
-      )}
-      <span />
-      <p>Loading your {brand.program_name} records…</p>
+    <div className="ds-auth-state ds-loading-screen" role="status">
+      {brand.logo_url ? <img className="ds-auth-logo" src={brand.logo_url} alt={brand.name} /> : null}
+      <span className="ds-spinner" />
+      <p>Loading your {brand.program_name} account…</p>
     </div>
   );
 }
@@ -631,16 +601,21 @@ function Title({
   eyebrow,
   title,
   copy,
+  actions,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
-  copy: string;
+  copy?: string;
+  actions?: React.ReactNode;
 }) {
   return (
-    <div className="live-title">
-      <p>{eyebrow}</p>
-      <h1>{title}</h1>
-      <span>{copy}</span>
+    <div className="ds-page-head mp-title">
+      <div>
+        {eyebrow && <p className="mp-eyebrow">{eyebrow}</p>}
+        <h1>{title}</h1>
+        {copy && <p>{copy}</p>}
+      </div>
+      {actions && <div className="ds-page-actions">{actions}</div>}
     </div>
   );
 }
@@ -649,13 +624,14 @@ function Empty({
   title,
   copy,
 }: {
-  icon: string;
+  icon: IconName | string;
   title: string;
   copy: string;
 }) {
+  const known = ["calendar", "photo", "sparkle", "heart", "agreement", "inbox", "gift", "home", "check", "alert"];
   return (
-    <div className="live-empty">
-      <i>{icon}</i>
+    <div className="mp-empty">
+      <span className="ds-icon-tile"><Icon name={known.includes(icon) ? icon : "sparkle"} size={20} /></span>
       <h3>{title}</h3>
       <p>{copy}</p>
     </div>
@@ -686,246 +662,90 @@ function Dashboard({
     displayedYear =
       upcoming?.service_year ||
       Math.max(1, ...visits.map((visit: any) => visit.service_year || 1));
+  const today = formatCareDateTime(new Date().toISOString(), { weekday: "long", month: "long", day: "numeric" });
+  const pending = visitStatus(upcoming) === "missed";
   return (
-    <>
-      <div className="live-welcome">
-        <Title
-          eyebrow={formatCareDateTime(new Date().toISOString(), {
-            weekday: "long",
-            month: "long",
-            day: "numeric",
-          }).toUpperCase()}
-          title={`${greeting()}, ${member.first_name}`}
-          copy={
-            planActive
-              ? `Your home is protected by ${brand.program_name}.`
-              : "Explore your portal while your service agreement is being prepared. Visits and benefits unlock after acceptance."
-          }
-        />
-        <b>{planActive ? "✓ PLAN ACTIVE" : "AGREEMENT PENDING"}</b>
-      </div>
-      <div className="live-hero">
+    <div className="ds-page mp-dash">
+      <Title
+        eyebrow={today}
+        title={`${greeting()}, ${member.first_name}`}
+        copy={planActive ? `Your home is covered by ${brand.program_name}.` : "Your agreement is being prepared. Visits and benefits unlock once you accept it."}
+        actions={<span className={`ds-pill ${planActive ? "ds-pill-ok" : "ds-pill-warn"}`}>{planActive ? "Plan active" : "Agreement pending"}</span>}
+      />
+      <div className="mp-hero">
         {upcoming ? (
-          <article
-            className="live-next live-dashboard-link"
-            role="link"
-            tabIndex={0}
-            onClick={() => openVisit(upcoming)}
-            onKeyDown={(event) => activate(event, () => openVisit(upcoming))}
-          >
-            <p>
-              YEAR {upcoming.service_year || 1} · VISIT {upcoming.quarter} ·{" "}
-              {visitStatus(upcoming) === "missed"
-                ? "NEEDS ATTENTION"
-                : "NEXT VISIT"}
-            </p>
-            <h2>{upcoming.title}</h2>
-            <h3>
-              {fmt(upcoming.scheduled_start, {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-              })}
-            </h3>
-            <span>{visitStatus(upcoming).toUpperCase()}</span>
-            <div>
-              {services.map((s: any) => (
-                <small key={s.id}>
-                  {s.approval_status === "pending" ? "◷ Pending approval" : "✓"}{" "}
-                  {s.service_name}
-                </small>
-              ))}
-            </div>
-            <button
-              onClick={(event) => {
-                event.stopPropagation();
-                openVisit(upcoming);
-              }}
-            >
-              View visit →
-            </button>
+          <article className="mp-next" role="link" tabIndex={0} onClick={() => openVisit(upcoming)} onKeyDown={(event) => activate(event, () => openVisit(upcoming))}>
+            <span className="mp-next-tag">{pending ? "Needs attention" : "Next visit"} · Visit {upcoming.quarter}</span>
+            <h2>{fmt(upcoming.scheduled_start, { weekday: "long", month: "long", day: "numeric" })}</h2>
+            <p>{upcoming.title}{upcoming.scheduled_start ? ` · ${fmt(upcoming.scheduled_start, { hour: "numeric", minute: "2-digit", hour12: true })}` : ""}</p>
+            {services.length > 0 && (
+              <ul>
+                {services.map((s: any) => (
+                  <li key={s.id}><Icon name={s.approval_status === "pending" ? "alert" : "check"} size={14} />{s.service_name}{s.approval_status === "pending" ? " (waiting for your approval)" : ""}</li>
+                ))}
+              </ul>
+            )}
+            <button onClick={(event) => { event.stopPropagation(); openVisit(upcoming); }}>View visit <Icon name="chevron" size={16} /></button>
           </article>
         ) : (
-          <Empty
-            icon="⌁"
-            title="No visit scheduled"
-            copy={
-              planActive
-                ? `Your ${brand.program_name} team will add your next visit here.`
-                : "No service visits will appear until your agreement is accepted."
-            }
-          />
+          <section className="ds-card"><Empty icon="calendar" title="No visit scheduled yet" copy={planActive ? `Your ${brand.program_name} team will add your next visit here.` : "Visits appear after you accept your agreement."} /></section>
         )}
-        <article
-          className="live-member-card live-dashboard-link"
-          role="link"
-          tabIndex={0}
-          onClick={() => go("Settings")}
-          onKeyDown={(event) => activate(event, () => go("Settings"))}
-        >
-          {brand.logo_url ? (
-            <img src={brand.logo_url} alt={brand.name} />
-          ) : (
-            <div className="avatar">{initials(brand.name)}</div>
-          )}
-          <small>{brand.program_name.toUpperCase()} MEMBER</small>
-          <h2>
-            {member.first_name} {member.last_name}
-          </h2>
-          <div>
-            <span>#{member.member_number}</span>
-            <span>{membership?.plan_name || brand.program_name}</span>
+        <article className="ds-card mp-member-card" role="link" tabIndex={0} onClick={() => go("Settings")} onKeyDown={(event) => activate(event, () => go("Settings"))}>
+          <div className="mp-member-top">
+            {brand.logo_url ? <img src={brand.logo_url} alt={brand.name} /> : <div className="ds-brand-mark">{initials(brand.name)}</div>}
+            <span className="ds-pill ds-pill-info">Member</span>
           </div>
+          <h2>{member.first_name} {member.last_name}</h2>
+          <dl className="ds-kv">
+            <div><dt>Member number</dt><dd>#{member.member_number}</dd></div>
+            <div><dt>Plan</dt><dd>{membership?.plan_name || brand.program_name}</dd></div>
+            <div className="mp-wide"><dt>Property</dt><dd>{property?.address_line1 || "Not added yet"}</dd></div>
+          </dl>
         </article>
       </div>
-      <MemberServiceApprovals
-        memberId={member.id}
-        programName={brand.program_name}
-      />
-      <div className="live-kpis">
-        <article
-          className="live-dashboard-link"
-          role="link"
-          tabIndex={0}
-          onClick={() => go("Visits")}
-          onKeyDown={(event) => activate(event, () => go("Visits"))}
-        >
-          <small>VISITS COMPLETE</small>
-          <b>{completed}</b>
-          <span>of {realVisitCount} recorded</span>
-        </article>
-        <article
-          className="live-dashboard-link"
-          role="link"
-          tabIndex={0}
-          onClick={() => go("My Home")}
-          onKeyDown={(event) => activate(event, () => go("My Home"))}
-        >
-          <small>HOME HEALTH</small>
-          <b>{property?.home_health ?? "—"}</b>
-          <span>{property?.home_health ? "out of 100" : "Not assessed"}</span>
-        </article>
-        <article
-          className="live-dashboard-link"
-          role="link"
-          tabIndex={0}
-          onClick={() => go("Touch-Ups")}
-          onKeyDown={(event) => activate(event, () => go("Touch-Ups"))}
-        >
-          <small>OPEN TOUCH-UPS</small>
-          <b>{touches}</b>
-          <button
-            onClick={(event) => {
-              event.stopPropagation();
-              go("Touch-Ups");
-            }}
-          >
-            View requests →
-          </button>
-        </article>
-        <article
-          className="live-dashboard-link"
-          role="link"
-          tabIndex={0}
-          onClick={() => go("Rewards")}
-          onKeyDown={(event) => activate(event, () => go("Rewards"))}
-        >
-          <small>FREE MONTHS</small>
-          <b>{membership?.free_months_earned || 0}</b>
-          <button
-            onClick={(event) => {
-              event.stopPropagation();
-              go("Rewards");
-            }}
-          >
-            {referrals.length} referrals →
-          </button>
-        </article>
+      <MemberServiceApprovals memberId={member.id} programName={brand.program_name} />
+      <div className="ds-stats">
+        <Stat label="Visits done" value={completed} sub={`of ${realVisitCount} this plan`} onClick={() => go("Visits")} />
+        <Stat label="Home health" value={property?.home_health ?? "—"} sub={property?.home_health ? "out of 100" : "Not assessed yet"} onClick={() => go("My Home")} />
+        <Stat label="Open touch-ups" value={touches} sub="Tap to request one" onClick={() => go("Touch-Ups")} />
+        <Stat label="Free months earned" value={membership?.free_months_earned || 0} sub={`${referrals.length} referral${referrals.length === 1 ? "" : "s"}`} onClick={() => go("Rewards")} />
       </div>
-      <section className="portal-quick-actions" aria-label="Member shortcuts">
-        <button onClick={() => go("Visits")}>
-          <i>⌁</i>
-          <span>
-            <b>Visits</b>
-            <small>Schedule & reports</small>
-          </span>
-          <strong>→</strong>
-        </button>
-        <button onClick={() => go("Touch-Ups")}>
-          <i>✦</i>
-          <span>
-            <b>Request a touch-up</b>
-            <small>One benefit each month</small>
-          </span>
-          <strong>→</strong>
-        </button>
-        <button onClick={() => go("Photos")}>
-          <i>▧</i>
-          <span>
-            <b>Service photos</b>
-            <small>Before & after records</small>
-          </span>
-          <strong>→</strong>
-        </button>
-        <button onClick={() => go("Agreements")}>
-          <i>▤</i>
-          <span>
-            <b>Agreement</b>
-            <small>Review your plan</small>
-          </span>
-          <strong>→</strong>
-        </button>
-      </section>
-      <section className="live-card">
-        <div className="live-card-head">
-          <div>
-            <p>YOUR PLAN</p>
-            <h2>Service visit history</h2>
+      <div className="mp-dash-cols">
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>This year&apos;s visits</h2><span className="ds-card-meta">Year {displayedYear}</span><div className="ds-card-actions"><button className="ds-link" onClick={() => go("Visits")}>All visits <Icon name="chevron" size={14} /></button></div></div>
+          <div className="mp-quarters">
+            {[1, 2, 3, 4].map((q) => {
+              const v = visits.find((x: any) => (x.service_year || 1) === displayedYear && x.quarter === q);
+              const st = v ? visitStatus(v) : "";
+              return (
+                <button key={q} className={`mp-quarter ${st === "completed" ? "done" : ""} ${v && v.id === upcoming?.id ? "next" : ""}`} onClick={() => (v ? openVisit(v) : go("Visits"))}>
+                  <span className="mp-quarter-top"><b>Visit {q}</b>{v ? <StatusPill status={st === "not scheduled" ? "unscheduled" : st} /> : <StatusPill status="locked" label={planActive ? "Pending" : "Locked"} tone="idle" />}</span>
+                  <span className="mp-quarter-title">{v?.title || (planActive ? "Not created yet" : "After your agreement")}</span>
+                  <small>{v ? fmt(v.scheduled_start) : planActive ? "Your team will schedule it" : "Unlocks after you accept"}</small>
+                </button>
+              );
+            })}
           </div>
-          <button onClick={() => go("Visits")}>View all →</button>
-        </div>
-        <div className="live-quarter-grid">
-          {[1, 2, 3, 4].map((q) => {
-            const v = visits.find(
-              (x: any) =>
-                (x.service_year || 1) === displayedYear && x.quarter === q,
-            );
-            return (
-              <article
-                key={q}
-                className="live-dashboard-link"
-                role="link"
-                tabIndex={0}
-                onClick={() => (v ? openVisit(v) : go("Visits"))}
-                onKeyDown={(event) =>
-                  activate(event, () => (v ? openVisit(v) : go("Visits")))
-                }
-              >
-                <b>Visit {q}</b>
-                <span>
-                  {v?.title || (planActive ? "Not created" : "Locked")}
-                </span>
-                <em>
-                  {v
-                    ? visitStatus(v)
-                    : planActive
-                      ? "Pending"
-                      : "Agreement pending"}
-                </em>
-                <small>
-                  {v
-                    ? fmt(v.scheduled_start)
-                    : planActive
-                      ? `Your ${brand.program_name} team will schedule this visit.`
-                      : "Available after agreement acceptance."}
-                </small>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-    </>
+        </section>
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>Shortcuts</h2></div>
+          <div className="ds-list">
+            {([
+              ["Touch-Ups", "sparkle", "Request a touch-up", "Included with your plan each month"],
+              ["Photos", "photo", "Service photos", "Before and after from every visit"],
+              ["Agreement", "agreement", "Your agreement", "Terms, services and pricing"],
+              ["Inbox", "inbox", "Messages", `Talk to the ${brand.name} team`],
+            ] as [string, IconName, string, string][]).map(([target, icon, t, sub]) => (
+              <button key={t} className="ds-route-pick" onClick={() => go(target === "Agreement" ? "Agreements" : target)}>
+                <span className="ds-icon-tile"><Icon name={icon} size={18} /></span>
+                <span className="ds-item-body"><b>{t}</b><small>{sub}</small></span>
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
   );
 }
 function Visits({
@@ -936,167 +756,120 @@ function Visits({
   property,
   go,
 }: any) {
-  if (selected)
+  const st = (v: any) => {
+    const x = visitStatus(v);
+    return x === "not scheduled" ? "unscheduled" : x;
+  };
+  if (selected) {
+    const services = selected.visit_services || [];
     return (
-      <section>
-        <button className="member-page-back" onClick={() => setSelected(null)}>
-          <i>←</i>
-          <span>All visits</span>
+      <div className="ds-page">
+        <button className="ds-back ds-back-inline" onClick={() => setSelected(null)}>
+          <Icon name="back" size={16} /> All visits
         </button>
-        <article className="live-report">
-          <p>
-            YEAR {selected.service_year || 1} · VISIT {selected.quarter}
-          </p>
-          <h1>{selected.title}</h1>
-          <div className="live-report-meta">
-            <span>
-              <small>STATUS</small>
-              <b>{visitStatus(selected)}</b>
-            </span>
-            <span>
-              <small>DATE</small>
-              <b>{fmt(selected.scheduled_start)}</b>
-            </span>
-            <span>
-              <small>TECHNICIAN</small>
-              <b>{selected.technician_name || "Not assigned"}</b>
-            </span>
-            <span>
-              <small>PROPERTY</small>
-              <b>{property?.address_line1 || "Your property"}</b>
-            </span>
+        <section className="ds-card mp-report-head">
+          <div className="mp-report-title">
+            <div>
+              <p className="mp-eyebrow">Year {selected.service_year || 1} · Visit {selected.quarter}</p>
+              <h1>{selected.title}</h1>
+            </div>
+            <StatusPill status={st(selected)} />
           </div>
-        </article>
-        {selected.preparation_instructions &&
-          !["completed", "cancelled"].includes(selected.status) && (
-            <article className="live-card">
-              <p>BEFORE YOUR VISIT</p>
-              <h2>How to prepare</h2>
-              <span>{selected.preparation_instructions}</span>
-            </article>
-          )}
-        <div className="live-two">
-          <article className="live-card">
-            <p>SERVICE CHECKLIST</p>
-            <h2>
-              {selected.status === "completed"
-                ? "Work completed"
-                : "Planned services"}
-            </h2>
-            {selected.visit_services?.length ? (
-              selected.visit_services.map((s: any) => (
-                <div
-                  className={`live-check ${s.deferred_reason ? "deferred" : ""}`}
-                  key={s.id}
-                >
-                  <i>{s.completed ? "✓" : "○"}</i>
-                  <div>
-                    <span>{s.service_name}</span>
-                    {s.approval_status === "pending" && (
-                      <small>
-                        Pending your approval ·{" "}
-                        {s.price_delta_cents > 0 ? "+" : "−"}$
-                        {(Math.abs(s.price_delta_cents) / 100).toFixed(2)}
-                      </small>
-                    )}
-                    {s.deferred_reason && (
-                      <small>
-                        Moved from an earlier visit: {s.deferred_reason}
-                      </small>
-                    )}
-                    {selected.report_published_at && !s.completed && (
-                      <small>Not completed on this visit</small>
-                    )}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <Empty
-                icon="✓"
-                title="Checklist pending"
-                copy="Your service team has not added services yet."
-              />
-            )}
-          </article>
-          <article className="live-card">
-            <p>TECHNICIAN NOTE</p>
-            <h2>{selected.technician_name || "Your service team"}</h2>
-            <span>
-              {selected.technician_note ||
-                "A service note will appear here when your technician adds one."}
-            </span>
-            {selected.status === "completed" && (
-              <button
-                className="visit-photo-action"
-                onClick={() => go("Photos")}
-              >
-                <i aria-hidden="true">▧</i>
-                <span>View service photos</span>
-                <strong aria-hidden="true">→</strong>
-              </button>
-            )}
-          </article>
-        </div>
-      </section>
-    );
-  return (
-    <section>
-      <Title
-        eyebrow="YOUR VISIT SCHEDULE"
-        title="Visits"
-        copy="Every quarterly visit and service report from your service record."
-      />
-      <div className="live-list">
-        {visits.length ? (
-          visits.map((v: any) => (
-            <article key={v.id}>
-              <div>
-                <b>Visit {v.quarter}</b>
-                <small>
-                  {fmt(v.scheduled_start, { month: "short", day: "numeric" })}
-                </small>
-              </div>
-              <span>
-                <h2>{v.title}</h2>
-                <small>
-                  {v.technician_name || "Technician not assigned"} ·{" "}
-                  {v.visit_services?.length || 0} services
-                </small>
-              </span>
-              <em>{visitStatus(v)}</em>
-              <button onClick={() => setSelected(v)}>View details →</button>
-            </article>
-          ))
-        ) : (
-          <Empty
-            icon="⌁"
-            title="No visits yet"
-            copy="Once your service team creates a visit, it will appear here."
-          />
+          <dl className="ds-kv mp-report-meta">
+            <div><dt>Date</dt><dd>{fmt(selected.scheduled_start, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</dd></div>
+            <div><dt>Arrival</dt><dd>{selected.scheduled_start ? fmt(selected.scheduled_start, { hour: "numeric", minute: "2-digit", hour12: true }) : "To be scheduled"}</dd></div>
+            <div><dt>Technician</dt><dd>{selected.technician_name || "Not assigned yet"}</dd></div>
+            <div><dt>Property</dt><dd>{property?.address_line1 || "Your property"}</dd></div>
+          </dl>
+        </section>
+        {selected.preparation_instructions && !["completed", "cancelled"].includes(selected.status) && (
+          <div className="ds-callout mp-callout">
+            <Icon name="alert" size={16} />
+            <div><b>Before your visit</b><p>{selected.preparation_instructions}</p></div>
+          </div>
         )}
+        <div className="ds-grid-2">
+          <section className="ds-card">
+            <div className="ds-card-head">
+              <h2>{selected.status === "completed" ? "Work completed" : "Planned services"}</h2>
+              <span className="ds-card-meta">{services.filter((x: any) => x.completed).length} of {services.length} done</span>
+            </div>
+            {services.length ? (
+              <div className="ds-list">
+                {services.map((s: any) => (
+                  <div className={`ds-item mp-check ${s.completed ? "done" : ""}`} key={s.id}>
+                    <span className="ds-tick">{s.completed && <Icon name="check" size={14} />}</span>
+                    <span className="ds-item-body">
+                      <b>{s.service_name}</b>
+                      {s.approval_status === "pending" && (
+                        <small className="mp-warn">Waiting for your approval · {s.price_delta_cents > 0 ? "+" : "−"}${(Math.abs(s.price_delta_cents) / 100).toFixed(2)}</small>
+                      )}
+                      {s.deferred_reason && <small>Moved from an earlier visit: {s.deferred_reason}</small>}
+                      {selected.report_published_at && !s.completed && <small className="mp-warn">Not completed on this visit</small>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <Empty icon="check" title="No services listed yet" copy="Your service team hasn't added the checklist for this visit." />
+            )}
+          </section>
+          <section className="ds-card">
+            <div className="ds-card-head"><h2>Note from your technician</h2></div>
+            <div className="ds-card-body">
+              <div className="mp-note-author"><span className="ds-avatar">{initials(selected.technician_name || "Team")}</span><b>{selected.technician_name || "Your service team"}</b></div>
+              <p className="mp-note-text">{selected.technician_note || "Your technician's note will show up here after the visit."}</p>
+              {selected.recommendation_title && (
+                <div className="ds-quote" style={{ marginTop: 14 }}><b>Recommendation</b>{selected.recommendation_title}{selected.recommendation_note ? ` · ${selected.recommendation_note}` : ""}</div>
+              )}
+              {selected.status === "completed" && (
+                <div className="ds-form-actions"><button className="ds-btn" onClick={() => go("Photos")}><Icon name="photo" size={16} /> View photos</button></div>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
+    );
+  }
+  return (
+    <div className="ds-page">
+      <Title title="Visits" copy="Every visit in your plan, with the report from each one." />
+      <section className="ds-card">
+        {visits.length ? (
+          <div className="ds-list">
+            {visits.map((v: any) => (
+              <button key={v.id} className="ds-route-pick mp-visit-row" onClick={() => setSelected(v)}>
+                <span className="mp-date-tile">
+                  <small>{v.scheduled_start ? fmt(v.scheduled_start, { month: "short" }) : "TBD"}</small>
+                  <b>{v.scheduled_start ? fmt(v.scheduled_start, { day: "numeric" }) : "–"}</b>
+                </span>
+                <span className="ds-item-body">
+                  <b>{v.title}</b>
+                  <small>Visit {v.quarter} · {v.technician_name || "Technician not assigned"} · {v.visit_services?.length || 0} services</small>
+                </span>
+                <StatusPill status={st(v)} />
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <Empty icon="calendar" title="No visits yet" copy="Once your service team creates a visit, it will appear here." />
+        )}
+      </section>
       <ServiceMovementHistory memberId={memberId} visits={visits} memberView />
-    </section>
+    </div>
   );
 }
 function Photos({ photos }: any) {
   return (
-    <section>
-      <Title
-        eyebrow="YOUR PROPERTY, DOCUMENTED"
-        title="Photos"
-        copy="Private service photos organized by quarterly visit and touch-up."
-      />
+    <div className="ds-page">
+      <Title title="Photos" copy="Before and after photos from every visit and touch-up." />
       {photos.length ? (
         <MemberPhotos photos={photos} />
       ) : (
-        <Empty
-          icon="▧"
-          title="No service photos yet"
-          copy="Before-and-after photos will appear after your service team uploads them."
-        />
+        <section className="ds-card"><Empty icon="photo" title="No photos yet" copy="Photos show up here after your service team uploads them." /></section>
       )}
-    </section>
+    </div>
   );
 }
 function MemberPhoto({ photo }: any) {
@@ -1175,128 +948,80 @@ function TouchUps({ member, requests, reload, show }: any) {
     show("Touch-up request submitted.");
     void reload();
   };
+  const money = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
   return (
-    <section>
-      <div className="live-title-action">
-        <Title
-          eyebrow="MEMBER PRIORITY"
-          title="Touch-Ups"
-          copy={
-            used
-              ? `This month's included touch-up is in use. Your next one is available ${nextMonthLabel}.`
-              : "One included priority touch-up is available each calendar month."
-          }
-        />
-        <button
-          disabled={used}
-          title={
-            used
-              ? "This month’s touch-up benefit is already in use."
-              : undefined
-          }
-          onClick={() => setOpen(!open)}
-        >
-          {used ? "Monthly benefit used" : "+ New request"}
-        </button>
-      </div>
+    <div className="ds-page">
+      <Title
+        title="Touch-ups"
+        copy={used ? `This month's included touch-up is in use. Your next one opens ${nextMonthLabel}.` : "Your plan includes one touch-up each month for small things between visits."}
+        actions={
+          <button className="ds-btn ds-btn-primary" disabled={used} title={used ? "This month's touch-up is already in use." : undefined} onClick={() => setOpen(!open)}>
+            {used ? "Used this month" : <><Icon name="plus" size={16} /> Request a touch-up</>}
+          </button>
+        }
+      />
+      <section className="ds-card mp-benefit">
+        <span className={`ds-icon-tile ${used ? "" : "mp-tile-ok"}`}><Icon name={used ? "calendar" : "sparkle"} size={18} /></span>
+        <span className="ds-item-body"><b>{used ? "Monthly touch-up used" : "1 touch-up available this month"}</b><small>{used ? `Next one available ${nextMonthLabel}.` : "Tell us what you noticed and when works for you."}</small></span>
+      </section>
       {open && !used && (
-        <form className="live-form" onSubmit={submit}>
-          <label>
-            Issue type
-            <select
-              value={form.issue_type}
-              onChange={(e) => setForm({ ...form, issue_type: e.target.value })}
-            >
-              {[
-                "Green algae",
-                "Spider webs",
-                "Dirty siding",
-                "Window issue",
-                "Gutter issue",
-                "Patio / porch",
-                "Other",
-              ].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
-          <label className="wide">
-            What did you notice?
-            <textarea
-              required
-              rows={4}
-              value={form.description}
-              onChange={(e) =>
-                setForm({ ...form, description: e.target.value })
-              }
-            />
-          </label>
-          <label>
-            Preferred days
-            <select
-              value={form.preferred_day}
-              onChange={(e) =>
-                setForm({ ...form, preferred_day: e.target.value })
-              }
-            >
-              <option>Weekdays</option>
-              <option>Weekends</option>
-              <option>Either</option>
-            </select>
-          </label>
-          <label>
-            Preferred time
-            <select
-              value={form.preferred_time}
-              onChange={(e) =>
-                setForm({ ...form, preferred_time: e.target.value })
-              }
-            >
-              <option>Morning</option>
-              <option>Afternoon</option>
-              <option>Anytime</option>
-            </select>
-          </label>
-          <button>Submit request →</button>
-        </form>
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>New touch-up request</h2></div>
+          <form className="ds-card-body" onSubmit={submit}>
+            <div className="ds-form-grid">
+              <label className="ds-field wide">What needs attention?
+                <select value={form.issue_type} onChange={(e) => setForm({ ...form, issue_type: e.target.value })}>
+                  {["Green algae", "Spider webs", "Dirty siding", "Window issue", "Gutter issue", "Patio / porch", "Other"].map((x) => <option key={x}>{x}</option>)}
+                </select>
+              </label>
+              <label className="ds-field wide">Tell us more
+                <textarea required rows={4} placeholder="e.g. Green spots on the north side of the deck" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              </label>
+              <label className="ds-field">Best days
+                <select value={form.preferred_day} onChange={(e) => setForm({ ...form, preferred_day: e.target.value })}>
+                  <option>Weekdays</option><option>Weekends</option><option>Either</option>
+                </select>
+              </label>
+              <label className="ds-field">Best time
+                <select value={form.preferred_time} onChange={(e) => setForm({ ...form, preferred_time: e.target.value })}>
+                  <option>Morning</option><option>Afternoon</option><option>Anytime</option>
+                </select>
+              </label>
+            </div>
+            <div className="ds-form-actions">
+              <button type="button" className="ds-btn ds-btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
+              <button className="ds-btn ds-btn-primary">Send request</button>
+            </div>
+          </form>
+        </section>
       )}
-      <div className="live-list">
+      <section className="ds-card">
+        <div className="ds-card-head"><h2>Your requests</h2><span className="ds-card-meta">{requests.length}</span></div>
         {requests.length ? (
-          requests.map((r: any) => (
-            <article key={r.id}>
-              <div>
-                <b>✦</b>
-                <small>
-                  {fmt(r.created_at, { month: "short", day: "numeric" })}
-                </small>
+          <div className="ds-list">
+            {requests.map((r: any) => (
+              <div className="ds-item mp-touch-row" key={r.id}>
+                <span className="mp-date-tile"><small>{fmt(r.created_at, { month: "short" })}</small><b>{fmt(r.created_at, { day: "numeric" })}</b></span>
+                <span className="ds-item-body">
+                  <b>{r.issue_type}</b>
+                  {r.description && <small>{r.description}</small>}
+                  {r.member_note && <small className="mp-update">Update from your team: {r.member_note}</small>}
+                  <small>
+                    {r.status === "paid_service_recommended"
+                      ? `Paid service recommended${r.recommended_price != null ? `: ${money(Number(r.recommended_price))}` : ""}`
+                      : r.consumes_benefit === false ? "Not counted toward your monthly touch-up" : "Included in your plan"}
+                    {r.assigned_staff_name ? ` · ${r.assigned_staff_name}` : ""}
+                  </small>
+                </span>
+                <StatusPill status={r.status} />
               </div>
-              <span>
-                <h2>{r.issue_type}</h2>
-                <small>{r.description}</small>
-                {r.member_note && <small>Update: {r.member_note}</small>}
-                {r.assigned_staff_name && (
-                  <small>Assigned to {r.assigned_staff_name}</small>
-                )}
-                <small>
-                  {r.status === "paid_service_recommended"
-                    ? `Paid service recommended${r.recommended_price != null ? `: ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(r.recommended_price))}` : ""}`
-                    : r.consumes_benefit === false
-                      ? "Not counted toward your monthly touch-up"
-                      : "Included in your plan"}
-                </small>
-              </span>
-              <em>{r.status.replaceAll("_", " ")}</em>
-            </article>
-          ))
+            ))}
+          </div>
         ) : (
-          <Empty
-            icon="✦"
-            title="No touch-up requests"
-            copy="Use your monthly touch-up whenever a small exterior issue appears."
-          />
+          <Empty icon="sparkle" title="No requests yet" copy="Spot something small between visits? Request a touch-up and we'll take care of it." />
         )}
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
 function Home({ member, visits, touches, go }: any) {
@@ -1322,147 +1047,74 @@ function Home({ member, visits, touches, go }: any) {
             : score > 0
               ? "Needs attention"
               : "Not assessed";
+  const tone = score >= 75 ? "ok" : score >= 60 ? "warn" : score > 0 ? "bad" : "idle";
+  const list = areas.length ? areas : ["Siding", "Roof", "Gutters", "Concrete", "Windows", "Deck / Fence"].map((label) => ({ id: label, label, score: null, note: "" }));
   return (
-    <section>
-      <Title
-        eyebrow="YOUR PROPERTY"
-        title="My Home"
-        copy="Your live property, Home Health assessment, and maintenance record."
-      />
-      <article className="live-property member-home-card">
-        <i>⌂</i>
-        <div>
-          <small>PRIMARY PROPERTY</small>
-          <h2>{p?.address_line1 || "Property pending"}</h2>
-          <p>
-            {p
-              ? `${p.city}, ${p.state} ${p.postal_code}`
-              : "Contact your service team to complete your property."}
-          </p>
-          <span>
-            {m?.plan_name || "Service plan"} · Member since{" "}
-            {fmt(m?.started_on, { month: "long", year: "numeric" })}
-          </span>
-        </div>
-        <strong>
-          {score || "—"}
-          <small>HOME HEALTH</small>
-        </strong>
-      </article>
-      <section className="member-health-card">
-        <div className="member-health-summary">
-          <div
-            className="member-health-ring"
-            style={{ "--score": score } as React.CSSProperties}
-          >
-            <strong>{score || "—"}</strong>
-            <small>/100</small>
+    <div className="ds-page">
+      <Title title="Home health" copy="How your home's exterior is doing, area by area, from your latest assessment." />
+      <div className="mp-health">
+        <section className="ds-card">
+          <div className="ds-card-body ds-health-overall">
+            <div className={`ds-ring ds-ring-${tone}`} style={{ "--score": score } as React.CSSProperties}><span><strong>{score || "—"}</strong><small>of 100</small></span></div>
+            <b className="ds-health-rating">{rating}</b>
+            <p className="ds-note">{p?.health_summary || "Your service team adds a summary after inspecting your home."}</p>
           </div>
-          <div>
-            <p>HOME HEALTH ASSESSMENT</p>
-            <h2>{rating}</h2>
-            <span>
-              {p?.health_summary ||
-                "Your service team will add an assessment summary after inspecting your property."}
-            </span>
-          </div>
-        </div>
-        <div className="member-health-areas">
-          {areas.length
-            ? areas.map((a: any) => (
-                <div key={a.id}>
-                  <span>
-                    <b>{a.label}</b>
-                    <em>{a.score}</em>
-                  </span>
-                  <i>
-                    <u style={{ width: `${a.score}%` }} />
-                  </i>
-                  <small>{a.note || `${a.label} condition score`}</small>
-                </div>
-              ))
-            : [
-                "Siding",
-                "Roof",
-                "Gutters",
-                "Concrete",
-                "Windows",
-                "Deck / Fence",
-              ].map((label) => (
-                <div className="preview" key={label}>
-                  <span>
-                    <b>{label}</b>
-                    <em>—</em>
-                  </span>
-                  <i />
-                  <small>Awaiting assessment</small>
-                </div>
-              ))}
-        </div>
-      </section>
-      <div className="live-two">
-        <article className="live-card member-property-details">
-          <p>PROPERTY DETAILS</p>
-          <dl>
-            <div>
-              <dt>Estimated size</dt>
-              <dd>
-                {p?.square_feet
-                  ? p.square_feet.toLocaleString() + " sq. ft."
-                  : "Not recorded"}
-              </dd>
-            </div>
-            <div>
-              <dt>Access notes</dt>
-              <dd>{p?.access_notes || "None"}</dd>
-            </div>
-            <div>
-              <dt>Plan status</dt>
-              <dd>{m?.status || member.status}</dd>
-            </div>
-          </dl>
-        </article>
-        <article className="live-card watch-card-live">
-          <p>THINGS WE’RE WATCHING</p>
-          <h2>{p?.watch_title || "Nothing urgent"}</h2>
-          <span>
-            {p?.watch_note ||
-              "Your service team will publish property observations here."}
-          </span>
-          <button onClick={() => go("Touch-Ups")}>View touch-ups →</button>
-        </article>
-      </div>
-      <section className="live-card">
-        <p>MAINTENANCE TIMELINE</p>
-        <h2>Recorded visits</h2>
-        {visits.length ? (
-          visits
-            .slice()
-            .reverse()
-            .map((v: any) => (
-              <div className="live-timeline" key={v.id}>
-                <b>
-                  Y{v.service_year || 1} · V{v.quarter}
-                </b>
-                <span>
-                  <strong>{v.title}</strong>
-                  <small>
-                    {fmt(v.scheduled_start)} · {v.visit_services?.length || 0}{" "}
-                    services
-                  </small>
-                </span>
-                <em>{visitStatus(v)}</em>
+        </section>
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>By area</h2></div>
+          <div className="ds-list">
+            {list.map((a: any) => (
+              <div className="ds-item mp-area" key={a.id}>
+                <span className="mp-area-top"><b>{a.label}</b><span className={`ds-area-score ${a.score == null ? "" : a.score >= 75 ? "ok" : a.score >= 60 ? "warn" : a.score > 0 ? "bad" : ""}`}>{a.score ?? "—"}</span></span>
+                <span className="mp-bar"><i style={{ width: `${a.score || 0}%` }} /></span>
+                <small>{a.note || (a.score == null ? "Waiting for assessment" : "")}</small>
               </div>
-            ))
+            ))}
+          </div>
+        </section>
+      </div>
+      <div className="ds-grid-2">
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>Your property</h2></div>
+          <div className="ds-card-body">
+            <div className="mp-property"><span className="ds-icon-tile"><Icon name="home" size={18} /></span><span className="ds-item-body"><b>{p?.address_line1 || "Property not added yet"}</b><small>{p ? `${p.city}, ${p.state} ${p.postal_code}` : "Contact your service team to add it."}</small></span></div>
+            <dl className="ds-kv" style={{ marginTop: 16 }}>
+              <div><dt>Plan</dt><dd>{m?.plan_name || "Service plan"}</dd></div>
+              <div><dt>Member since</dt><dd>{m?.started_on ? fmt(m.started_on, { month: "long", year: "numeric" }) : "—"}</dd></div>
+              <div><dt>Size</dt><dd>{p?.square_feet ? p.square_feet.toLocaleString() + " sq ft" : "Not recorded"}</dd></div>
+              <div><dt>Access notes</dt><dd>{p?.access_notes || "None"}</dd></div>
+            </dl>
+          </div>
+        </section>
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>Something we&apos;re watching</h2></div>
+          <div className="ds-card-body">
+            <b className="mp-watch-title">{p?.watch_title || "Nothing urgent right now"}</b>
+            <p className="ds-note">{p?.watch_note || "If your technician spots something to keep an eye on, it shows up here."}</p>
+            <div className="ds-form-actions"><button className="ds-btn" onClick={() => go("Touch-Ups")}>Request a touch-up</button></div>
+          </div>
+        </section>
+      </div>
+      <section className="ds-card">
+        <div className="ds-card-head"><h2>Maintenance history</h2><span className="ds-card-meta">{visits.length} visit{visits.length === 1 ? "" : "s"}</span></div>
+        {visits.length ? (
+          <div className="ds-list">
+            {visits.slice().reverse().map((v: any) => {
+              const x = visitStatus(v);
+              return (
+                <div className="ds-item" key={v.id}>
+                  <span className="ds-step">{v.quarter}</span>
+                  <span className="ds-item-body"><b>{v.title}</b><small>{fmt(v.scheduled_start)} · {v.visit_services?.length || 0} services</small></span>
+                  <StatusPill status={x === "not scheduled" ? "unscheduled" : x} />
+                </div>
+              );
+            })}
+          </div>
         ) : (
-          <Empty
-            icon="⌁"
-            title="No maintenance history"
-            copy="Completed visits will build your property timeline."
-          />
+          <Empty icon="calendar" title="No history yet" copy="Completed visits build your home's maintenance record." />
         )}
       </section>
-    </section>
+    </div>
   );
 }
 function Rewards({ brand, member, referrals, rewards, show }: any) {
@@ -1478,84 +1130,58 @@ function Rewards({ brand, member, referrals, rewards, show }: any) {
     show("Referral link copied.");
   };
   return (
-    <section>
-      <Title
-        eyebrow="MEMBER PERKS"
-        title="Rewards"
-        copy="Automatic member-only savings plus one free month for every verified referral."
-      />
-      <div className="live-kpis">
-        <article>
-          <small>VERIFIED REFERRALS</small>
-          <b>{m?.referrals_verified || 0}</b>
-        </article>
-        <article>
-          <small>FREE MONTHS EARNED</small>
-          <b>{m?.free_months_earned || 0}</b>
-        </article>
-        <article>
-          <small>AVAILABLE REWARDS</small>
-          <b>{rewards.length}</b>
-          <span>from your current plan</span>
-        </article>
-        <article>
-          <small>BIRTHDAY MONTH</small>
-          <b>{member.birth_month ? "SET" : "—"}</b>
-          <span>{birthday}</span>
-        </article>
+    <div className="ds-page">
+      <Title title="Rewards" copy="Member perks, plus a free month for every neighbor you refer who joins." />
+      <div className="ds-stats">
+        <Stat label="Referrals that joined" value={m?.referrals_verified || 0} />
+        <Stat label="Free months earned" value={m?.free_months_earned || 0} tone="ok" />
+        <Stat label="Member perks" value={rewards.length} sub="With your plan" />
+        <Stat label="Birthday month" value={member.birth_month ? birthday : "—"} sub={member.birth_month ? "Set" : "Add it in Settings"} />
       </div>
-      <article className="live-card">
-        <p>BUILT-IN REWARDS</p>
-        <h2>Included with every active membership</h2>
-        <div className="reward-perks">
+      <section className="ds-card mp-refer">
+        <div className="mp-refer-copy">
+          <span className="ds-icon-tile"><Icon name="gift" size={18} /></span>
+          <span className="ds-item-body"><b>Share your link</b><small>When a neighbor signs up with it, you get a free month.</small></span>
+        </div>
+        <div className="mp-refer-link">
+          <input readOnly aria-label="Your referral link" value={link} onFocus={(e) => e.currentTarget.select()} />
+          <button className="ds-btn ds-btn-primary" onClick={copy}>Copy link</button>
+        </div>
+      </section>
+      <div className="ds-grid-2">
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>Your member perks</h2></div>
           {rewards.length ? (
-            rewards.map((reward: string, index: number) => (
-              <div key={`${reward}-${index}`}>
-                <b>☆ {reward}</b>
-                <span>Included with your active membership.</span>
-              </div>
-            ))
+            <div className="ds-list">
+              {rewards.map((reward: string, index: number) => (
+                <div className="ds-item" key={`${reward}-${index}`}>
+                  <span className="ds-icon-tile"><Icon name="check" size={16} /></span>
+                  <span className="ds-item-body"><b>{reward}</b><small>Included while your plan is active</small></span>
+                </div>
+              ))}
+            </div>
           ) : (
-            <div>
-              <b>No rewards are currently listed</b>
-              <span>
-                Your service team will publish new member rewards here.
-              </span>
-            </div>
+            <Empty icon="gift" title="No perks listed yet" copy="Your service team will add member perks here." />
           )}
-        </div>
-      </article>
-      <article className="live-card">
-        <p>YOUR REFERRAL LINK</p>
-        <h2>Share with a neighbor</h2>
-        <div className="live-link">
-          <span>{link}</span>
-          <button onClick={copy}>Copy link</button>
-        </div>
-      </article>
-      <article className="live-card">
-        <p>REFERRAL HISTORY</p>
-        <h2>{referrals.length} recorded referrals</h2>
-        {referrals.length ? (
-          referrals.map((r: any) => (
-            <div className="live-timeline" key={r.id}>
-              <b>{r.status === "verified" ? "✓" : "○"}</b>
-              <span>
-                <strong>{r.referred_name}</strong>
-                <small>{r.referred_email || fmt(r.created_at)}</small>
-              </span>
-              <em>{r.status}</em>
+        </section>
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>Your referrals</h2><span className="ds-card-meta">{referrals.length}</span></div>
+          {referrals.length ? (
+            <div className="ds-list">
+              {referrals.map((r: any) => (
+                <div className="ds-item" key={r.id}>
+                  <span className="ds-avatar">{initials(r.referred_name || "?")}</span>
+                  <span className="ds-item-body"><b>{r.referred_name}</b><small>{r.referred_email || fmt(r.created_at)}</small></span>
+                  <StatusPill status={r.status} />
+                </div>
+              ))}
             </div>
-          ))
-        ) : (
-          <Empty
-            icon="☆"
-            title="No referrals yet"
-            copy="Share your personal link to start earning free months."
-          />
-        )}
-      </article>
-    </section>
+          ) : (
+            <Empty icon="gift" title="No referrals yet" copy="Share your link to start earning free months." />
+          )}
+        </section>
+      </div>
+    </div>
   );
 }
 function Profile({ member, onChange, show, signOut }: any) {
@@ -1614,110 +1240,51 @@ function Profile({ member, onChange, show, signOut }: any) {
     show("Profile saved.");
   };
   return (
-    <section>
-      <Title
-        eyebrow="MEMBER ACCOUNT"
-        title="Settings"
-        copy="Manage your profile, notifications, property access, and password."
-      />
-      <form className="live-form" onSubmit={save}>
-        <label>
-          First name
-          <input
-            required
-            value={form.first_name}
-            onChange={(e) => setForm({ ...form, first_name: e.target.value })}
-          />
-        </label>
-        <label>
-          Last name
-          <input
-            required
-            value={form.last_name}
-            onChange={(e) => setForm({ ...form, last_name: e.target.value })}
-          />
-        </label>
-        <label>
-          Email
-          <input disabled value={member.email} />
-        </label>
-        <label>
-          Phone
-          <input
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-          />
-        </label>
-        <label>
-          Birthday month
-          <select
-            value={form.birth_month}
-            onChange={(e) => setForm({ ...form, birth_month: e.target.value })}
-          >
-            <option value="">Choose month</option>
-            {Array.from({ length: 12 }, (_, i) => (
-              <option value={i + 1} key={i}>
-                {new Date(2026, i).toLocaleDateString("en-US", {
-                  month: "long",
-                })}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="wide">
-          Property access notes
-          <textarea
-            rows={4}
-            value={form.access_notes}
-            onChange={(e) => setForm({ ...form, access_notes: e.target.value })}
-          />
-        </label>
-        <label className="live-check-option">
-          <input
-            type="checkbox"
-            checked={form.notification_email}
-            onChange={(e) =>
-              setForm({ ...form, notification_email: e.target.checked })
-            }
-          />{" "}
-          Email notifications
-        </label>
-        <div className="settings-password wide">
-          <p>SECURITY</p>
-          <h2>Set or change password</h2>
-          <span>
-            Use at least 8 characters. After saving, you can sign in with your
-            email and password.
-          </span>
-          <div>
-            <label>
-              New password
-              <input
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+    <form className="ds-page" onSubmit={save}>
+      <Title title="Settings" copy="Your details, notifications, home access notes and password." />
+      <div className="ds-grid-2">
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>Your details</h2></div>
+          <div className="ds-card-body"><div className="ds-form-grid">
+            <label className="ds-field">First name<input required value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} /></label>
+            <label className="ds-field">Last name<input required value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} /></label>
+            <label className="ds-field wide">Email<input disabled value={member.email} /></label>
+            <label className="ds-field">Phone<input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+            <label className="ds-field">Birthday month
+              <select value={form.birth_month} onChange={(e) => setForm({ ...form, birth_month: e.target.value })}>
+                <option value="">Choose a month</option>
+                {Array.from({ length: 12 }, (_, i) => <option value={i + 1} key={i}>{new Date(2026, i).toLocaleDateString("en-US", { month: "long" })}</option>)}
+              </select>
             </label>
-            <label>
-              Confirm password
-              <input
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-              />
-            </label>
-          </div>
+          </div></div>
+        </section>
+        <div className="ds-stack">
+          <section className="ds-card">
+            <div className="ds-card-head"><h2>Your home</h2></div>
+            <div className="ds-card-body">
+              <label className="ds-field">Access notes for your technician
+                <textarea rows={4} placeholder="Gate code, pets, where to park…" value={form.access_notes} onChange={(e) => setForm({ ...form, access_notes: e.target.value })} />
+              </label>
+              <label className="ds-check" style={{ marginTop: 14 }}>
+                <input type="checkbox" checked={form.notification_email} onChange={(e) => setForm({ ...form, notification_email: e.target.checked })} />
+                Email me about visits and updates
+              </label>
+            </div>
+          </section>
+          <section className="ds-card">
+            <div className="ds-card-head"><h2>Password</h2><span className="ds-card-meta">At least 8 characters</span></div>
+            <div className="ds-card-body"><div className="ds-form-grid">
+              <label className="ds-field">New password<input type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+              <label className="ds-field">Confirm password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} /></label>
+            </div></div>
+          </section>
         </div>
-        <button disabled={saving}>{saving ? "Saving…" : "Save profile"}</button>
-        <button type="button" className="secondary" onClick={signOut}>
-          Sign out
-        </button>
-      </form>
-    </section>
+      </div>
+      <div className="ds-card ds-card-foot ds-health-save">
+        <button type="button" className="ds-btn ds-btn-ghost" onClick={signOut}><Icon name="signout" size={16} /> Sign out</button>
+        <button className="ds-btn ds-btn-primary" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button>
+      </div>
+    </form>
   );
 }
 function Notices({ items, close, reload }: any) {
@@ -1730,46 +1297,27 @@ function Notices({ items, close, reload }: any) {
     void reload();
   };
   return (
-    <>
-      <button
-        className="live-backdrop"
-        aria-label="Close notifications"
-        onClick={close}
-      />
-      <aside
-        className="live-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="notifications-title"
-      >
-        <div>
-          <p>UPDATES</p>
-          <h2 id="notifications-title">Notifications</h2>
-          <button aria-label="Close notifications" onClick={close}>
-            ×
-          </button>
+    <div className="ds-drawer-layer">
+      <button className="ds-modal-backdrop" aria-label="Close notifications" onClick={close} />
+      <aside className="ds-drawer" role="dialog" aria-modal="true" aria-labelledby="notifications-title">
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close notifications" onClick={close}><Icon name="close" size={18} /></button>
+        <div className="ds-drawer-body">
+          <div className="ds-drawer-head"><h2 id="notifications-title">Notifications</h2></div>
+          {items.length ? (
+            <div className="ds-list ds-bordered">
+              {items.map((n: any) => (
+                <button className={`ds-route-pick mp-notice ${n.read_at ? "" : "unread"}`} key={n.id} onClick={() => mark(n)}>
+                  <span className="mp-dot" aria-hidden="true" />
+                  <span className="ds-item-body"><b>{n.title}</b><small>{n.body}</small><small>{fmt(n.created_at)}</small></span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Empty icon="alert" title="You're all caught up" copy="Updates about your visits and requests show up here." />
+          )}
         </div>
-        {items.length ? (
-          items.map((n: any) => (
-            <button className="live-notice" key={n.id} onClick={() => mark(n)}>
-              <i>{n.read_at ? "✓" : "●"}</i>
-              <span>
-                <b>{n.title}</b>
-                <small>
-                  {n.body} · {fmt(n.created_at)}
-                </small>
-              </span>
-            </button>
-          ))
-        ) : (
-          <Empty
-            icon="♢"
-            title="No notifications"
-            copy="Updates will appear here."
-          />
-        )}
       </aside>
-    </>
+    </div>
   );
 }
 function MemberInbox({ member, items, reload, show }: any) {
@@ -1789,54 +1337,27 @@ function MemberInbox({ member, items, reload, show }: any) {
     void reload();
   };
   return (
-    <section className="member-inbox-page">
-      <Title
-        eyebrow="DIRECT SUPPORT"
-        title="Inbox"
-        copy="Text your service team and keep every reply in one place."
-      />
-      <div className="member-inbox-thread">
-        {items.length ? (
-          items.map((message: any) => (
-            <article
-              key={message.id}
-              className={message.sender_type === "member" ? "mine" : "theirs"}
-            >
-              <p>{message.body}</p>
-              <small>
-                {message.sender_type === "member" ? "You" : "Service team"} ·{" "}
-                {fmt(message.created_at, {
-                  month: "short",
-                  day: "numeric",
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}
-              </small>
-            </article>
-          ))
-        ) : (
-          <Empty
-            icon="◌"
-            title="Start a conversation"
-            copy="Send your service team a message whenever you need help."
-          />
-        )}
-      </div>
-      <form onSubmit={send}>
-        <textarea
-          aria-label="Text your service team"
-          rows={3}
-          maxLength={1600}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Write a message…"
-        />
-        <div>
-          <span>{text.length}/1600</span>
-          <button disabled={!text.trim()}>Send message →</button>
+    <div className="ds-page">
+      <Title title="Messages" copy="Talk to your service team. Every reply stays here." />
+      <section className="ds-card mp-chat">
+        <div className="ds-thread">
+          {items.length ? (
+            items.map((message: any) => (
+              <div key={message.id} className={message.sender_type === "member" ? "ds-bubble ds-bubble-out" : "ds-bubble"}>
+                {message.body}
+                <small>{message.sender_type === "member" ? "You" : "Service team"} · {fmt(message.created_at, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</small>
+              </div>
+            ))
+          ) : (
+            <Empty icon="inbox" title="Start a conversation" copy="Send your service team a message whenever you need something." />
+          )}
         </div>
-      </form>
-    </section>
+        <form className="ds-composer ds-composer-sms" onSubmit={send}>
+          <textarea aria-label="Message your service team" rows={2} maxLength={1600} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a message…" />
+          <div className="ds-composer-foot"><span className="ds-note">{text.length}/1600</span><button className="ds-btn ds-btn-primary" disabled={!text.trim()}>Send</button></div>
+        </form>
+      </section>
+    </div>
   );
 }
 function Messages({ member, session, items, close, reload, show }: any) {
@@ -1856,62 +1377,28 @@ function Messages({ member, session, items, close, reload, show }: any) {
     void reload();
   };
   return (
-    <>
-      <button
-        className="live-backdrop"
-        aria-label="Close Concierge"
-        onClick={close}
-      />
-      <aside
-        className="live-panel live-message-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="concierge-title"
-      >
-        <div>
-          <p>MEMBER SUPPORT</p>
-          <h2 id="concierge-title">Concierge</h2>
-          <button aria-label="Close Concierge" onClick={close}>
-            ×
-          </button>
-        </div>
-        <section>
+    <div className="ds-drawer-layer">
+      <button className="ds-modal-backdrop" aria-label="Close messages" onClick={close} />
+      <aside className="ds-drawer mp-chat-drawer" role="dialog" aria-modal="true" aria-labelledby="concierge-title">
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close messages" onClick={close}><Icon name="close" size={18} /></button>
+        <div className="ds-drawer-head mp-chat-head"><h2 id="concierge-title">Message your team</h2><p>Replies show up here and under Messages.</p></div>
+        <div className="ds-thread">
           {items.length ? (
             items.map((m: any) => (
-              <article
-                className={m.sender_type === "member" ? "mine" : "theirs"}
-                key={m.id}
-              >
+              <div className={m.sender_type === "member" ? "ds-bubble ds-bubble-out" : "ds-bubble"} key={m.id}>
                 {m.body}
-                <small>
-                  {fmt(m.created_at, {
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
-                </small>
-              </article>
+                <small>{fmt(m.created_at, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</small>
+              </div>
             ))
           ) : (
-            <Empty
-              icon="◌"
-              title="Start a conversation"
-              copy="Send your service team a message whenever you need help."
-            />
+            <Empty icon="inbox" title="Start a conversation" copy="Send your service team a message whenever you need something." />
           )}
-        </section>
-        <form onSubmit={send}>
-          <textarea
-            aria-label="Message to the service team"
-            rows={3}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Write a message…"
-          />
-          <button>Send →</button>
+        </div>
+        <form className="ds-composer" onSubmit={send}>
+          <textarea aria-label="Message to the service team" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a message…" />
+          <button className="ds-btn ds-btn-primary" disabled={!text.trim()}>Send</button>
         </form>
       </aside>
-    </>
+    </div>
   );
 }

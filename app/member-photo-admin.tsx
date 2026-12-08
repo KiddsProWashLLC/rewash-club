@@ -1,4 +1,6 @@
 "use client";
+import { Icon } from "./theme/icons";
+import { Card, Empty } from "./theme/ui";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import PhotoLightbox from "./photo-lightbox";
@@ -52,8 +54,8 @@ export default function MemberPhotoAdmin({
       [1, 2, 3, 4]
         .map((q) => ({
           key: `q${q}`,
-          title: `Quarter ${q}`,
-          copy: visitByQuarter(q)?.title || "Visit not created",
+          title: visitByQuarter(q)?.title || `Visit ${q}`,
+          copy: visitByQuarter(q)?.scheduled_start ? new Date(visitByQuarter(q).scheduled_start).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Visit not created",
           items: photos.filter(
             (p: any) => p.visit_id === visitByQuarter(q)?.id,
           ),
@@ -61,7 +63,7 @@ export default function MemberPhotoAdmin({
         .concat([
           {
             key: "touchups",
-            title: "Touch-Ups",
+            title: "Touch-ups",
             copy: "Monthly touch-up service photos",
             items: photos.filter((p: any) => p.touchup_id),
           },
@@ -125,91 +127,77 @@ export default function MemberPhotoAdmin({
     if (!error) await reload();
   };
   return (
-    <article className="workspace-card photo-record-manager">
-      <div className="workspace-heading">
-        <div>
-          <p className="eyebrow">SERVICE PHOTO RECORD</p>
-          <h2>Quarterly visits & touch-ups</h2>
-          <span>
-            Choose the visit, select one or several photos, and they upload
-            together.
-          </span>
+    <div className="ds-page" style={{ gap: 16 }}>
+      <Card title="Add photos" meta="Pick where they belong, then choose one or several photos.">
+        <div className="ds-card-body ds-upload-form">
+          <label className="ds-field">
+            Attach to
+            <select value={target} onChange={(e) => setTarget(e.target.value)}>
+              {[1, 2, 3, 4].map((q) => (
+                <option key={q} value={`q${q}`}>
+                  Visit {q} · {visitByQuarter(q)?.title || "not created yet"}
+                </option>
+              ))}
+              <optgroup label="Touch-ups">
+                {touchups.length ? (
+                  touchups.map((t: any) => (
+                    <option key={t.id} value={`touch:${t.id}`}>
+                      {t.issue_type} ·{" "}
+                      {new Date(t.created_at).toLocaleDateString()}
+                    </option>
+                  ))
+                ) : (
+                  <option disabled>No touch-up requests</option>
+                )}
+              </optgroup>
+            </select>
+          </label>
+          <label className="ds-field">
+            Photo type
+            <select value={stage} onChange={(e) => setStage(e.target.value)}>
+              <option value="before">Before</option>
+              <option value="after">After</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label className="ds-field ds-upload-note">
+            Note <small>Optional, added to every selected photo</small>
+            <input
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </label>
+          <label className={`ds-btn ds-btn-primary ds-file-btn ${uploading ? "is-disabled" : ""}`}>
+            <Icon name="photo" size={16} />
+            {uploading ? "Uploading…" : "Choose photos"}
+            <input
+              type="file"
+              accept="image/*,.heic,.heif"
+              multiple
+              disabled={uploading}
+              onChange={upload}
+            />
+          </label>
         </div>
-      </div>
-      <div className="photo-upload-form">
-        <label>
-          1. Attach to
-          <select value={target} onChange={(e) => setTarget(e.target.value)}>
-            {[1, 2, 3, 4].map((q) => (
-              <option key={q} value={`q${q}`}>
-                Q{q} · {visitByQuarter(q)?.title || "visit not created"}
-              </option>
-            ))}
-            <optgroup label="Touch-Ups">
-              {touchups.length ? (
-                touchups.map((t: any) => (
-                  <option key={t.id} value={`touch:${t.id}`}>
-                    {t.issue_type} ·{" "}
-                    {new Date(t.created_at).toLocaleDateString()}
-                  </option>
-                ))
-              ) : (
-                <option disabled>No touch-up requests</option>
-              )}
-            </optgroup>
-          </select>
-        </label>
-        <label>
-          2. Photo type
-          <select value={stage} onChange={(e) => setStage(e.target.value)}>
-            <option value="before">Before</option>
-            <option value="after">After</option>
-            <option value="other">Other</option>
-          </select>
-        </label>
-        <label className="photo-description">
-          3. Note (optional)
-          <textarea
-            rows={2}
-            placeholder="Add one note to all selected photos…"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
-        <label
-          className={`primary upload-button ${uploading ? "disabled" : ""}`}
-        >
-          {uploading ? "Uploading photos…" : "4. Choose photos"}
-          <input
-            type="file"
-            accept="image/*,.heic,.heif"
-            multiple
-            disabled={uploading}
-            onChange={upload}
-          />
-        </label>
-      </div>
+      </Card>
       {groups.map((group: any) => (
-        <section className="photo-record-section" key={group.key}>
-          <div>
-            <h3>{group.title}</h3>
-            <span>
-              {group.copy} · {group.items.length} photo
-              {group.items.length === 1 ? "" : "s"}
-            </span>
-          </div>
-          <div className="admin-photo-grid">
-            {group.items.length ? (
-              group.items.map((p: any) => (
+        <Card
+          key={group.key}
+          title={group.title}
+          meta={`${group.copy} · ${group.items.length} photo${group.items.length === 1 ? "" : "s"}`}
+        >
+          {group.items.length ? (
+            <div className="ds-photo-grid">
+              {group.items.map((p: any) => (
                 <AdminPhoto key={p.id} photo={p} remove={() => remove(p)} />
-              ))
-            ) : (
-              <p className="photo-empty">No photos attached yet.</p>
-            )}
-          </div>
-        </section>
+              ))}
+            </div>
+          ) : (
+            <Empty>No photos yet.</Empty>
+          )}
+        </Card>
       ))}
-    </article>
+    </div>
   );
 }
 
@@ -232,15 +220,14 @@ function AdminPhoto({ photo, remove }: any) {
   }, [photo.storage_path]);
   return (
     <>
-      <figure className="admin-photo-card">
+      <figure className="ds-photo">
         {url ? (
           <button
-            className="photo-open-button"
+            className="ds-photo-open"
             onClick={() => setOpen(true)}
             aria-label={`View full photo: ${caption}`}
           >
             <img
-              style={{ height: 150, objectFit: "cover" }}
               src={url}
               alt={caption}
             />
@@ -251,9 +238,11 @@ function AdminPhoto({ photo, remove }: any) {
         <figcaption>
           <span>
             <b>{caption}</b>
-            <small>{meta} · Tap to view</small>
+            <small>{meta}</small>
           </span>
-          <button onClick={remove}>Remove</button>
+          <button className="ds-btn ds-btn-sm ds-btn-ghost" onClick={remove}>
+            Remove
+          </button>
         </figcaption>
       </figure>
       {open && url && (

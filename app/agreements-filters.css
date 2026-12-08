@@ -1,5 +1,0 @@
-.agreement-tools{justify-content:flex-start;flex-wrap:wrap}
-.agreement-tools input{max-width:350px}
-.agreement-tools .revenue-filter{max-width:145px}
-.agreement-tools button{white-space:nowrap}
-@media(max-width:600px){.agreement-tools .revenue-filter{max-width:none}}

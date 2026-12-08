@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import { formatCareDateTime } from "./local-date-time-input";
-import "./defer-service-dialog.css";
+import { Icon } from "./theme/icons";
 
 export default function DeferServiceDialog({
   service,
@@ -64,79 +64,48 @@ export default function DeferServiceDialog({
     onClose();
   };
   return (
-    <div className="defer-layer">
-      <button
-        className="defer-backdrop"
-        aria-label="Cancel moving service"
-        onClick={onClose}
-      />
-      <section role="dialog" aria-modal="true" aria-labelledby="defer-title">
-        <header>
-          <div>
-            <p>DEFER UNFINISHED WORK</p>
-            <h2 id="defer-title">Move {service.service_name}</h2>
-          </div>
-          <button onClick={onClose} aria-label="Close">
-            ×
-          </button>
-        </header>
-        <p className="defer-explainer">
-          Use this when work could not be completed today. The service moves to
-          another visit and the customer receives a {programName} portal
-          notification with your reason.
-        </p>
-        <label>
-          Move to visit
-          <select
-            disabled={loading || !targets.length}
-            value={targetId}
-            onChange={(e) => setTargetId(e.target.value)}
-          >
-            {loading ? (
-              <option>Loading visits…</option>
-            ) : !targets.length ? (
-              <option>No other visits available</option>
-            ) : (
-              targets.map((v) => (
-                <option value={v.id} key={v.id}>
-                  Q{v.quarter} · {v.title}
-                  {v.scheduled_start
-                    ? ` · ${formatCareDateTime(v.scheduled_start, { month: "short", day: "numeric" })}`
-                    : " · Not scheduled"}
-                </option>
-              ))
-            )}
-          </select>
-        </label>
-        <label>
-          What prevented completion?
-          <textarea
-            rows={4}
-            maxLength={500}
-            placeholder="Example: Gutter access was blocked by the patio enclosure. We will complete it during the next visit."
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <small>{reason.length}/500</small>
-        </label>
-        <div className="defer-preview">
-          <b>Member will see</b>
-          <span>
-            “We could not complete {service.service_name} during{" "}
-            {sourceVisit.title}. Reason: {reason.trim() || "your explanation"}.
-            It has been added to the selected visit.”
-          </span>
+    <div className="ds-modal-layer">
+      <button className="ds-modal-backdrop" aria-label="Cancel moving service" onClick={onClose} />
+      <section className="ds-modal ds-modal-wide" role="dialog" aria-modal="true" aria-labelledby="defer-title">
+        <div className="ds-modal-head">
+          <h2 id="defer-title">Move {service.service_name} to another visit</h2>
+          <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
         </div>
-        <footer>
-          <button onClick={onClose}>Keep on this visit</button>
-          <button
-            className="defer-primary"
-            disabled={saving || !targetId || !reason.trim()}
-            onClick={submit}
-          >
-            {saving ? "Moving…" : "Move service & notify member"}
+        <p>Use this when the work couldn&apos;t be done today. The member gets a {programName} portal notification with your reason.</p>
+        <div className="ds-form-grid">
+          <label className="ds-field wide">
+            Move to
+            <select disabled={loading || !targets.length} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+              {loading ? (
+                <option>Loading visits…</option>
+              ) : !targets.length ? (
+                <option>No other visits available</option>
+              ) : (
+                targets.map((v) => (
+                  <option value={v.id} key={v.id}>
+                    Visit {v.quarter} · {v.title}
+                    {v.scheduled_start ? ` · ${formatCareDateTime(v.scheduled_start, { month: "short", day: "numeric" })}` : " · Not scheduled"}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+          <label className="ds-field wide">
+            Why couldn&apos;t it be done?
+            <textarea rows={4} maxLength={500} placeholder="e.g. The gutter was blocked by the patio cover. We'll finish it on the next visit." value={reason} onChange={(e) => setReason(e.target.value)} />
+            <small className="ds-help">{reason.length}/500</small>
+          </label>
+        </div>
+        <div className="ds-quote">
+          <b>The member will see</b>
+          “We couldn&apos;t complete {service.service_name} during {sourceVisit.title}. Reason: {reason.trim() || "your explanation"}. It has been added to the selected visit.”
+        </div>
+        <div className="ds-form-actions">
+          <button className="ds-btn ds-btn-ghost" onClick={onClose}>Keep on this visit</button>
+          <button className="ds-btn ds-btn-primary" disabled={saving || !targetId || !reason.trim()} onClick={submit}>
+            {saving ? "Moving…" : "Move and notify member"}
           </button>
-        </footer>
+        </div>
       </section>
     </div>
   );
