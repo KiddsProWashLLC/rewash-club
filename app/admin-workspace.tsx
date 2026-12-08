@@ -185,6 +185,7 @@ export default function AdminWorkspace({
     return (
       <MemberWorkspace
         member={selected}
+        navigate={navigate}
         back={() => setSelected(null)}
         showToast={showToast}
         reload={load}
@@ -345,12 +346,14 @@ function MemberWorkspace({
   companyName = "Company",
   portalSlug,
   templateRewards = [],
+  navigate = () => {},
 }: any) {
   const [tab, setTab] = useState("Overview"),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
     [referrals, setReferrals] = useState<any[]>([]),
+    [memberAgreements, setMemberAgreements] = useState<any[]>([]),
     [photos, setPhotos] = useState<any[]>([]),
     [healthItems, setHealthItems] = useState<any[]>([]),
     [note, setNote] = useState(""),
@@ -396,7 +399,7 @@ function MemberWorkspace({
     member.status,
   ]);
   const load = async () => {
-    const [v, t, m, r, p, h] = await Promise.all([
+    const [v, t, m, r, p, h, ag] = await Promise.all([
       db
         .from("visits")
         .select("*,visit_services!visit_services_visit_id_fkey(*)")
@@ -427,7 +430,15 @@ function MemberWorkspace({
         .select("*")
         .eq("property_id", property?.id || "")
         .order("sort_order"),
+      db
+        .from("service_agreements")
+        .select(
+          "id,title,status,recurring_amount,billing_frequency,starts_on,sent_at,viewed_at,accepted_at,accepted_by_name,public_token_expires_at",
+        )
+        .eq("member_id", member.id)
+        .order("created_at", { ascending: false }),
     ]);
+    setMemberAgreements(ag.data || []);
     setVisits(v.data || []);
     setTouchups(t.data || []);
     setMessages(m.data || []);
@@ -790,6 +801,8 @@ function MemberWorkspace({
           "Visits",
           "Touch-Ups",
           "Photos",
+          "Agreements",
+          "Health",
           "Messages",
           "Rewards",
         ].map((x) => (
@@ -1044,6 +1057,80 @@ function MemberWorkspace({
               </div>
             );
           })}
+        </article>
+      )}
+      {tab === "Agreements" && (
+        <article className="workspace-card">
+          <p className="eyebrow">SERVICE AGREEMENTS</p>
+          <h2>Agreements</h2>
+          {memberAgreements.length ? (
+            memberAgreements.map((a) => (
+              <div className="workspace-row" key={a.id}>
+                <span>
+                  <b>{a.title}</b>
+                  <small>
+                    {a.recurring_amount != null
+                      ? `$${Number(a.recurring_amount).toFixed(2)} ${a.billing_frequency || "monthly"}`
+                      : "No price set"}
+                    {a.starts_on ? ` · starts ${a.starts_on}` : ""}
+                    {a.accepted_at
+                      ? ` · accepted ${new Date(a.accepted_at).toLocaleDateString()}${a.accepted_by_name ? ` by ${a.accepted_by_name}` : ""}`
+                      : a.viewed_at
+                        ? ` · viewed ${new Date(a.viewed_at).toLocaleDateString()}`
+                        : a.sent_at
+                          ? ` · sent ${new Date(a.sent_at).toLocaleDateString()}`
+                          : ""}
+                  </small>
+                </span>
+                <em>
+                  {["sent", "viewed"].includes(a.status) &&
+                  a.public_token_expires_at &&
+                  new Date(a.public_token_expires_at) < new Date()
+                    ? "expired"
+                    : a.status}
+                </em>
+              </div>
+            ))
+          ) : (
+            <p>No agreements yet.</p>
+          )}
+          <button className="primary" onClick={() => navigate("Agreements")}>
+            Open Agreements →
+          </button>
+        </article>
+      )}
+      {tab === "Health" && (
+        <article className="workspace-card">
+          <p className="eyebrow">HOME HEALTH</p>
+          <h2>
+            Overall score {property?.home_health ?? "not assessed"}
+            {property?.home_health != null ? " / 100" : ""}
+          </h2>
+          {property?.health_summary && <p>{property.health_summary}</p>}
+          {healthItems.length ? (
+            healthItems.map((item: any) => (
+              <div className="workspace-row" key={item.id || item.label}>
+                <span>
+                  <b>{item.label}</b>
+                  <small>{item.note || "No note"}</small>
+                </span>
+                <em>{item.score}</em>
+              </div>
+            ))
+          ) : (
+            <p>No area scores recorded yet.</p>
+          )}
+          {property?.watch_title && (
+            <div className="workspace-row">
+              <span>
+                <b>Watch: {property.watch_title}</b>
+                <small>{property.watch_note}</small>
+              </span>
+            </div>
+          )}
+          <button className="primary" onClick={() => navigate("Home Health")}>
+            Edit in Home Health →
+          </button>
         </article>
       )}
       {tab === "Touch-Ups" && (

@@ -2,6 +2,12 @@
 import "./admin-dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
+const money = (n: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(n);
 const day = (d: string) =>
     new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
   clock = (d: string) =>
@@ -24,9 +30,10 @@ export default function AdminDashboard({
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
+    [agreements, setAgreements] = useState<any[]>([]),
     [loading, setLoading] = useState(true);
   const load = async () => {
-    const [m, v, t, msg] = await Promise.all([
+    const [m, v, t, msg, ag] = await Promise.all([
       db
         .from("members")
         .select("*,properties(*),memberships(*)")
@@ -49,10 +56,18 @@ export default function AdminDashboard({
         .from("messages")
         .select("*,members!inner(first_name,last_name,organization_id)")
         .eq("members.organization_id", organizationId)
+        .eq("channel", "portal")
         .eq("sender_type", "member")
         .is("read_at", null)
         .order("created_at", { ascending: false }),
+      db
+        .from("service_agreements")
+        .select(
+          "id,status,recurring_amount,billing_frequency,sent_at,accepted_at,members!inner(organization_id)",
+        )
+        .eq("members.organization_id", organizationId),
     ]);
+    setAgreements(ag.data || []);
     setMembers(m.data || []);
     setVisits(v.data || []);
     setTouchups(t.data || []);
@@ -120,6 +135,30 @@ export default function AdminDashboard({
     open = touchups.filter(
       (t) => !["completed", "declined"].includes(t.status),
     ),
+    monthStart = `${todayKey.slice(0, 7)}`,
+    awaiting = agreements.filter((a) => ["sent", "viewed"].includes(a.status)),
+    accepted = agreements.filter((a) => a.status === "accepted"),
+    acceptedThisMonth = accepted.filter((a) =>
+      String(a.accepted_at || "").startsWith(monthStart),
+    ).length,
+    mrr = accepted.reduce(
+      (sum, a) =>
+        sum +
+        Number(a.recurring_amount || 0) *
+          (a.billing_frequency === "quarterly"
+            ? 1 / 3
+            : a.billing_frequency === "annual"
+              ? 1 / 12
+              : 1),
+      0,
+    ),
+    completedThisMonth = visits.filter(
+      (v) =>
+        v.status === "completed" &&
+        String(v.completed_at || v.scheduled_start || "").startsWith(
+          monthStart,
+        ),
+    ).length,
     needsHealth = members.filter((m) => !m.properties?.[0]?.home_health),
     active = members.filter((m) =>
       m.memberships?.some((x: any) => x.status === "active"),
@@ -192,8 +231,38 @@ export default function AdminDashboard({
           icon="◌"
           label="UNREAD MESSAGES"
           value={messages.length}
-          copy="Member replies"
-          click={() => navigate("Inbox")}
+          copy="Portal messages"
+          click={() => navigate("Operations")}
+        />
+      </div>
+      <div className="ops-kpis">
+        <Kpi
+          icon="⚙"
+          label="TOTAL MEMBERS"
+          value={members.length}
+          copy={`${active.length} active`}
+          click={() => navigate("Members")}
+        />
+        <Kpi
+          icon="▤"
+          label="AGREEMENTS OUT"
+          value={awaiting.length}
+          copy={`${acceptedThisMonth} accepted this month`}
+          click={() => navigate("Agreements")}
+        />
+        <Kpi
+          icon="$"
+          label="MONTHLY RECURRING"
+          value={money(mrr)}
+          copy={`${money(mrr * 12)} a year`}
+          click={() => navigate("Agreements")}
+        />
+        <Kpi
+          icon="✓"
+          label="VISITS DONE"
+          value={completedThisMonth}
+          copy="Completed this month"
+          click={() => navigate("Visits")}
         />
       </div>
       <div className="ops-grid">
