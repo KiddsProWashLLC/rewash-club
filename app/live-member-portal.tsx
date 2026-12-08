@@ -135,12 +135,9 @@ export default function LiveMemberPortal({
           .from("service_agreements")
           .select("id,status")
           .eq("member_id", member.id),
-        db
-          .from("visits")
-          .select("*,visit_services!visit_services_visit_id_fkey(*)")
-          .eq("member_id", member.id)
-          .order("service_year")
-          .order("quarter"),
+        // Server blanks unpublished notes and checklists (see
+        // supabase/migrations/20261208180000_member_visibility_rules.sql).
+        db.rpc("care_member_visits", { p_member_id: member.id }),
         db
           .from("touchup_requests")
           .select("*")
@@ -188,7 +185,11 @@ export default function LiveMemberPortal({
     const hasAcceptedAgreement = (agreements.data || []).some(
         (agreement: any) => agreement.status === "accepted",
       ),
-      rawVisits = hasAcceptedAgreement ? v.data || [] : [],
+      rawVisits: any[] = hasAcceptedAgreement
+        ? Array.isArray(v.data)
+          ? v.data
+          : []
+        : [],
       visitRows = rawVisits.map((x) =>
         x.report_published_at
           ? x
