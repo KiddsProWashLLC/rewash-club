@@ -1,0 +1,1 @@
+Called by a database trigger with x-rewash-cron-secret; deploy with --no-verify-jwt.
