@@ -578,7 +578,7 @@ function MemberWorkspace({
         ? planStatusCopy({ programName, status: profile.status })
         : null;
     const delivery = planChange
-      ? await alertMember({ memberId: member.id, change: planChange, portal: { kind: "plan" } })
+      ? await alertMember({ event: "plan_changes", memberId: member.id, change: planChange, portal: { kind: "plan" } })
       : "";
     await reload();
     setEditing(false);
@@ -618,6 +618,7 @@ function MemberWorkspace({
     }
     const delivery = v
       ? await alertMember({
+          event: "visit_changes",
           memberId: member.id,
           change: visitAddedCopy({ visitTitle: v.title }),
           portal: { kind: "visit", target_type: "visit", target_id: v.id },
@@ -644,6 +645,7 @@ function MemberWorkspace({
         const change = visitChangeCopy(first, after);
         if (!change) return;
         const delivery = await alertMember({
+          event: "visit_changes",
           memberId: member.id,
           change,
           portal: { kind: "visit", target_type: "visit", target_id: id },
@@ -672,6 +674,7 @@ function MemberWorkspace({
     const delivery =
       touchup && touchup.status !== status
         ? await alertMember({
+            event: "touchup_updates",
             memberId: member.id,
             change: {
               title: `Touch-up ${humanize(status)}`,

@@ -18,6 +18,7 @@ import BusinessInbox from "../business-inbox";
 import CommunicationsSettings from "../communications-settings";
 import ServiceLibrary from "../service-library";
 import NotificationSettings from "../notification-settings";
+import CustomerNotificationSettings from "../customer-notification-settings";
 import PaymentSettings from "../payment-settings";
 import CrmBillingSettings, { loadCrmState, type CrmState } from "../crm-billing-settings";
 import AdminNotificationBell from "../admin-notification-bell";
@@ -53,6 +54,7 @@ const SETTINGS_SECTIONS = new Set([
     "Price Book",
     "Communications",
     "Notifications",
+    "Customer alerts",
     "Payments",
     "Billing",
   ]),
@@ -326,6 +328,8 @@ export default function AdminPage() {
         userId={session.user.id}
         showToast={showToast}
       />
+    ) : settingsPage === "Customer alerts" ? (
+      <CustomerNotificationSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Payments" ? (
       <PaymentSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Billing" ? (
@@ -356,7 +360,8 @@ export default function AdminPage() {
           ["Templates", "Service templates"],
           ["Price Book", "Services & pricing"],
           ["Communications", "Messaging"],
-          ["Notifications", "Notifications"],
+          ["Notifications", "Team alerts"],
+          ["Customer alerts", "Customer alerts"],
           ["Payments", "Payments"],
           ["Billing", "Billing"],
         ].map(([route, label]) => (

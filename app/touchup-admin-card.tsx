@@ -86,6 +86,7 @@ export default function TouchupAdminCard({
           ? `${touchup.issue_type}: we recommend a paid service for ${money(Number(form.recommended_price))}.`
           : `${touchup.issue_type} is now ${label(form.status)}.`;
       delivery = await alertMember({
+        event: "touchup_updates",
         memberId: touchup.member_id,
         change: {
           title: statusChanged

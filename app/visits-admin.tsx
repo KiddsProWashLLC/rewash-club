@@ -175,6 +175,7 @@ export default function VisitsAdmin({
       .update({ completed: false })
       .eq("visit_id", draft.id);
     const delivery = await alertMember({
+      event: "visit_changes",
       memberId: draft.member_id,
       change: visitChangeCopy(draft, { ...draft, status: "unscheduled", scheduled_start: null, scheduled_end: null })!,
       portal: { kind: "visit", target_type: "visit", target_id: draft.id },
@@ -196,6 +197,7 @@ export default function VisitsAdmin({
       draft.status === "completed"
         ? ""
         : await alertMember({
+            event: "visit_changes",
             memberId: draft.member_id,
             change: visitRemovedCopy({ visitTitle: draft.title, start: draft.scheduled_start }),
             portal: { kind: "visit" },
@@ -251,6 +253,7 @@ export default function VisitsAdmin({
     const change = original ? visitChangeCopy(original, draft) : null;
     const delivery = change
       ? await alertMember({
+          event: "visit_changes",
           memberId: draft.member_id,
           change,
           portal: { kind: "visit", target_type: "visit", target_id: draft.id },
@@ -290,6 +293,7 @@ export default function VisitsAdmin({
       });
     if (error) return showToast(`Service could not be added: ${error.message}`);
     const delivery = await alertMember({
+      event: "service_changes",
       memberId: draft.member_id,
       change: serviceAddedCopy({ serviceName: newService.trim(), visitTitle: draft.title, priceDeltaCents: cents }),
       portal: cents ? false : { kind: "visit", target_type: "visit", target_id: draft.id },
@@ -310,6 +314,7 @@ export default function VisitsAdmin({
     if (error) showToast("Checklist service could not be removed.");
     else if (draft && removed && draft.status !== "completed") {
       const delivery = await alertMember({
+        event: "service_changes",
         memberId: draft.member_id,
         change: serviceRemovedCopy({ serviceName: removed.service_name, visitTitle: draft.title }),
         portal: { kind: "visit", target_type: "visit", target_id: draft.id },

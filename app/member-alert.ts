@@ -1,5 +1,6 @@
 import { supabase as db } from "./supabase";
 import type { MemberChange } from "./member-change-copy";
+import type { CustomerEventKey } from "../supabase/functions/_shared/customer-notifications.mjs";
 
 // Tells a member about a change staff made to their service: a portal
 // notification (unless the caller or a database function already made one),
@@ -12,11 +13,13 @@ const SMS_REASONS: Record<string, string> = {
   consent_required: "no text consent on file for this member",
   messaging_not_active: "company texting isn't active yet (Settings > Communications)",
   missing_phone: "no mobile number on file",
+  turned_off: "texts for this are off in Settings > Customer alerts",
 };
 const EMAIL_REASONS: Record<string, string> = {
   member_preference: "member turned off email",
   missing_email: "no email on file",
   email_not_configured: "email isn't set up",
+  turned_off: "emails for this are off in Settings > Customer alerts",
 };
 
 export function describeDelivery(sms: Channel, email: Channel) {
@@ -35,10 +38,11 @@ export function describeDelivery(sms: Channel, email: Channel) {
 
 export async function alertMember(input: {
   memberId: string;
+  event: CustomerEventKey;
   change: MemberChange;
   portal?: { kind: string; target_type?: string; target_id?: string } | false;
 }) {
-  const { memberId, change, portal } = input;
+  const { memberId, event, change, portal } = input;
   if (portal)
     await db.from("notifications").insert({
       member_id: memberId,
@@ -49,7 +53,7 @@ export async function alertMember(input: {
       target_id: portal.target_id,
     });
   const { data, error } = await db.functions.invoke("notify-member-change", {
-    body: { member_id: memberId, title: change.title, body: change.body, origin: window.location.origin },
+    body: { member_id: memberId, event, title: change.title, body: change.body, origin: window.location.origin },
   });
   if (error || data?.error)
     return `Member was not texted or emailed: ${data?.error || error?.message || "notification failed"}.`;
