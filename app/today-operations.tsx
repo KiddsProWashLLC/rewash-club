@@ -4,8 +4,9 @@ import "./today-operations-undo.css";
 import "./service-plan-custom.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
-import { formatCareDateTime } from "./local-date-time-input";
+import { careInputToIso, formatCareDateTime } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
+import { publishVisitReport } from "./visit-report";
 
 const EASTERN = "America/New_York";
 const TODAY_WORK_KEY = "rewash:today-work";
@@ -58,10 +59,12 @@ const dateLabel = (key: string) =>
   });
 
 export default function TodayOperations({
+  organizationId,
   showToast,
   navigate,
   programName = "Service Plan",
 }: {
+  organizationId: string;
   showToast: (s: string) => void;
   navigate: (s: string) => void;
   programName?: string;
@@ -85,13 +88,15 @@ export default function TodayOperations({
     [uploading, setUploading] = useState(false);
   const load = async (preferred?: string) => {
     setLoading(true);
-    const start = `${day}T00:00:00-04:00`,
-      end = `${shiftDay(day, 1)}T00:00:00-04:00`;
+    // Midnight to midnight Eastern, with the right offset in both summer and winter.
+    const start = careInputToIso(`${day}T00:00`),
+      end = careInputToIso(`${shiftDay(day, 1)}T00:00`);
     const { data, error } = await db
       .from("visits")
       .select(
-        "*,members(first_name,last_name,email,phone),properties(address_line1,city,state,access_notes),visit_services!visit_services_visit_id_fkey(id,service_name,completed,sort_order),photos(id,stage,caption,category)",
+        "*,members!inner(first_name,last_name,email,phone,organization_id),properties(address_line1,city,state,access_notes),visit_services!visit_services_visit_id_fkey(id,service_name,completed,sort_order),photos(id,stage,caption,category)",
       )
+      .eq("members.organization_id", organizationId)
       .gte("scheduled_start", start)
       .lt("scheduled_start", end)
       .neq("status", "cancelled")
@@ -109,7 +114,7 @@ export default function TodayOperations({
   };
   useEffect(() => {
     void load();
-  }, [day]);
+  }, [day, organizationId]);
   useEffect(() => {
     sessionStorage.setItem(
       TODAY_WORK_KEY,
@@ -228,6 +233,30 @@ export default function TodayOperations({
     );
     if (unfinished.length) return setConfirming(true);
     void setStatus("completed");
+  };
+  const publishReport = async () => {
+    if (!selected) return;
+    setWorking(true);
+    const { error, noticeFailed } = await publishVisitReport(
+      db,
+      selected,
+      programName,
+    );
+    setWorking(false);
+    if (error) return showToast(error);
+    const publishedAt = new Date().toISOString();
+    setVisits((current) =>
+      current.map((visit) =>
+        visit.id === selected.id
+          ? { ...visit, report_published_at: publishedAt }
+          : visit,
+      ),
+    );
+    showToast(
+      noticeFailed
+        ? "Report published, but its notification could not be created."
+        : "Service report published to the member.",
+    );
   };
   const undoStatus = async () => {
     if (!selected) return;
@@ -496,6 +525,16 @@ export default function TodayOperations({
                     Complete job
                   </button>
                 )}
+                {selected.status === "completed" &&
+                  !selected.report_published_at && (
+                    <button
+                      className="complete"
+                      disabled={working}
+                      onClick={() => void publishReport()}
+                    >
+                      Publish report to member
+                    </button>
+                  )}
               </div>
               {selected.properties?.access_notes && (
                 <div className="today-access">
@@ -503,6 +542,15 @@ export default function TodayOperations({
                   <span>
                     <b>Property access notes</b>
                     <p>{selected.properties.access_notes}</p>
+                  </span>
+                </div>
+              )}
+              {selected.preparation_instructions && (
+                <div className="today-access">
+                  <i>✓</i>
+                  <span>
+                    <b>Member preparation instructions</b>
+                    <p>{selected.preparation_instructions}</p>
                   </span>
                 </div>
               )}

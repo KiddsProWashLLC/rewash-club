@@ -3,6 +3,12 @@ import "./admin-dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
+const money = (n: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(n);
 const day = (d: string) =>
     new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
   clock = (d: string) =>
@@ -11,9 +17,11 @@ const day = (d: string) =>
       minute: "2-digit",
     });
 export default function AdminDashboard({
+  organizationId,
   navigate,
   programName = "Service Plan",
 }: {
+  organizationId: string;
   navigate: (s: string) => void;
   programName?: string;
   companyName?: string;
@@ -22,27 +30,44 @@ export default function AdminDashboard({
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
+    [agreements, setAgreements] = useState<any[]>([]),
     [loading, setLoading] = useState(true);
   const load = async () => {
-    const [m, v, t, msg] = await Promise.all([
-      db.from("members").select("*,properties(*),memberships(*)"),
+    const [m, v, t, msg, ag] = await Promise.all([
+      db
+        .from("members")
+        .select("*,properties(*),memberships(*)")
+        .eq("organization_id", organizationId),
       db
         .from("visits")
         .select(
-          "*,members(first_name,last_name),properties(address_line1,city),visit_services!visit_services_visit_id_fkey(service_name,sort_order)",
+          "*,members!inner(first_name,last_name,organization_id),properties(address_line1,city),visit_services!visit_services_visit_id_fkey(service_name,sort_order)",
         )
+        .eq("members.organization_id", organizationId)
         .order("scheduled_start"),
       db
         .from("touchup_requests")
-        .select("*,members(first_name,last_name),properties(address_line1)")
+        .select(
+          "*,members!inner(first_name,last_name,organization_id),properties(address_line1)",
+        )
+        .eq("members.organization_id", organizationId)
         .order("created_at", { ascending: false }),
       db
         .from("messages")
-        .select("*,members(first_name,last_name)")
+        .select("*,members!inner(first_name,last_name,organization_id)")
+        .eq("members.organization_id", organizationId)
+        .eq("channel", "portal")
         .eq("sender_type", "member")
         .is("read_at", null)
         .order("created_at", { ascending: false }),
+      db
+        .from("service_agreements")
+        .select(
+          "id,status,recurring_amount,billing_frequency,sent_at,accepted_at,members!inner(organization_id)",
+        )
+        .eq("members.organization_id", organizationId),
     ]);
+    setAgreements(ag.data || []);
     setMembers(m.data || []);
     setVisits(v.data || []);
     setTouchups(t.data || []);
@@ -64,7 +89,7 @@ export default function AdminDashboard({
       clearInterval(timer);
       void db.removeChannel(c);
     };
-  }, []);
+  }, [organizationId]);
   const now = new Date(),
     todayKey = now.toLocaleDateString("en-CA", {
       timeZone: "America/New_York",
@@ -110,6 +135,30 @@ export default function AdminDashboard({
     open = touchups.filter(
       (t) => !["completed", "declined"].includes(t.status),
     ),
+    monthStart = `${todayKey.slice(0, 7)}`,
+    awaiting = agreements.filter((a) => ["sent", "viewed"].includes(a.status)),
+    accepted = agreements.filter((a) => a.status === "accepted"),
+    acceptedThisMonth = accepted.filter((a) =>
+      String(a.accepted_at || "").startsWith(monthStart),
+    ).length,
+    mrr = accepted.reduce(
+      (sum, a) =>
+        sum +
+        Number(a.recurring_amount || 0) *
+          (a.billing_frequency === "quarterly"
+            ? 1 / 3
+            : a.billing_frequency === "annual"
+              ? 1 / 12
+              : 1),
+      0,
+    ),
+    completedThisMonth = visits.filter(
+      (v) =>
+        v.status === "completed" &&
+        String(v.completed_at || v.scheduled_start || "").startsWith(
+          monthStart,
+        ),
+    ).length,
     needsHealth = members.filter((m) => !m.properties?.[0]?.home_health),
     active = members.filter((m) =>
       m.memberships?.some((x: any) => x.status === "active"),
@@ -185,8 +234,36 @@ export default function AdminDashboard({
           icon="inbox"
           label="Unread messages"
           value={messages.length}
-          copy={messages.length ? "Member replies" : "Inbox clear"}
-          click={() => navigate("Inbox")}
+          copy={messages.length ? "Portal messages to answer" : "Inbox clear"}
+          click={() => navigate("Operations")}
+        />
+        <Kpi
+          icon="members"
+          label="Total members"
+          value={members.length}
+          copy={`${active.length} active`}
+          click={() => navigate("Members")}
+        />
+        <Kpi
+          icon="agreement"
+          label="Agreements out"
+          value={awaiting.length}
+          copy={`${acceptedThisMonth} accepted this month`}
+          click={() => navigate("Agreements")}
+        />
+        <Kpi
+          icon="sparkle"
+          label="Monthly recurring"
+          value={money(mrr)}
+          copy={`${money(mrr * 12)} a year`}
+          click={() => navigate("Agreements")}
+        />
+        <Kpi
+          icon="check"
+          label="Visits done"
+          value={completedThisMonth}
+          copy="Completed this month"
+          click={() => navigate("Visits")}
         />
       </div>
       <div className="ds-columns">

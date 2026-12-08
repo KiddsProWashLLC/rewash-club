@@ -90,16 +90,27 @@ export default function AdminWorkspace({
         .order("created_at", { ascending: false }),
       db
         .from("touchup_requests")
-        .select("*", { count: "exact", head: true })
+        .select("id,members!inner(organization_id)", {
+          count: "exact",
+          head: true,
+        })
+        .eq("members.organization_id", organizationId)
         .neq("status", "completed"),
       db
         .from("visits")
-        .select("*", { count: "exact", head: true })
+        .select("id,members!inner(organization_id)", {
+          count: "exact",
+          head: true,
+        })
+        .eq("members.organization_id", organizationId)
         .in("status", ["scheduled", "confirmed"]),
       db
         .from("messages")
-        .select("*", { count: "exact", head: true })
-        .eq("organization_id", organizationId)
+        .select("id,members!inner(organization_id)", {
+          count: "exact",
+          head: true,
+        })
+        .eq("members.organization_id", organizationId)
         .eq("sender_type", "member")
         .is("read_at", null),
       db
@@ -174,6 +185,7 @@ export default function AdminWorkspace({
     return (
       <MemberWorkspace
         member={selected}
+        navigate={navigate}
         back={() => setSelected(null)}
         showToast={showToast}
         reload={load}
@@ -334,12 +346,14 @@ function MemberWorkspace({
   companyName = "Company",
   portalSlug,
   templateRewards = [],
+  navigate = () => {},
 }: any) {
   const [tab, setTab] = useState("Overview"),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
     [referrals, setReferrals] = useState<any[]>([]),
+    [memberAgreements, setMemberAgreements] = useState<any[]>([]),
     [photos, setPhotos] = useState<any[]>([]),
     [healthItems, setHealthItems] = useState<any[]>([]),
     [note, setNote] = useState(""),
@@ -385,7 +399,7 @@ function MemberWorkspace({
     member.status,
   ]);
   const load = async () => {
-    const [v, t, m, r, p, h] = await Promise.all([
+    const [v, t, m, r, p, h, ag] = await Promise.all([
       db
         .from("visits")
         .select("*,visit_services!visit_services_visit_id_fkey(*)")
@@ -416,7 +430,15 @@ function MemberWorkspace({
         .select("*")
         .eq("property_id", property?.id || "")
         .order("sort_order"),
+      db
+        .from("service_agreements")
+        .select(
+          "id,title,status,recurring_amount,billing_frequency,starts_on,sent_at,viewed_at,accepted_at,accepted_by_name,public_token_expires_at",
+        )
+        .eq("member_id", member.id)
+        .order("created_at", { ascending: false }),
     ]);
+    setMemberAgreements(ag.data || []);
     setVisits(v.data || []);
     setTouchups(t.data || []);
     setMessages(m.data || []);
@@ -605,7 +627,12 @@ function MemberWorkspace({
     const body = note.trim(),
       { error } = await db
         .from("messages")
-        .insert({ member_id: member.id, sender_type: "staff", body });
+        .insert({
+          member_id: member.id,
+          organization_id: member.organization_id,
+          sender_type: "staff",
+          body,
+        });
     if (error) return showToast("Message could not be sent.");
     const { error: noticeError } = await db.from("notifications").insert({
       member_id: member.id,
@@ -622,42 +649,58 @@ function MemberWorkspace({
     );
     void load();
   };
-  const addReferral = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!referralForm.name.trim()) return;
-    setRecordingReferral(true);
-    const { error } = await db.from("referrals").insert({
-      member_id: member.id,
-      referred_name: referralForm.name.trim(),
-      referred_email: referralForm.email.trim() || null,
-      status: "verified",
-      reward_months: 1,
-      verified_at: new Date().toISOString(),
+  const verifyReferral = async (referralId: string) => {
+    const { data, error } = await db.rpc("care_verify_referral", {
+      p_referral_id: referralId,
     });
     if (error) {
-      setRecordingReferral(false);
-      showToast(`Referral could not be recorded: ${error.message}`);
-      return;
+      showToast(`Referral could not be verified: ${error.message}`);
+      return false;
     }
-    if (membership) {
-      const { error: rewardError } = await db
-        .from("memberships")
-        .update({
-          referrals_verified: (membership.referrals_verified || 0) + 1,
-          free_months_earned: (membership.free_months_earned || 0) + 1,
-        })
-        .eq("id", membership.id);
-      if (rewardError) {
-        setRecordingReferral(false);
-        showToast("Referral saved, but the free month could not be added.");
-        return;
-      }
-    }
-    setRecordingReferral(false);
-    setReferralForm({ name: "", email: "" });
-    showToast("Verified referral and one free month recorded.");
+    showToast(
+      data?.verified
+        ? "Referral verified and one free month added."
+        : "This referral was already verified.",
+    );
     await load();
     await reload();
+    return true;
+  };
+  const addReferral = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = referralForm.name.trim(),
+      email = referralForm.email.trim().toLowerCase();
+    if (!name) return;
+    if (
+      email &&
+      referrals.some(
+        (r: any) => String(r.referred_email || "").toLowerCase() === email,
+      )
+    )
+      return showToast("This member already referred that email.");
+    setRecordingReferral(true);
+    const { data, error } = await db
+      .from("referrals")
+      .insert({
+        member_id: member.id,
+        referred_name: name,
+        referred_email: email || null,
+        status: "pending",
+        reward_months: 1,
+        source: "admin",
+      })
+      .select("id")
+      .single();
+    if (error || !data) {
+      setRecordingReferral(false);
+      showToast(
+        `Referral could not be recorded: ${error?.message || "Unknown error"}`,
+      );
+      return;
+    }
+    const verified = await verifyReferral(data.id);
+    setRecordingReferral(false);
+    if (verified) setReferralForm({ name: "", email: "" });
   };
   const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -685,7 +728,7 @@ function MemberWorkspace({
     void load();
   };
   const removePhoto = async (p: any) => {
-    if (!window.confirm("Remove this photo from the CARE record?")) return;
+    if (!window.confirm("Remove this photo from the member record?")) return;
     await db.storage.from("care-photos").remove([p.storage_path]);
     await db.from("photos").delete().eq("id", p.id);
     showToast("Photo removed.");
@@ -717,7 +760,7 @@ function MemberWorkspace({
     }
     await reload();
     back();
-    showToast(`${fullName} and their CARE records were deleted.`);
+    showToast(`${fullName} and their records were deleted.`);
   };
   const resendInvite = async () => {
     setSendingInvite(true);
@@ -742,7 +785,7 @@ function MemberWorkspace({
           {member.last_name[0]}
         </div>
         <div>
-          <span>CARE MEMBER #{member.member_number}</span>
+          <span>MEMBER #{member.member_number}</span>
           <h1>
             {member.first_name} {member.last_name}
           </h1>
@@ -758,6 +801,8 @@ function MemberWorkspace({
           "Visits",
           "Touch-Ups",
           "Photos",
+          "Agreements",
+          "Health",
           "Messages",
           "Rewards",
         ].map((x) => (
@@ -778,7 +823,7 @@ function MemberWorkspace({
           >
             <div className="workspace-heading">
               <div>
-                <p className="eyebrow">EDIT CARE MEMBER</p>
+                <p className="eyebrow">EDIT MEMBER</p>
                 <h2>Profile, property & access</h2>
               </div>
             </div>
@@ -883,7 +928,7 @@ function MemberWorkspace({
                   </div>
                   <div>
                     <dt>Plan</dt>
-                    <dd>{membership?.plan_name || "Signature CARE"}</dd>
+                    <dd>{membership?.plan_name || "Service plan"}</dd>
                   </div>
                   <div>
                     <dt>Member since</dt>
@@ -917,7 +962,7 @@ function MemberWorkspace({
                 <p className="eyebrow">MEMBER LIFECYCLE</p>
                 <h2>Delete member</h2>
                 <p>
-                  Permanently remove this member and every CARE record connected
+                  Permanently remove this member and every Member record connected
                   to their property.
                 </p>
               </div>
@@ -929,7 +974,7 @@ function MemberWorkspace({
         ))}
       {tab === "Visits" && (
         <article className="workspace-card">
-          <p className="eyebrow">QUARTERLY CARE PLAN</p>
+          <p className="eyebrow">QUARTERLY SERVICE PLAN</p>
           <h2>Visits, schedules & checklists</h2>
           {[1, 2, 3, 4].map((q) => {
             const v = visits.find((x) => x.quarter === q);
@@ -1014,6 +1059,80 @@ function MemberWorkspace({
           })}
         </article>
       )}
+      {tab === "Agreements" && (
+        <article className="workspace-card">
+          <p className="eyebrow">SERVICE AGREEMENTS</p>
+          <h2>Agreements</h2>
+          {memberAgreements.length ? (
+            memberAgreements.map((a) => (
+              <div className="workspace-row" key={a.id}>
+                <span>
+                  <b>{a.title}</b>
+                  <small>
+                    {a.recurring_amount != null
+                      ? `$${Number(a.recurring_amount).toFixed(2)} ${a.billing_frequency || "monthly"}`
+                      : "No price set"}
+                    {a.starts_on ? ` · starts ${a.starts_on}` : ""}
+                    {a.accepted_at
+                      ? ` · accepted ${new Date(a.accepted_at).toLocaleDateString()}${a.accepted_by_name ? ` by ${a.accepted_by_name}` : ""}`
+                      : a.viewed_at
+                        ? ` · viewed ${new Date(a.viewed_at).toLocaleDateString()}`
+                        : a.sent_at
+                          ? ` · sent ${new Date(a.sent_at).toLocaleDateString()}`
+                          : ""}
+                  </small>
+                </span>
+                <em>
+                  {["sent", "viewed"].includes(a.status) &&
+                  a.public_token_expires_at &&
+                  new Date(a.public_token_expires_at) < new Date()
+                    ? "expired"
+                    : a.status}
+                </em>
+              </div>
+            ))
+          ) : (
+            <p>No agreements yet.</p>
+          )}
+          <button className="primary" onClick={() => navigate("Agreements")}>
+            Open Agreements →
+          </button>
+        </article>
+      )}
+      {tab === "Health" && (
+        <article className="workspace-card">
+          <p className="eyebrow">HOME HEALTH</p>
+          <h2>
+            Overall score {property?.home_health ?? "not assessed"}
+            {property?.home_health != null ? " / 100" : ""}
+          </h2>
+          {property?.health_summary && <p>{property.health_summary}</p>}
+          {healthItems.length ? (
+            healthItems.map((item: any) => (
+              <div className="workspace-row" key={item.id || item.label}>
+                <span>
+                  <b>{item.label}</b>
+                  <small>{item.note || "No note"}</small>
+                </span>
+                <em>{item.score}</em>
+              </div>
+            ))
+          ) : (
+            <p>No area scores recorded yet.</p>
+          )}
+          {property?.watch_title && (
+            <div className="workspace-row">
+              <span>
+                <b>Watch: {property.watch_title}</b>
+                <small>{property.watch_note}</small>
+              </span>
+            </div>
+          )}
+          <button className="primary" onClick={() => navigate("Home Health")}>
+            Edit in Home Health →
+          </button>
+        </article>
+      )}
       {tab === "Touch-Ups" && (
         <article className="workspace-card">
           <p className="eyebrow">PRIORITY REQUESTS</p>
@@ -1065,7 +1184,7 @@ function MemberWorkspace({
       {tab === "Messages" && (
         <div className="workspace-grid">
           <article className="workspace-card admin-thread">
-            <p className="eyebrow">CARE CONCIERGE</p>
+            <p className="eyebrow">CONCIERGE</p>
             <h2>Conversation</h2>
             {messages.length ? (
               messages.map((m) => (
@@ -1109,6 +1228,7 @@ function MemberWorkspace({
           setReferralForm={setReferralForm}
           recording={recordingReferral}
           submit={addReferral}
+          verify={verifyReferral}
           templateRewards={templateRewards}
         />
       )}
@@ -1127,7 +1247,7 @@ function PhotoCard({ photo, remove }: any) {
   return (
     <figure className="admin-photo-card">
       {url ? (
-        <img src={url} alt={photo.caption || "CARE service photo"} />
+        <img src={url} alt={photo.caption || "Service photo"} />
       ) : (
         <div />
       )}

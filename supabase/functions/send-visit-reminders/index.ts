@@ -38,6 +38,20 @@ const formatVisit = (value: string) =>
     hour12: true,
   }).format(new Date(value));
 
+// Per-channel outcome, written separately so a database without these
+// columns yet still records the overall reminder status.
+const recordChannel = async (
+  admin: any,
+  deliveryId: string,
+  values: Record<string, unknown>,
+) => {
+  const { error } = await admin
+    .from("visit_reminder_deliveries")
+    .update(values)
+    .eq("id", deliveryId);
+  if (error) console.warn("Reminder channel status not saved", error.message);
+};
+
 Deno.serve(async (req) => {
   try {
     const admin = createClient(
@@ -77,7 +91,7 @@ Deno.serve(async (req) => {
 
     for (const visit of visits || []) {
       const days = dayDifference(today, etDateKey(visit.scheduled_start));
-      if (![30, 15, 7, 3, 1].includes(days)) continue;
+      if (![30, 15, 7, 3, 1, 0].includes(days)) continue;
 
       const member: any = visit.members;
       const organization: any = member.organizations;
@@ -91,16 +105,24 @@ Deno.serve(async (req) => {
 
       let delivery = existing;
       if (!delivery) {
-        const { data: created, error: reserveError } = await admin
-          .from("visit_reminder_deliveries")
-          .insert({
-            visit_id: visit.id,
-            member_id: member.id,
-            reminder_days: days,
-            status: "processing",
-          })
-          .select("id,status,notification_id")
-          .single();
+        const reserve = (extra: Record<string, unknown>) =>
+          admin
+            .from("visit_reminder_deliveries")
+            .insert({
+              visit_id: visit.id,
+              member_id: member.id,
+              reminder_days: days,
+              status: "processing",
+              ...extra,
+            })
+            .select("id,status,notification_id")
+            .single();
+        let { data: created, error: reserveError } = await reserve({
+          organization_id: member.organization_id,
+        });
+        // Before the organization_id column exists, reserve without it.
+        if (reserveError && reserveError.code !== "23505")
+          ({ data: created, error: reserveError } = await reserve({}));
         if (reserveError) continue;
         delivery = created;
       } else {
@@ -111,7 +133,8 @@ Deno.serve(async (req) => {
       }
 
       const visitDate = formatVisit(visit.scheduled_start);
-      const timing = days === 1 ? "tomorrow" : `in ${days} days`;
+      const timing =
+        days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
       let notificationId = delivery.notification_id;
       if (!notificationId) {
         const { data: notice, error: noticeError } = await admin
@@ -142,12 +165,22 @@ Deno.serve(async (req) => {
       }
 
       const portalUrl = `https://app.rewashclub.com/portal/${organization.slug}`;
-      const sms = await sendTransactionalSms(admin, member.organization_id, member, `${organization.name}: Hi ${member.first_name}, your ${visit.title} visit is ${timing} on ${visitDate} ET. View details: ${portalUrl} Reply STOP to opt out.`, `visit_reminder:${visit.id}:${days}`);
+      let sms: any;
+      try {
+        sms = await sendTransactionalSms(admin, member.organization_id, member, `${organization.name}: Hi ${member.first_name}, your ${visit.title} visit is ${timing} on ${visitDate} ET. View details: ${portalUrl} Reply STOP to opt out.`, `visit_reminder:${visit.id}:${days}`);
+      } catch (smsError) {
+        sms = { sent: false, error: smsError instanceof Error ? smsError.message : "SMS failed." };
+      }
+      await recordChannel(admin, delivery.id, {
+        sms_status: sms?.sent ? "sent" : sms?.error ? "failed" : "skipped",
+        sms_error: sms?.error || sms?.reason || null,
+      });
       if (member.notification_email === false) {
         await admin
           .from("visit_reminder_deliveries")
           .update({ status: sms.sent ? "sent" : "skipped", sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
           .eq("id", delivery.id);
+        await recordChannel(admin, delivery.id, { email_status: "skipped" });
         results.push({ visit_id: visit.id, days, skipped: "email_preference", sms });
         continue;
       }
@@ -156,6 +189,7 @@ Deno.serve(async (req) => {
           .from("visit_reminder_deliveries")
           .update({ status: "failed", error: "Email delivery is not configured.", updated_at: new Date().toISOString() })
           .eq("id", delivery.id);
+        await recordChannel(admin, delivery.id, { email_status: "failed" });
         continue;
       }
 
@@ -180,6 +214,7 @@ Deno.serve(async (req) => {
           .from("visit_reminder_deliveries")
           .update({ status: "failed", error: emailResult?.message || "Email provider rejected the message.", updated_at: new Date().toISOString() })
           .eq("id", delivery.id);
+        await recordChannel(admin, delivery.id, { email_status: "failed" });
         results.push({ visit_id: visit.id, days, error: emailResult?.message });
         continue;
       }
@@ -193,6 +228,7 @@ Deno.serve(async (req) => {
           updated_at: new Date().toISOString(),
         })
         .eq("id", delivery.id);
+      await recordChannel(admin, delivery.id, { email_status: "sent" });
       results.push({ visit_id: visit.id, days, sent: true, sms });
     }
     return json({ processed: results.length, results });

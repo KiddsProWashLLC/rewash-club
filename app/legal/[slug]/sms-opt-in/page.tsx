@@ -4,15 +4,21 @@ const url = "https://fnanozxzisjryotyntwl.supabase.co";
 const key = "sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg";
 
 async function brand(slug: string) {
-  const response = await fetch(`${url}/rest/v1/rpc/get_tenant_brand`, {
-    method: "POST",
-    headers: { apikey: key, "Content-Type": "application/json" },
-    body: JSON.stringify({ tenant_slug: slug }),
-    cache: "no-store",
-  });
-  if (!response.ok) return null;
-  const data = await response.json();
-  return Array.isArray(data) ? data[0] || null : data;
+  // A legal page must never fail to render (carriers review these pages), so a
+  // lookup error falls back to the "company not found" page instead of a 500.
+  try {
+    const response = await fetch(`${url}/rest/v1/rpc/get_tenant_brand`, {
+      method: "POST",
+      headers: { apikey: key, "Content-Type": "application/json" },
+      body: JSON.stringify({ tenant_slug: slug }),
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    return Array.isArray(data) ? data[0] || null : data;
+  } catch {
+    return null;
+  }
 }
 
 export default async function Page({

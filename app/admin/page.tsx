@@ -97,7 +97,14 @@ export default function AdminPage() {
       const loginOrganizationId = session.user.app_metadata
         ?.organization_id as string | undefined;
       let organizationId: string | undefined;
-      {
+      // The platform owner works in whichever company they last switched to,
+      // which the switch stores on the login. Everyone else uses their own
+      // company membership, because the id on the login can go stale.
+      const isPlatformOwner =
+        session.user.app_metadata?.platform_role === "owner";
+      if (isPlatformOwner && loginOrganizationId)
+        organizationId = loginOrganizationId;
+      else {
         const { data: membership } = await withTimeout(
           supabase
             .from("organization_users")
@@ -290,7 +297,7 @@ export default function AdminPage() {
   if (session.user.app_metadata?.role !== "admin")
     return (
       <main className="not-invited">
-        <img src="/kidds-prowash-logo.png" alt="" />
+        <img src="/rewash-club-logo.png" alt="" />
         <h1>Admin access required.</h1>
         <a href="/">Open member portal</a>
         <button onClick={() => supabase.auth.signOut()}>Sign out</button>
@@ -379,18 +386,21 @@ export default function AdminPage() {
       settings
     ) : section === "Dashboard" ? (
       <AdminDashboard
+        organizationId={brand.id}
         navigate={go}
         programName={brand.program_name}
         companyName={brand.name}
       />
     ) : section === "Today" ? (
       <TodayOperations
+        organizationId={brand.id}
         showToast={showToast}
         navigate={go}
         programName={brand.program_name}
       />
     ) : section === "Schedule" ? (
       <ScheduleAdmin
+        organizationId={brand.id}
         showToast={showToast}
         navigate={go}
         programName={brand.program_name}
@@ -425,12 +435,13 @@ export default function AdminPage() {
       />
     ) : section === "Operations" ? (
       <OperationsAdmin
+        organizationId={brand.id}
         showToast={showToast}
         programName={brand.program_name}
         companyName={brand.name}
       />
     ) : (
-      <HealthAdmin showToast={showToast} />
+      <HealthAdmin organizationId={brand.id} showToast={showToast} />
     );
   const visibleNav = brand.onboarding_completed_at
     ? NAV.filter(([route]) => route !== "Getting Started")
