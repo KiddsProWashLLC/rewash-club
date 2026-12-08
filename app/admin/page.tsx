@@ -19,6 +19,7 @@ import CommunicationsSettings from "../communications-settings";
 import ServiceLibrary from "../service-library";
 import NotificationSettings from "../notification-settings";
 import PaymentSettings from "../payment-settings";
+import CrmBillingSettings, { loadCrmState, type CrmState } from "../crm-billing-settings";
 import AdminNotificationBell from "../admin-notification-bell";
 import {
   FALLBACK_BRAND,
@@ -53,6 +54,7 @@ const SETTINGS_SECTIONS = new Set([
     "Communications",
     "Notifications",
     "Payments",
+    "Billing",
   ]),
   ADMIN_SECTIONS = new Set([
     ...NAV.map(([route]) => route),
@@ -76,7 +78,8 @@ export default function AdminPage() {
     [history, setHistory] = useState<string[]>([]),
     [menu, setMenu] = useState(false),
     [brand, setBrand] = useState<TenantBrand>(FALLBACK_BRAND),
-    [brandLoading, setBrandLoading] = useState(false);
+    [brandLoading, setBrandLoading] = useState(false),
+    [crm, setCrm] = useState<CrmState | null>(null);
   useEffect(() => {
     if (callbackError) setError(callbackError);
   }, [callbackError]);
@@ -165,6 +168,14 @@ export default function AdminPage() {
       setSection("Getting Started");
     }
   }, [brand.id, brand.onboarding_completed_at]);
+  // ReWash Club subscription: drives the trial banner and the unpaid lock.
+  useEffect(() => {
+    if (!brand.id) return;
+    void loadCrmState(brand.id).then(({ data }) => {
+      // If billing can't be checked (e.g. not deployed yet), never lock anyone out.
+      if (data) setCrm(data);
+    });
+  }, [brand.id]);
   useTenantBrandDom(brand, Boolean(session));
   const signIn = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -193,6 +204,8 @@ export default function AdminPage() {
     if (window.location.hash === "#schedule") setSection("Schedule");
     // Back from Stripe's company signup.
     if (window.location.hash === "#payments") setSection("Payments");
+    // Back from Stripe Checkout or the billing portal.
+    if (window.location.hash === "#billing") setSection("Billing");
   }, []);
   useEffect(() => {
     sessionStorage.setItem(ADMIN_PAGE_KEY, section);
@@ -315,6 +328,8 @@ export default function AdminPage() {
       />
     ) : settingsPage === "Payments" ? (
       <PaymentSettings organizationId={brand.id} showToast={showToast} />
+    ) : settingsPage === "Billing" ? (
+      <CrmBillingSettings organizationId={brand.id} state={crm} onState={setCrm} showToast={showToast} />
     ) : settingsPage === "Communications" ? (
       <CommunicationsSettings
         organizationId={brand.id}
@@ -333,7 +348,7 @@ export default function AdminPage() {
     <section className="ds-page admin-settings">
       <PageHead
         title="Settings"
-        subtitle="Your company, brand, services, templates, messaging and payments."
+        subtitle="Your company, brand, services, templates, messaging, payments and billing."
       />
       <div className="ds-tabs" role="tablist" aria-label="Settings sections">
         {[
@@ -343,6 +358,7 @@ export default function AdminPage() {
           ["Communications", "Messaging"],
           ["Notifications", "Notifications"],
           ["Payments", "Payments"],
+          ["Billing", "Billing"],
         ].map(([route, label]) => (
           <button
             key={route}
@@ -358,8 +374,39 @@ export default function AdminPage() {
       {settingsContent}
     </section>
   );
-  const content =
-    section === "Getting Started" ? (
+  // Unpaid or trial over: the admin can only reach Billing. The platform owner
+  // can still open the workspace to help.
+  const locked = Boolean(crm?.access.locked && !crm.platform_owner);
+  const billingBanner =
+    crm && !locked && section !== "Billing" &&
+    ((crm.access.state === "trial" && !crm.access.has_plan && (crm.access.days_left ?? 99) <= 7) ||
+      crm.access.state === "grace" ||
+      (crm.access.locked && crm.platform_owner)) ? (
+      <div className={`crm-banner ${crm.access.state === "trial" ? "" : "is-bad"}`} role="status">
+        <Icon name={crm.access.state === "trial" ? "calendar" : "alert"} size={18} />
+        <span>
+          {crm.access.locked
+            ? "This company's subscription is inactive. Its admins can only open Billing until they pay."
+            : crm.access.state === "grace"
+              ? `Your last ReWash Club payment failed. Update your card within ${crm.access.days_left} day${crm.access.days_left === 1 ? "" : "s"} to keep full access.`
+              : crm.access.days_left
+                ? `Your free trial ends in ${crm.access.days_left} day${crm.access.days_left === 1 ? "" : "s"}. Choose a plan to keep your workspace running.`
+                : "Your free trial ends today. Choose a plan to keep your workspace running."}
+        </span>
+        <button className="ds-btn ds-btn-sm" onClick={() => go("Billing")}>
+          {crm.access.state === "grace" ? "Update card" : "Go to billing"}
+        </button>
+      </div>
+    ) : null;
+  const content = locked ? (
+    <section className="ds-page crm-locked">
+      <PageHead
+        title="Billing"
+        subtitle="Your workspace is paused until your ReWash Club subscription is active again. Nothing has been deleted."
+      />
+      <CrmBillingSettings organizationId={brand.id} state={crm} onState={setCrm} showToast={showToast} />
+    </section>
+  ) : section === "Getting Started" ? (
       <OnboardingGuide
         brand={brand}
         navigate={go}
@@ -538,6 +585,7 @@ export default function AdminPage() {
             </button>
           )}
           <div className="top-actions">
+            {!locked && (<>
             <AdminNotificationBell
               organizationId={brand.id}
               userId={session.user.id}
@@ -549,9 +597,11 @@ export default function AdminPage() {
             <button className="ds-btn ds-btn-primary" onClick={addMember}>
               <Icon name="plus" size={16} /> Add member
             </button>
+            </>)}
           </div>
         </header>
         <div className="page">
+          {billingBanner}
           {content}
         </div>
       </section>

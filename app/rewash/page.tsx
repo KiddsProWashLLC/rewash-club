@@ -7,7 +7,25 @@ import "../theme/auth.css";
 import "./rewash-owner.css";
 import { Icon } from "../theme/icons";
 import { PageHead, Stat } from "../theme/ui";
+import { callFunction, longDate } from "../payments";
+import type { CrmAccess } from "../../supabase/functions/_shared/crm-access.mjs";
+import type { CrmPlan, CrmSubscription } from "../crm-billing-settings";
+import "../payments.css";
+import "../crm-billing.css";
 const PLATFORM_OWNER_EMAIL = "kiddsprowash@gmail.com";
+type CrmCompany = {
+  organization_id: string;
+  subscription: (CrmSubscription & { stripe_customer_id: string | null; stripe_subscription_id: string | null }) | null;
+  access: CrmAccess;
+};
+type CrmOverview = {
+  configured: boolean;
+  livemode: boolean;
+  webhook_ready: boolean;
+  plans: (CrmPlan & { sort: number })[];
+  companies: CrmCompany[];
+};
+const crmOwner = (body: Record<string, unknown>) => callFunction<CrmOverview>("crm-billing", body);
 type PilotStatus = "invited" | "signed_in" | "setup_started" | "ready";
 type Org = {
   id: string;
@@ -34,6 +52,10 @@ export default function ReWashOwner() {
     [deleteTarget, setDeleteTarget] = useState<Org | null>(null),
     [deleteName, setDeleteName] = useState(""),
     [notice, setNotice] = useState(""),
+    [crm, setCrm] = useState<CrmOverview | null>(null),
+    [billingTarget, setBillingTarget] = useState<Org | null>(null),
+    [planEdit, setPlanEdit] = useState<null | { key: string; name: string; description: string; monthly_price: string; member_limit: string; active: boolean; sort: number; isNew: boolean }>(null),
+    [crmBusy, setCrmBusy] = useState(""),
     [error, setError] = useState("");
   const [form, setForm] = useState({
     name: "",
@@ -57,6 +79,37 @@ export default function ReWashOwner() {
         data?.error || error?.message || "Pilot status could not be loaded.",
       );
     setOrgs(data?.companies || []);
+    const billing = await crmOwner({ action: "owner_list" });
+    if (billing.data) setCrm(billing.data);
+  };
+  const crmAction = async (key: string, body: Record<string, unknown>, done: string) => {
+    setCrmBusy(key);
+    setError("");
+    const { data, error } = await crmOwner(body);
+    setCrmBusy("");
+    if (error) return setError(error);
+    setCrm(data!);
+    setNotice(done);
+    return true;
+  };
+  const savePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!planEdit) return;
+    const ok = await crmAction(
+      "plan",
+      {
+        action: "owner_save_plan",
+        key: planEdit.key,
+        name: planEdit.name,
+        description: planEdit.description,
+        monthly_price: Number(planEdit.monthly_price),
+        member_limit: planEdit.member_limit.trim() ? Number(planEdit.member_limit) : null,
+        active: planEdit.active,
+        sort: planEdit.sort,
+      },
+      `${planEdit.name} saved. New signups see the new price; companies already on it keep theirs.`,
+    );
+    if (ok) setPlanEdit(null);
   };
   const set = (key: string, value: string) =>
     setForm((x) => ({ ...x, [key]: value }));
@@ -180,6 +233,11 @@ export default function ReWashOwner() {
         }}
       />
     );
+  const crmByOrg = new Map((crm?.companies || []).map((c) => [c.organization_id, c]));
+  const paying = (crm?.companies || []).filter((c) => c.access.state === "active" || c.access.state === "grace"),
+    mrr = paying.reduce((sum, c) => sum + Number(c.subscription?.monthly_amount || 0), 0),
+    trials = (crm?.companies || []).filter((c) => c.access.state === "trial").length;
+  const targetBilling = billingTarget ? crmByOrg.get(billingTarget.id) : undefined;
   const signedIn = orgs.filter((org) => ["signed_in", "setup_started", "ready"].includes(org.pilot_status || "")).length,
     ready = orgs.filter((org) => org.pilot_status === "ready").length;
   return (
@@ -213,7 +271,23 @@ export default function ReWashOwner() {
           <Stat label="Companies" value={orgs.length} sub="Workspaces on the platform" />
           <Stat label="Owners signed in" value={signedIn} sub="Opened their invite" />
           <Stat label="Ready" value={ready} sub="Finished setup" tone={ready ? "ok" : undefined} />
+          <Stat
+            label="Monthly revenue"
+            value={new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(mrr)}
+            sub={`${paying.length} paying · ${trials} on trial`}
+            tone={paying.length ? "ok" : undefined}
+          />
         </div>
+        {crm && (!crm.configured || !crm.webhook_ready) && (
+          <div className="crm-banner is-bad" role="status">
+            <Icon name="alert" size={18} />
+            <span>
+              {!crm.configured
+                ? "Subscription billing is off: the Stripe key isn't set on the server."
+                : "Add the STRIPE_CRM_WEBHOOK_SECRET function secret so payments and cancellations update here automatically."}
+            </span>
+          </div>
+        )}
         <section className="ds-card">
           <div className="ds-card-head">
             <h2>Company workspaces</h2>
@@ -230,7 +304,7 @@ export default function ReWashOwner() {
                   <tr>
                     <th>Company</th>
                     <th>Owner setup</th>
-                    <th className="ds-hide-sm">Plan</th>
+                    <th className="ds-hide-sm">Billing</th>
                     <th aria-label="Actions" />
                   </tr>
                 </thead>
@@ -248,9 +322,7 @@ export default function ReWashOwner() {
                       </td>
                       <td><PilotState org={org} /></td>
                       <td className="ds-hide-sm">
-                        <span className={`ds-pill ${org.subscription_status === "founding" ? "ds-pill-brand" : "ds-pill-idle"}`}>
-                          {org.subscription_status === "founding" ? "Founding" : "Free pilot"}
-                        </span>
+                        <BillingState company={crmByOrg.get(org.id)} plans={crm?.plans || []} />
                       </td>
                       <td>
                         <div className="ds-item-actions ow-actions">
@@ -261,6 +333,11 @@ export default function ReWashOwner() {
                           >
                             {resending === org.id ? "Sending…" : "Resend invite"}
                           </button>
+                          {crm && (
+                            <button className="ds-btn ds-btn-sm" onClick={() => setBillingTarget(org)}>
+                              Billing
+                            </button>
+                          )}
                           <button
                             className="ds-btn ds-btn-sm ds-btn-primary"
                             disabled={Boolean(switching)}
@@ -288,6 +365,203 @@ export default function ReWashOwner() {
             </div>
           )}
         </section>
+
+        {crm && (
+          <section className="ds-card ow-plans">
+            <div className="ds-card-head">
+              <h2>Subscription plans {!crm.livemode && crm.configured && <span className="pay-test">Test mode</span>}</h2>
+              <span className="ds-card-meta">21-day free trial on every plan. Promo codes you make in Stripe work at checkout.</span>
+              <div className="ds-card-actions">
+                <button
+                  className="ds-btn ds-btn-sm"
+                  onClick={() =>
+                    setPlanEdit({ key: "", name: "", description: "", monthly_price: "", member_limit: "", active: true, sort: crm.plans.length + 1, isNew: true })
+                  }
+                >
+                  <Icon name="plus" size={14} /> Add plan
+                </button>
+              </div>
+            </div>
+            <div className="ds-table-wrap">
+              <table className="ds-table">
+                <thead>
+                  <tr>
+                    <th>Plan</th>
+                    <th className="ds-num">Monthly</th>
+                    <th className="ds-hide-sm">Members</th>
+                    <th className="ds-hide-sm">Companies on it</th>
+                    <th>Status</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {crm.plans.map((p) => (
+                    <tr key={p.key}>
+                      <td>
+                        <b>{p.name}</b>
+                        {p.description && <small className="ds-cell-sub">{p.description}</small>}
+                      </td>
+                      <td className="ds-num">${Number(p.monthly_price).toLocaleString("en-US")}</td>
+                      <td className="ds-hide-sm">{p.member_limit ? `Up to ${p.member_limit}` : "Unlimited"}</td>
+                      <td className="ds-hide-sm">
+                        {crm.companies.filter((c) => c.subscription?.plan_key === p.key && c.access.has_plan).length}
+                      </td>
+                      <td>
+                        <span className={`ds-pill ${p.active ? "ds-pill-ok" : "ds-pill-idle"}`}>{p.active ? "Offered" : "Hidden"}</span>
+                      </td>
+                      <td>
+                        <button
+                          className="ds-btn ds-btn-sm ds-btn-ghost"
+                          onClick={() =>
+                            setPlanEdit({
+                              key: p.key,
+                              name: p.name,
+                              description: p.description || "",
+                              monthly_price: String(p.monthly_price),
+                              member_limit: p.member_limit ? String(p.member_limit) : "",
+                              active: p.active,
+                              sort: p.sort,
+                              isNew: false,
+                            })
+                          }
+                        >
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+      {billingTarget && (
+        <div className="ds-modal-layer">
+          <button className="ds-modal-backdrop" aria-label="Close" onClick={() => setBillingTarget(null)} />
+          <div className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="billing-title">
+            <div className="ds-modal-head">
+              <h2 id="billing-title">{billingTarget.name} billing</h2>
+              <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Close" onClick={() => setBillingTarget(null)}>
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <BillingState company={targetBilling} plans={crm?.plans || []} />
+            {!targetBilling?.subscription?.exempt && <dl className="ds-kv ow-billing-kv">
+              <div><dt>Trial ends</dt><dd>{longDate(targetBilling?.subscription?.trial_ends_at) || "–"}</dd></div>
+              <div><dt>Card</dt><dd>{targetBilling?.subscription?.card_last4 ? `${targetBilling.subscription.card_brand || "Card"} ending ${targetBilling.subscription.card_last4}` : "None yet"}</dd></div>
+              <div><dt>Next payment</dt><dd>{targetBilling?.access.state === "active" ? longDate(targetBilling.subscription?.current_period_end) : "–"}</dd></div>
+            </dl>}
+            {targetBilling?.subscription?.stripe_customer_id && (
+              <p>
+                <a
+                  className="ds-link"
+                  href={`https://dashboard.stripe.com/${crm?.livemode ? "" : "test/"}customers/${targetBilling.subscription.stripe_customer_id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in Stripe
+                </a>
+              </p>
+            )}
+            <div className="ds-form-actions ow-billing-actions">
+              {!targetBilling?.subscription?.exempt && !["active", "grace"].includes(targetBilling?.access.state || "") && (
+                <>
+                  <button
+                    className="ds-btn"
+                    disabled={Boolean(crmBusy)}
+                    onClick={() =>
+                      crmAction("extend", { action: "owner_extend_trial", organization_id: billingTarget.id, days: 7 }, `${billingTarget.name}'s trial was extended by 7 days.`)
+                    }
+                  >
+                    {crmBusy === "extend" ? "Extending…" : "Extend trial 7 days"}
+                  </button>
+                  <button
+                    className="ds-btn"
+                    disabled={Boolean(crmBusy)}
+                    onClick={() =>
+                      crmAction("extend", { action: "owner_extend_trial", organization_id: billingTarget.id, days: 30 }, `${billingTarget.name}'s trial was extended by 30 days.`)
+                    }
+                  >
+                    +30 days
+                  </button>
+                </>
+              )}
+              <button
+                className={`ds-btn ${targetBilling?.subscription?.exempt ? "" : "ds-btn-primary"}`}
+                disabled={Boolean(crmBusy) || billingTarget.slug === "kidds-prowash"}
+                onClick={() =>
+                  crmAction(
+                    "exempt",
+                    { action: "owner_set_exempt", organization_id: billingTarget.id, exempt: !targetBilling?.subscription?.exempt },
+                    targetBilling?.subscription?.exempt
+                      ? `${billingTarget.name} is no longer comped.`
+                      : `${billingTarget.name} is comped and never billed.`,
+                  )
+                }
+              >
+                {targetBilling?.subscription?.exempt ? "Stop comping" : "Comp this company"}
+              </button>
+            </div>
+            <p className="ds-note">
+              Comped companies are never charged or locked. Refunds, coupons and cancelling a paying company are done in Stripe.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {planEdit && (
+        <div className="ds-modal-layer">
+          <button className="ds-modal-backdrop" aria-label="Close" onClick={() => setPlanEdit(null)} />
+          <form className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="plan-title" onSubmit={savePlan}>
+            <div className="ds-modal-head">
+              <h2 id="plan-title">{planEdit.isNew ? "Add a plan" : `Edit ${planEdit.name}`}</h2>
+              <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Close" onClick={() => setPlanEdit(null)}>
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <div className="ds-form-grid">
+              <label className="ds-field wide">
+                Plan name
+                <input
+                  required
+                  value={planEdit.name}
+                  onChange={(e) =>
+                    setPlanEdit({
+                      ...planEdit,
+                      name: e.target.value,
+                      key: planEdit.isNew ? e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : planEdit.key,
+                    })
+                  }
+                />
+              </label>
+              <label className="ds-field">
+                Monthly price ($)
+                <input required type="number" min="1" step="1" value={planEdit.monthly_price} onChange={(e) => setPlanEdit({ ...planEdit, monthly_price: e.target.value })} />
+              </label>
+              <label className="ds-field">
+                Member limit
+                <input type="number" min="1" placeholder="Unlimited" value={planEdit.member_limit} onChange={(e) => setPlanEdit({ ...planEdit, member_limit: e.target.value })} />
+              </label>
+              <label className="ds-field wide">
+                Short description
+                <input value={planEdit.description} onChange={(e) => setPlanEdit({ ...planEdit, description: e.target.value })} placeholder="Up to 50 active members" />
+              </label>
+              <label className="ds-check wide">
+                <input type="checkbox" checked={planEdit.active} onChange={(e) => setPlanEdit({ ...planEdit, active: e.target.checked })} />
+                Offer this plan to new signups
+              </label>
+            </div>
+            <p className="ds-note">
+              Changing the price creates a new Stripe price. Companies already on this plan keep the price they signed up at.
+            </p>
+            <div className="ds-form-actions">
+              <button type="button" className="ds-btn ds-btn-ghost" onClick={() => setPlanEdit(null)}>Cancel</button>
+              <button className="ds-btn ds-btn-primary" disabled={crmBusy === "plan"}>{crmBusy === "plan" ? "Saving…" : "Save plan"}</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {adding && (
         <div className="ds-modal-layer">
@@ -368,7 +642,7 @@ export default function ReWashOwner() {
             </div>
             <div className="ds-quote">
               <b>What happens next</b>
-              The owner gets an email to set a password. Their workspace starts with your branding choices, and billing stays off.
+              The owner gets an email to set a password. Their workspace starts with your branding choices and a 21-day free trial. They pick a plan and add a card in Settings &gt; Billing; nothing is charged until the trial ends.
             </div>
             <div className="ds-form-actions">
               <button type="button" className="ds-btn ds-btn-ghost" onClick={() => setAdding(false)}>Cancel</button>
@@ -469,6 +743,33 @@ function PilotState({ org }: { org: Org }) {
   return (
     <div className="ow-state">
       <span className={`ds-pill ds-pill-${labels[status][1]}`}>{labels[status][0]}</span>
+      <small>{detail}</small>
+    </div>
+  );
+}
+
+function BillingState({ company, plans }: { company?: CrmCompany; plans: CrmPlan[] }) {
+  if (!company) return <span className="ds-pill ds-pill-idle">Not set up</span>;
+  const { access, subscription: sub } = company;
+  const plan = plans.find((p) => p.key === sub?.plan_key);
+  const days = access.days_left ?? 0;
+  const [label, tone, detail] =
+    access.state === "exempt"
+      ? ["Comped", "brand", "Never billed"]
+      : access.state === "trial"
+        ? ["Trial", "info", `${days} day${days === 1 ? "" : "s"} left · ${access.has_plan ? `${plan?.name || "Plan"} chosen, card on file` : "no card yet"}`]
+        : access.state === "active"
+          ? [sub?.cancel_at_period_end ? "Cancelling" : "Active", sub?.cancel_at_period_end ? "warn" : "ok", `${plan?.name || "Plan"} · $${Number(sub?.monthly_amount || plan?.monthly_price || 0)}/mo`]
+          : access.state === "grace"
+            ? ["Past due", "bad", `Locks in ${days} day${days === 1 ? "" : "s"}`]
+            : [
+                access.reason === "canceled" ? "Cancelled" : access.reason === "payment_failed" ? "Unpaid" : "Trial ended",
+                "bad",
+                "Admin locked to Billing",
+              ];
+  return (
+    <div className="ow-state">
+      <span className={`ds-pill ds-pill-${tone}`}>{label}</span>
       <small>{detail}</small>
     </div>
   );
