@@ -575,6 +575,7 @@ export default function LiveMemberPortal({
           )}{" "}
           {page === "Rewards" && (
             <Rewards
+              brand={brand}
               member={member}
               referrals={referrals}
               rewards={memberRewards}
@@ -1463,9 +1464,9 @@ function Home({ member, visits, touches, go }: any) {
     </section>
   );
 }
-function Rewards({ member, referrals, rewards, show }: any) {
+function Rewards({ brand, member, referrals, rewards, show }: any) {
   const m = member.memberships?.[0],
-    link = `${location.origin}/?ref=${member.member_number}`,
+    link = `${location.origin}/refer/${brand.slug}?ref=${encodeURIComponent(member.member_number)}`,
     birthday = member.birth_month
       ? new Date(2026, member.birth_month - 1).toLocaleDateString("en-US", {
           month: "long",

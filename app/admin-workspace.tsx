@@ -638,42 +638,58 @@ function MemberWorkspace({
     );
     void load();
   };
-  const addReferral = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!referralForm.name.trim()) return;
-    setRecordingReferral(true);
-    const { error } = await db.from("referrals").insert({
-      member_id: member.id,
-      referred_name: referralForm.name.trim(),
-      referred_email: referralForm.email.trim() || null,
-      status: "verified",
-      reward_months: 1,
-      verified_at: new Date().toISOString(),
+  const verifyReferral = async (referralId: string) => {
+    const { data, error } = await db.rpc("care_verify_referral", {
+      p_referral_id: referralId,
     });
     if (error) {
-      setRecordingReferral(false);
-      showToast(`Referral could not be recorded: ${error.message}`);
-      return;
+      showToast(`Referral could not be verified: ${error.message}`);
+      return false;
     }
-    if (membership) {
-      const { error: rewardError } = await db
-        .from("memberships")
-        .update({
-          referrals_verified: (membership.referrals_verified || 0) + 1,
-          free_months_earned: (membership.free_months_earned || 0) + 1,
-        })
-        .eq("id", membership.id);
-      if (rewardError) {
-        setRecordingReferral(false);
-        showToast("Referral saved, but the free month could not be added.");
-        return;
-      }
-    }
-    setRecordingReferral(false);
-    setReferralForm({ name: "", email: "" });
-    showToast("Verified referral and one free month recorded.");
+    showToast(
+      data?.verified
+        ? "Referral verified and one free month added."
+        : "This referral was already verified.",
+    );
     await load();
     await reload();
+    return true;
+  };
+  const addReferral = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = referralForm.name.trim(),
+      email = referralForm.email.trim().toLowerCase();
+    if (!name) return;
+    if (
+      email &&
+      referrals.some(
+        (r: any) => String(r.referred_email || "").toLowerCase() === email,
+      )
+    )
+      return showToast("This member already referred that email.");
+    setRecordingReferral(true);
+    const { data, error } = await db
+      .from("referrals")
+      .insert({
+        member_id: member.id,
+        referred_name: name,
+        referred_email: email || null,
+        status: "pending",
+        reward_months: 1,
+        source: "admin",
+      })
+      .select("id")
+      .single();
+    if (error || !data) {
+      setRecordingReferral(false);
+      showToast(
+        `Referral could not be recorded: ${error?.message || "Unknown error"}`,
+      );
+      return;
+    }
+    const verified = await verifyReferral(data.id);
+    setRecordingReferral(false);
+    if (verified) setReferralForm({ name: "", email: "" });
   };
   const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1125,6 +1141,7 @@ function MemberWorkspace({
           setReferralForm={setReferralForm}
           recording={recordingReferral}
           submit={addReferral}
+          verify={verifyReferral}
           templateRewards={templateRewards}
         />
       )}

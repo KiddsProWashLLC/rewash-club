@@ -9,6 +9,7 @@ export default function RewardsAdmin({
   setReferralForm,
   recording,
   submit,
+  verify,
   templateRewards = [],
 }: any) {
   const rewards = memberRewards(templateRewards);
@@ -66,11 +67,19 @@ export default function RewardsAdmin({
           <span>
             <b>{r.referred_name}</b>
             <small>
-              {r.referred_email || "No email"} · {r.status} · {r.reward_months}{" "}
-              free month
+              {r.referred_email || "No email"}
+              {r.referred_phone ? ` · ${r.referred_phone}` : ""} ·{" "}
+              {r.source === "link" ? "From referral link" : "Added by staff"} ·{" "}
+              {r.reward_months || 1} free month
             </small>
           </span>
-          <em>{r.status}</em>
+          {r.status === "verified" ? (
+            <em>verified</em>
+          ) : (
+            <button className="primary" onClick={() => verify(r.id)}>
+              Verify &amp; award free month
+            </button>
+          )}
         </div>
       ))}
     </article>
