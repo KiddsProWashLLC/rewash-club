@@ -1,7 +1,7 @@
 "use client";
 import "../admin-settings.css";
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "../supabase";
+import { initialAuthCallbackType, supabase } from "../supabase";
 import { useAuthSession } from "../use-auth-session";
 import AdminWorkspace from "../admin-workspace";
 import HealthAdmin from "../health-admin";
@@ -79,6 +79,9 @@ export default function AdminPage() {
     const hash = new URLSearchParams(window.location.hash.slice(1));
     if (hash.get("type") === "recovery")
       window.location.replace(`/set-password?admin=1${window.location.hash}`);
+    else if (initialAuthCallbackType === "recovery")
+      // The client already stored the recovery session and cleared the hash.
+      window.location.replace("/set-password?admin=1");
     const { data } = supabase.auth.onAuthStateChange((event) =>
       redirectRecovery(event),
     );
