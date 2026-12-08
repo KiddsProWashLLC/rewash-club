@@ -10,6 +10,7 @@ import {
   DEFAULT_SCHEDULE,
 } from "./agreement-content";
 import { billingSummary, termsParagraphs } from "./plan-helpers";
+import AgreementBilling from "./agreement-billing";
 import { FALLBACK_BRAND, type TenantBrand } from "./tenant-brand";
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -195,12 +196,13 @@ export default function MemberAgreements({
               <h2>Payments</h2>
               <div className="mp-price-row">
                 {billing.setup > 0 && (
-                  <div><small>First payment</small><b>{money(billing.setup)}</b><em>Due when your plan starts</em></div>
+                  <div><small>First payment</small><b>{money(billing.setup)}</b><em>Due at signup</em></div>
                 )}
                 <div><small>{billing.setup > 0 ? "Then" : "Payment"} per {billing.periodLabel}</small><b>{money(billing.recurring)}</b><em>{billing.paymentsPerYear} payment{billing.paymentsPerYear === 1 ? "" : "s"} a year</em></div>
                 <div><small>Yearly total</small><b>{money(billing.annual)}</b><em>Not counting the first payment</em></div>
               </div>
             </section>
+            <AgreementBilling key={selected.id} agreementId={selected.id} agreementStatus={selected.status} mode="member" show={show} />
           </div>
           {["sent", "viewed"].includes(selected.status) && (
             <div className="mp-sign">

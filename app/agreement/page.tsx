@@ -9,6 +9,8 @@ import { StatusPill } from "../theme/ui";
 import { applyBrandColors } from "../tenant-brand";
 import { supabase } from "../supabase";
 import { billingSummary, termsParagraphs } from "../plan-helpers";
+import "../payments.css";
+import { billingCall, cardLabel, cents, longDate, takeCheckoutReturn, type BillingState } from "../payments";
 const money = (n: any) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     Number(n || 0),
@@ -27,7 +29,16 @@ export default function PublicAgreement() {
     [name, setName] = useState(""),
     [agree, setAgree] = useState(false),
     [sms, setSms] = useState(false),
-    [phone, setPhone] = useState("");
+    [phone, setPhone] = useState(""),
+    [pay, setPay] = useState<BillingState | null>(null),
+    [payStep, setPayStep] = useState<"" | "card" | "done">(""),
+    [payBusy, setPayBusy] = useState(false),
+    [payError, setPayError] = useState("");
+  const loadPay = async (value: string) => {
+    const { data } = await billingCall<BillingState>({ action: "status", token: value });
+    if (data) setPay(data);
+    return data || null;
+  };
   useEffect(() => {
     const value =
       new URLSearchParams(window.location.search).get("token") || "";
@@ -46,6 +57,19 @@ export default function PublicAgreement() {
         if (data.organization) applyBrandColors(data.organization);
         setName(`${data.member.first_name} ${data.member.last_name}`);
         setPhone(data.member.phone || "");
+        // Back from Stripe Checkout?
+        const back = takeCheckoutReturn();
+        if (back?.result === "done" && back.sessionId) {
+          const done = await billingCall({ action: "confirm", token: value, session_id: back.sessionId });
+          if (done.error) setPayError(`Your card was saved, but setup isn't finished: ${done.error}`);
+          setAccepted(true);
+          setPayStep(done.error ? "card" : "done");
+        } else if (back?.result === "cancelled" && data.agreement.status === "accepted") {
+          setAccepted(true);
+          setPayStep("card");
+          setPayError("No card was added yet.");
+        }
+        await loadPay(value);
       }
       setLoading(false);
     })();
@@ -78,7 +102,19 @@ export default function PublicAgreement() {
     if (error || result?.error)
       return setError(failure || "Agreement could not be accepted.");
     setAcceptanceWarning(result?.warning || "");
+    const billing = await loadPay(token);
+    if (billing?.needs_card) setPayStep("card");
     setAccepted(true);
+  };
+  const addCard = async () => {
+    setPayBusy(true);
+    setPayError("");
+    const { data: result, error } = await billingCall<{ url: string }>({ action: "checkout", token, origin: window.location.origin });
+    if (error || !result?.url) {
+      setPayBusy(false);
+      return setPayError(error || "The secure card page could not be opened.");
+    }
+    window.location.assign(result.url);
   };
   const decline = async () => {
     setBusy(true);
@@ -119,6 +155,52 @@ export default function PublicAgreement() {
     );
   if (error && !data)
     return <State tag="Link problem" bad title="We could not open this agreement." copy={error} />;
+  if (accepted && payStep === "card" && pay)
+    return (
+      <State
+        tag="One last step"
+        title={`Add a card to start your plan, ${data.member.first_name}.`}
+        copy={`${data.organization.name} uses Stripe to take payments securely. Your card details never touch this site.`}
+      >
+        <div className="pay-due">
+          {pay.plan.setup_cents > 0 && (
+            <div>
+              <b>{cents(pay.plan.setup_cents)}</b> charged today for your first payment.
+            </div>
+          )}
+          {pay.plan.recurring_cents > 0 && (
+            <div>
+              {pay.plan.setup_cents > 0 ? "Then " : ""}
+              <b>{cents(pay.plan.recurring_cents)}</b> per {pay.plan.period}
+              {pay.plan.recurring_starts_now ? ", starting today." : ` starting ${longDate(pay.plan.first_recurring_on)}.`}
+            </div>
+          )}
+        </div>
+        {payError && <div className="ds-alert-bad">{payError}</div>}
+        <button className="ds-auth-submit" disabled={payBusy} onClick={() => void addCard()}>
+          {payBusy ? "Opening secure page…" : "Add card securely"}
+        </button>
+        <button className="ds-auth-secondary" disabled={payBusy} onClick={() => setPayStep("")}>
+          I&apos;ll do this later
+        </button>
+      </State>
+    );
+  if (accepted && payStep === "done")
+    return (
+      <State
+        tag="You're all set"
+        title={`Welcome to ${data.organization.program_name}, ${data.member.first_name}.`}
+        copy="Your agreement is signed and your card is on file. We emailed you a link to set your portal password, where you can see your visits and payments."
+      >
+        {pay?.billing?.card_last4 && (
+          <p className="pay-card-done">
+            {cardLabel(pay.billing)} saved.
+            {pay.billing.next_payment_on ? ` Next charge ${longDate(pay.billing.next_payment_on)}.` : ""}
+          </p>
+        )}
+        <a className="ds-auth-submit" href={`/portal/${data.organization.slug}`}>Go to your portal</a>
+      </State>
+    );
   if (accepted)
     return (
       <State
@@ -131,6 +213,9 @@ export default function PublicAgreement() {
             : "We emailed you a secure link to set your password. Set it once, then sign in with your email and password whenever you come back.")
         }
       >
+        {pay?.needs_card && (
+          <p className="ds-note">You can add your card any time from the Agreement page in your portal.</p>
+        )}
         <a className="ds-auth-submit" href={`/portal/${data.organization.slug}`}>Go to your portal</a>
       </State>
     );
@@ -178,7 +263,7 @@ export default function PublicAgreement() {
             </p>
             <div className="mp-price-row">
               {billing.setup > 0 && (
-                <div><small>First payment</small><b>{money(billing.setup)}</b><em>Due when your plan starts</em></div>
+                <div><small>First payment</small><b>{money(billing.setup)}</b><em>Due at signup</em></div>
               )}
               <div><small>{billing.setup > 0 ? "Then" : "Payment"} per {billing.periodLabel}</small><b>{money(billing.recurring)}</b><em>{billing.paymentsPerYear} payment{billing.paymentsPerYear === 1 ? "" : "s"} a year</em></div>
               <div><small>Yearly total</small><b>{money(billing.annual)}</b><em>Not counting the first payment</em></div>
@@ -247,6 +332,11 @@ export default function PublicAgreement() {
                     ? "This agreement was declined."
                     : "This agreement is no longer open."}
               </span>
+              {a.status === "accepted" && pay?.needs_card && (
+                <button className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => { setAccepted(true); setPayStep("card"); }}>
+                  {pay.billing?.status === "past_due" ? "Update card" : "Add card"}
+                </button>
+              )}
               {a.status === "accepted" && (
                 <a className="pa-signed-link" href={`/portal/${o.slug}`}>Open your portal <Icon name="chevron" size={14} /></a>
               )}
@@ -282,7 +372,11 @@ export default function PublicAgreement() {
                   </button>
                 )}
               </div>
-              <p className="ds-note">After you accept, we will email you a one-time link to set your portal password.</p>
+              <p className="ds-note">
+                {pay?.enabled && pay.plan.due_now_cents + pay.plan.recurring_cents > 0
+                  ? `After you accept, you'll add a card on a secure Stripe page${pay.plan.due_now_cents ? ` and ${cents(pay.plan.due_now_cents)} is charged today` : ""}. We'll also email you a one-time link to set your portal password.`
+                  : "After you accept, we will email you a one-time link to set your portal password."}
+              </p>
               {declining && (
                 <div className="pa-decline">
                   <label className="ds-field">

@@ -1,5 +1,6 @@
 // Admin notification events. Keep in sync with
-// supabase/functions/notify-admins and the 20261208190000 migration.
+// supabase/functions/notify-admins, the 20261208190000 migration and
+// supabase/functions/_shared/stripe.ts (payment events).
 export const ADMIN_EVENTS: { key: string; label: string; hint: string }[] = [
   { key: "agreement_accepted", label: "Agreement accepted", hint: "A member signs their agreement." },
   { key: "agreement_declined", label: "Agreement declined", hint: "A member declines their agreement." },
@@ -13,6 +14,10 @@ export const ADMIN_EVENTS: { key: string; label: string; hint: string }[] = [
   { key: "plan_change_response", label: "Plan change answered", hint: "A member approves or declines a plan change." },
   { key: "visit_overdue", label: "Visit overdue", hint: "Daily check: a visit's time passed and it isn't done." },
   { key: "reminder_failed", label: "Visit reminder failed", hint: "A reminder email or text couldn't be sent." },
+  { key: "payment_setup", label: "Card added", hint: "A customer adds a card and their billing starts." },
+  { key: "payment_received", label: "Payment received", hint: "A customer's card is charged successfully." },
+  { key: "payment_failed", label: "Payment failed", hint: "A charge is declined. Stripe retries the card." },
+  { key: "billing_canceled", label: "Billing stopped", hint: "A plan's Stripe billing is canceled." },
 ];
 
 // Owners and admins get every alert by email and text until they change it.

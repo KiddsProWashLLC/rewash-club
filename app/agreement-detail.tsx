@@ -6,6 +6,7 @@ import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { StatusPill } from "./theme/ui";
 import { agreementLink, emailAgreement } from "./agreement-actions";
+import AgreementBilling from "./agreement-billing";
 import {
   agreementTimeline,
   billingSummary,
@@ -95,6 +96,7 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
       billing_frequency: a.billing_frequency || "monthly",
       recurring_amount: String(a.recurring_amount ?? ""),
       setup_amount: String(a.setup_amount ?? ""),
+      billing_starts_on: a.billing_starts_on || "",
       terms: termsParagraphs(a.terms).join("\n\n"),
       internal_notes: a.internal_notes || "",
     });
@@ -117,6 +119,7 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
         billing_frequency: form.billing_frequency,
         recurring_amount: recurring,
         setup_amount: setup,
+        billing_starts_on: form.billing_starts_on || null,
         annual_recurring_value: recurring * (PER_YEAR[form.billing_frequency] || 12),
         terms: form.terms,
         internal_notes: form.internal_notes || null,
@@ -213,6 +216,15 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
                   Setup charge ($)
                   <input type="number" min="0" step=".01" value={form.setup_amount} onChange={(e) => setForm({ ...form, setup_amount: e.target.value })} />
                 </label>
+                <label className="ds-field">
+                  First recurring charge
+                  <input type="date" value={form.billing_starts_on} onChange={(e) => setForm({ ...form, billing_starts_on: e.target.value })} />
+                  <small className="ds-help">
+                    {form.billing_starts_on
+                      ? "Card charges for the plan price start on this date."
+                      : "Optional. Blank: one billing period after the start date if there's a setup charge, otherwise on the start date."}
+                  </small>
+                </label>
                 <label className="ds-field ds-wide">
                   <span>
                     Customer terms <small>(leave a blank line between clauses)</small>
@@ -261,6 +273,7 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
                   </div>
                 </dl>
               </section>
+              <AgreementBilling key={a.id} agreementId={a.id} agreementStatus={a.status} mode="admin" show={showToast} onChanged={() => void onChanged()} />
               <section className="ad-section">
                 <h3 className="ds-section-title">Customer</h3>
                 <dl className="ds-kv">
