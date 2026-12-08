@@ -92,5 +92,5 @@ jobs:
             flags=""
             [ "$verify" = "false" ] && flags="--no-verify-jwt"
             echo "Deploying $fn (verify_jwt=${verify:-new, default true})"
-            supabase functions deploy "$fn" --project-ref "$SUPABASE_PROJECT_REF" $flags
+            supabase functions deploy "$fn" --project-ref "$SUPABASE_PROJECT_REF" --yes $flags
           done
