@@ -96,12 +96,15 @@ export default function AdminPage() {
         | string
         | undefined;
       if (!organizationId) {
-        const { data: membership } = await supabase
-          .from("organization_users")
-          .select("organization_id")
-          .eq("auth_user_id", session.user.id)
-          .limit(1)
-          .maybeSingle();
+        const { data: membership } = await withTimeout(
+          supabase
+            .from("organization_users")
+            .select("organization_id")
+            .eq("auth_user_id", session.user.id)
+            .limit(1)
+            .maybeSingle(),
+          "looking up your company",
+        );
         organizationId = membership?.organization_id;
       }
       if (!organizationId) {
@@ -109,16 +112,21 @@ export default function AdminPage() {
         setBrandLoading(false);
         return;
       }
-      const { data, error } = await supabase
-        .from("organizations")
-        .select(
-          "id,name,slug,program_name,logo_url,primary_color,accent_color,support_email,onboarding_steps,onboarding_completed_at",
-        )
-        .eq("id", organizationId)
-        .single();
+      const { data, error } = await withTimeout(
+        supabase
+          .from("organizations")
+          .select(
+            "id,name,slug,program_name,logo_url,primary_color,accent_color,support_email,onboarding_steps,onboarding_completed_at",
+          )
+          .eq("id", organizationId)
+          .single(),
+        "loading your company settings",
+      );
       if (data) setBrand(data as TenantBrand);
       if (error)
         setError("Your company branding could not be loaded: " + error.message);
+      else if (!data)
+        setError("Your company workspace could not be found.");
       } catch (loadError) {
         setError(
           "Your company workspace could not be loaded. Refresh to try again. " +
@@ -558,4 +566,18 @@ function Loading({ brand = FALLBACK_BRAND }: { brand?: TenantBrand }) {
       <p>Preparing {brand.program_name} Admin…</p>
     </div>
   );
+}
+
+// A Supabase request that never settles (e.g. a stuck auth lock) must surface as
+// an error instead of leaving the admin on its loading screen forever.
+function withTimeout<T>(request: PromiseLike<T>, step: string, ms = 15000) {
+  return Promise.race([
+    Promise.resolve(request),
+    new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error(`Timed out while ${step}.`)),
+        ms,
+      ),
+    ),
+  ]);
 }

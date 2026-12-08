@@ -32,8 +32,15 @@ export function useAuthSession() {
     });
 
     const versionAtRead = authEventVersion;
-    void supabase.auth
-      .getSession()
+    void Promise.race([
+      supabase.auth.getSession(),
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () => reject(new Error("Timed out while checking your saved login. Close other tabs of this site and reload.")),
+          15000,
+        ),
+      ),
+    ])
       .then(({ data: result, error }) => {
         if (!active || authEventVersion !== versionAtRead) return;
         setSession(result.session);
