@@ -92,10 +92,10 @@ export default function AdminPage() {
     setBrandLoading(true);
     void (async () => {
       try {
-      let organizationId = session.user.app_metadata?.organization_id as
-        | string
-        | undefined;
-      if (!organizationId) {
+      const loginOrganizationId = session.user.app_metadata
+        ?.organization_id as string | undefined;
+      let organizationId: string | undefined;
+      {
         const { data: membership } = await withTimeout(
           supabase
             .from("organization_users")
@@ -105,7 +105,9 @@ export default function AdminPage() {
             .maybeSingle(),
           "looking up your company",
         );
-        organizationId = membership?.organization_id;
+        // Prefer the actual membership; the id stored on the login can go stale
+        // when a company record is recreated.
+        organizationId = membership?.organization_id || loginOrganizationId;
       }
       if (!organizationId) {
         setError("Your company workspace could not be found.");
