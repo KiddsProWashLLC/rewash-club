@@ -60,3 +60,5 @@
 .ds-lightbox header span { font: 400 13px var(--ds-font) !important; opacity: .75; }
 .ds-lightbox-btn { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; height: 36px; min-width: 36px; padding: 0 12px !important; border-radius: 8px !important; border: 1px solid rgba(255,255,255,.25) !important; background: rgba(255,255,255,.1) !important; color: #fff !important; font: 600 13px var(--ds-font) !important; text-decoration: none !important; cursor: pointer; }
 .ds-lightbox-btn:hover { background: rgba(255,255,255,.2) !important; }
+.ds-auth-state .sp-ok { background: var(--brand-50); color: var(--brand-ink); text-transform: none; }
+.ds-auth-state .sp-error { margin: 0 0 16px; }

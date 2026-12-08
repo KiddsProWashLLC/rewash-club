@@ -1,6 +1,12 @@
 "use client";
+import "../theme/design-system.css";
+import "../theme/portal.css";
+import "../theme/auth.css";
 import "./public-agreement.css";
 import { useEffect, useState } from "react";
+import { Icon } from "../theme/icons";
+import { StatusPill } from "../theme/ui";
+import { applyBrandColors } from "../tenant-brand";
 import { supabase } from "../supabase";
 import { billingSummary, termsParagraphs } from "../plan-helpers";
 const money = (n: any) =>
@@ -37,6 +43,7 @@ export default function PublicAgreement() {
         );
       else {
         setData(data);
+        if (data.organization) applyBrandColors(data.organization);
         setName(`${data.member.first_name} ${data.member.last_name}`);
         setPhone(data.member.phone || "");
       }
@@ -92,257 +99,214 @@ export default function PublicAgreement() {
       return setError(failure || "Agreement could not be declined.");
     setDeclined(true);
   };
+  const State = ({ tag, bad, title, copy, children }: { tag?: string; bad?: boolean; title: string; copy?: string; children?: React.ReactNode }) => (
+    <main className="ds-auth-state">
+      <div className="ds-auth-card">
+        {data?.organization?.logo_url && <img className="ds-auth-logo" src={data.organization.logo_url} alt={data.organization.name} />}
+        {tag && <span className={`ds-auth-tag pa-tag${bad ? " ds-auth-tag-bad" : ""}`}>{tag}</span>}
+        <h2>{title}</h2>
+        {copy && <p className="ds-auth-sub">{copy}</p>}
+        {children}
+      </div>
+    </main>
+  );
   if (loading)
     return (
-      <main className="public-agreement-state">
-        <div className="rewash-login-mark">RW</div>
-        <h1>Opening your agreement…</h1>
-      </main>
+      <div className="ds-auth-state ds-loading-screen" role="status">
+        <span className="ds-spinner" />
+        <p>Opening your agreement…</p>
+      </div>
     );
   if (error && !data)
-    return (
-      <main className="public-agreement-state">
-        <div className="rewash-login-mark">RW</div>
-        <h1>We could not open this agreement.</h1>
-        <p>{error}</p>
-      </main>
-    );
+    return <State tag="Link problem" bad title="We could not open this agreement." copy={error} />;
   if (accepted)
     return (
-      <main className="public-agreement-state success">
-        <div className="rewash-login-mark">RW</div>
-        <span>AGREEMENT ACCEPTED</span>
-        <h1>
-          Welcome to {data.organization.program_name}, {data.member.first_name}.
-        </h1>
-        <p>
-          {acceptanceWarning ||
-            (sms
-              ? "We emailed and texted your secure password setup link. Create your password once, then use your email and password whenever you return."
-              : "We emailed your secure password setup link. Create your password once, then use your email and password whenever you return.")}
-        </p>
-      </main>
+      <State
+        tag="Agreement accepted"
+        title={`Welcome to ${data.organization.program_name}, ${data.member.first_name}.`}
+        copy={
+          acceptanceWarning ||
+          (sms
+            ? "We emailed and texted you a secure link to set your password. Set it once, then sign in with your email and password whenever you come back."
+            : "We emailed you a secure link to set your password. Set it once, then sign in with your email and password whenever you come back.")
+        }
+      >
+        <a className="ds-auth-submit" href={`/portal/${data.organization.slug}`}>Go to your portal</a>
+      </State>
     );
   if (declined)
     return (
-      <main className="public-agreement-state">
-        <div className="rewash-login-mark">RW</div>
-        <span>AGREEMENT DECLINED</span>
-        <h1>Thanks for letting us know, {data.member.first_name}.</h1>
-        <p>
-          {data.organization.name} has been notified. If you change your mind,
-          contact them and they can send a new agreement.
-        </p>
-      </main>
+      <State
+        tag="Agreement declined"
+        title={`Thanks for letting us know, ${data.member.first_name}.`}
+        copy={`${data.organization.name} has been told. If you change your mind, contact them and they can send a new agreement.`}
+      >
+        {data.organization.support_email && <a className="ds-auth-secondary" href={`mailto:${data.organization.support_email}`}>Contact {data.organization.name}</a>}
+      </State>
     );
   const a = data.agreement,
     o = data.organization,
     m = data.member,
     p = data.property,
     schedule = a.service_schedule || {},
-    billing = billingSummary(a);
+    billing = billingSummary(a),
+    labels = [0, 1, 2, 3].map((i) => schedule?._labels?.[i] || ["Initial visit", "Second visit", "Third visit", "Fourth visit"][i]),
+    services = Object.entries(schedule).filter(([service, visits]) => service !== "_labels" && Array.isArray(visits)) as [string, number[]][],
+    mark = String(o.name || "").split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase(),
+    open = ["sent", "viewed"].includes(a.status);
   return (
-    <main
-      className="public-agreement"
-      style={
-        {
-          "--agreement-primary": o.primary_color || "#0797b4",
-          "--agreement-accent": o.accent_color || "#ef4050",
-        } as any
-      }
-    >
-      <header>
-        {o.logo_url ? <img src={o.logo_url} alt={o.name} /> : <b>{o.name}</b>}
-        <span>
-          <small>SERVICE AGREEMENT</small>
-          <strong>{a.status}</strong>
-        </span>
-      </header>
-      <section className="agreement-public-hero">
-        <p>{o.program_name.toUpperCase()}</p>
-        <h1>{a.title}</h1>
-        <span>
-          Prepared for {m.first_name} {m.last_name} · {p?.address_line1},{" "}
-          {p?.city}, {p?.state} {p?.postal_code}
-        </span>
-        <div>
-          <button onClick={() => window.print()}>Download / print PDF</button>
-          <small>No login required</small>
-        </div>
-      </section>
-      <section className="agreement-public-pricing">
-        {billing.setup > 0 && (
-          <article>
-            <small>Initial payment</small>
-            <b>{money(billing.setup)}</b>
-          </article>
-        )}
-        <article>
-          <small>{billing.cadence} payment</small>
-          <b>{money(billing.recurring)}</b>
-        </article>
-        <article>
-          <small>Annual value</small>
-          <b>{money(billing.annual)}</b>
-        </article>
-      </section>
-      <section className="agreement-public-card">
-        <p className="public-kicker">SERVICE SCHEDULE</p>
-        <h2>What is included</h2>
-        {[1, 2, 3, 4].map((q) => (
-          <article className="public-visit" key={q}>
-            <b>
-              {
-                [
-                  "Initial Visit",
-                  "Second Visit",
-                  "Third Visit",
-                  "Fourth Visit",
-                ][q - 1]
-              }
-            </b>
-            <div>
-              {Object.entries(schedule)
-                .filter(
-                  ([service, visits]) =>
-                    service !== "_labels" &&
-                    Array.isArray(visits) &&
-                    (visits as any[]).includes(q),
-                )
-                .map(([service]) => (
-                  <span key={service}>✓ {service}</span>
-                ))}
+    <main className="app-shell pa">
+      <div className="pa-wrap page">
+        <article className="ds-card mp-doc">
+          <header className="mp-doc-head">
+            <div className="mp-doc-brand">
+              {o.logo_url ? <img src={o.logo_url} alt={o.name} /> : <span className="ds-brand-mark">{mark}</span>}
+              <span><b>{o.name}</b><small>{o.program_name} service agreement</small></span>
             </div>
-          </article>
-        ))}
-      </section>
-      <section className="agreement-public-card">
-        <p className="public-kicker">MEMBER BENEFITS</p>
-        <h2>Included with your plan</h2>
-        <ul>
-          {(a.included_benefits || []).map((x: string) => (
-            <li key={x}>{x}</li>
-          ))}
-        </ul>
-      </section>
-      <section className="agreement-public-card terms">
-        <p className="public-kicker">TERMS</p>
-        <h2>Service agreement</h2>
-        {termsParagraphs(a.terms).map((x: string, i: number) => (
-          <p key={i}>{x}</p>
-        ))}
-      </section>
-      {!["sent", "viewed"].includes(a.status) ? (
-        <section className="agreement-public-accept">
-          <p className="public-kicker">STATUS</p>
-          <h2>
-            {a.status === "accepted"
-              ? "This agreement has already been accepted."
-              : a.status === "declined"
-                ? "This agreement was declined."
-                : "This agreement is no longer open for acceptance."}
-          </h2>
-          {a.status === "accepted" && (
-            <a href={`/portal/${o.slug}`}>Open your {o.program_name} portal →</a>
-          )}
-        </section>
-      ) : (
-      <section className="agreement-public-accept">
-        <p className="public-kicker">ACCEPTANCE</p>
-        <h2>Ready to join?</h2>
-        <label>
-          Legal name
-          <input value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label className="public-check">
-          <input
-            type="checkbox"
-            checked={agree}
-            onChange={(e) => setAgree(e.target.checked)}
-          />
-          <span>
-            I reviewed the services, pricing, benefits, and complete agreement
-            and agree to these terms.
-          </span>
-        </label>
-        <div className="public-sms">
-          <label>
-            Mobile number
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-          </label>
-          <label className="public-check">
-            <input
-              type="checkbox"
-              checked={sms}
-              onChange={(e) => setSms(e.target.checked)}
-            />
-            <span>
-              I agree to optional service-related text messages from {o.name}.
-              Message frequency varies. Message and data rates may apply. Reply
-              STOP to opt out or HELP for help. Consent is not a condition of
-              purchase.
-            </span>
-          </label>
-        </div>
-        {error && <div className="public-error">{error}</div>}
-        <button
-          className="public-accept-button"
-          disabled={busy || !agree}
-          onClick={accept}
-        >
-          {busy ? "Accepting…" : "Accept agreement"}
-        </button>
-        <small>
-          After acceptance, we will email you a one-time link to create your
-          portal password.
-        </small>
-        {!declining ? (
-          <button
-            type="button"
-            className="text-button"
-            disabled={busy}
-            onClick={() => setDeclining(true)}
-          >
-            Not interested? Decline this agreement
-          </button>
-        ) : (
-          <div className="public-sms">
-            <label>
-              Optional note for {o.name}
-              <input
-                value={declineReason}
-                maxLength={1000}
-                onChange={(e) => setDeclineReason(e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void decline()}
-            >
-              {busy ? "Declining…" : "Decline agreement"}
-            </button>
-            <button
-              type="button"
-              className="text-button"
-              disabled={busy}
-              onClick={() => setDeclining(false)}
-            >
-              Keep reviewing
-            </button>
+            <div className="pa-head-actions">
+              <StatusPill status={a.status} label={a.status === "accepted" ? "Signed" : a.status === "sent" || a.status === "viewed" ? "Waiting for you" : undefined} />
+              <button className="ds-btn ds-btn-sm pa-print" onClick={() => window.print()}>
+                <Icon name="agreement" size={14} /> Print or save PDF
+              </button>
+            </div>
+          </header>
+          <div className="mp-doc-body">
+            <h1>{a.title}</h1>
+            <p className="ds-note">
+              Prepared for {m.first_name} {m.last_name}
+              {p?.address_line1 ? ` · ${p.address_line1}, ${p.city}, ${p.state} ${p.postal_code || ""}` : ""}
+            </p>
+            <div className="mp-price-row">
+              {billing.setup > 0 && (
+                <div><small>First payment</small><b>{money(billing.setup)}</b><em>Due when your plan starts</em></div>
+              )}
+              <div><small>{billing.setup > 0 ? "Then" : "Payment"} per {billing.periodLabel}</small><b>{money(billing.recurring)}</b><em>{billing.paymentsPerYear} payment{billing.paymentsPerYear === 1 ? "" : "s"} a year</em></div>
+              <div><small>Yearly total</small><b>{money(billing.annual)}</b><em>Not counting the first payment</em></div>
+            </div>
+
+            {services.length > 0 && (
+              <section className="mp-doc-section">
+                <h2>Your visit schedule</h2>
+                <div className="ds-table-wrap ds-bordered">
+                  <table className="ds-table ds-matrix">
+                    <thead>
+                      <tr>
+                        <th>Service</th>
+                        {labels.map((label) => <th className="ds-center" key={label}>{label}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {services.map(([service, visits]) => (
+                        <tr key={service}>
+                          <td><b>{service}</b></td>
+                          {[1, 2, 3, 4].map((q) => (
+                            <td className="ds-center" key={q}>
+                              {visits.includes(q)
+                                ? <span className="mp-yes" aria-label="Included"><Icon name="check" size={14} /></span>
+                                : <span className="mp-no" aria-label="Not included">–</span>}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {(a.included_benefits || []).length > 0 && (
+              <section className="mp-doc-section">
+                <h2>Included with your plan</h2>
+                <ul className="mp-benefits">
+                  {a.included_benefits.map((x: string) => (
+                    <li key={x}><Icon name="check" size={14} />{x}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {termsParagraphs(a.terms).length > 0 && (
+              <section className="mp-doc-section">
+                <h2>Terms</h2>
+                <ol className="mp-terms">
+                  {termsParagraphs(a.terms).map((x: string, i: number) => (
+                    <li key={i}>{x.replace(/^\d+\.\s*/, "")}</li>
+                  ))}
+                </ol>
+              </section>
+            )}
           </div>
-        )}
-      </section>
-      )}
-      <footer>
-        <b>{o.name}</b>
-        <span>Powered by ReWash Club</span>
-        <a href={`mailto:${o.support_email}`}>Questions? Contact us</a>
-      </footer>
+
+          {!open ? (
+            <div className={`mp-signed ${a.status === "accepted" ? "ok" : "bad"}`}>
+              <Icon name={a.status === "accepted" ? "check" : "alert"} size={16} />
+              <span>
+                {a.status === "accepted"
+                  ? "This agreement has already been accepted."
+                  : a.status === "declined"
+                    ? "This agreement was declined."
+                    : "This agreement is no longer open."}
+              </span>
+              {a.status === "accepted" && (
+                <a className="pa-signed-link" href={`/portal/${o.slug}`}>Open your portal <Icon name="chevron" size={14} /></a>
+              )}
+            </div>
+          ) : (
+            <div className="mp-sign">
+              <h2>Accept this agreement</h2>
+              <div className="ds-form-grid">
+                <label className="ds-field">Your full legal name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+                <label className="ds-field">Mobile number<input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+              </div>
+              <label className="mp-consent">
+                <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+                <span>I reviewed the services, pricing, benefits, and complete agreement and agree to these terms.</span>
+              </label>
+              <label className="mp-consent">
+                <input type="checkbox" checked={sms} onChange={(e) => setSms(e.target.checked)} />
+                <span>
+                  I agree to optional service-related text messages from {o.name}.
+                  Message frequency varies. Message and data rates may apply. Reply
+                  STOP to opt out or HELP for help. Consent is not a condition of
+                  purchase.
+                </span>
+              </label>
+              {error && <div className="ds-alert-bad">{error}</div>}
+              <div className="pa-sign-actions">
+                <button className="ds-btn ds-btn-primary" disabled={busy || !agree} onClick={accept}>
+                  {busy && !declining ? "Accepting…" : "Accept agreement"}
+                </button>
+                {!declining && (
+                  <button type="button" className="ds-btn ds-btn-ghost" disabled={busy} onClick={() => setDeclining(true)}>
+                    Decline
+                  </button>
+                )}
+              </div>
+              <p className="ds-note">After you accept, we will email you a one-time link to set your portal password.</p>
+              {declining && (
+                <div className="pa-decline">
+                  <label className="ds-field">
+                    Optional note for {o.name}
+                    <input value={declineReason} maxLength={1000} onChange={(e) => setDeclineReason(e.target.value)} />
+                  </label>
+                  <div className="pa-sign-actions">
+                    <button type="button" className="ds-btn ds-btn-danger" disabled={busy} onClick={() => void decline()}>
+                      {busy ? "Declining…" : "Decline agreement"}
+                    </button>
+                    <button type="button" className="ds-btn ds-btn-ghost" disabled={busy} onClick={() => setDeclining(false)}>
+                      Keep reviewing
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </article>
+        <footer className="pa-footer">
+          <span>{o.name} · Powered by ReWash Club</span>
+          {o.support_email && <a href={`mailto:${o.support_email}`}>Questions? Contact us</a>}
+        </footer>
+      </div>
     </main>
   );
 }

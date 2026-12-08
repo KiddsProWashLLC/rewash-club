@@ -42,19 +42,10 @@
 .admin-bell-panel li small, .admin-bell-empty { color: var(--ds-muted, #7a8a90); font-size: 12px; }
 .admin-bell-empty { padding: 18px 14px; margin: 0; font-size: 14px; }
 
-.notification-settings .notification-note { color: var(--ds-muted, #6b7b81); margin: 0 0 16px; }
-.notification-person { padding: 18px; margin-bottom: 16px; }
-.notification-person > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
-.notification-person > header div { display: grid; gap: 2px; }
-.notification-person > header small { color: var(--ds-muted); text-transform: capitalize; }
-.notification-contact { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.notification-contact label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
-.notification-contact input[aria-invalid="true"] { border-color: var(--ds-bad, #c0392b); }
-.notification-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.notification-table th { text-align: left; font-size: 12px; color: var(--ds-muted); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--ds-line); }
-.notification-table th:not(:first-child), .notification-table td:not(:first-child) { text-align: center; width: 92px; }
-.notification-table th span { display: flex; gap: 8px; justify-content: center; margin-top: 4px; }
-.notification-table td { padding: 9px 6px; border-bottom: 1px solid var(--ds-line-soft); vertical-align: middle; }
+
+/* Settings > Notifications */
+.notification-table th:not(:first-child), .notification-table td:not(:first-child) { width: 110px; }
+.notification-all { display: flex; gap: 10px; justify-content: center; margin-top: 4px; text-transform: none; letter-spacing: 0; }
 .notification-table td b { display: block; font-weight: 600; }
-.notification-table td small { color: var(--ds-muted); font-size: 12px; }
-.notification-table input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--brand); }
+.notification-check { width: 18px; height: 18px; accent-color: var(--brand); cursor: pointer; }
+.notification-person .ds-field input[aria-invalid="true"] { border-color: var(--ds-bad); }

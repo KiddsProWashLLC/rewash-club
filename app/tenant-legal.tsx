@@ -27,7 +27,7 @@ export default function TenantLegal({
     <main className="legal-page">
       <nav className="legal-nav">
         <Link href="/">
-          <img src={brand.logo_url || "/rewash-club-logo.png"} alt={company} />
+          <img src={brand.logo_url || "/rewash-club-mark.png"} alt={company} />
         </Link>
         <div className="legal-nav-links">
           <a href={`mailto:${support}`}>Contact {company}</a>
@@ -68,7 +68,7 @@ export function TenantSmsOptIn({ slug, brand }: { slug: string; brand: any }) {
     <main className="legal-page">
       <nav className="legal-nav">
         <a href={brand.website_url || "/"}>
-          <img src={brand.logo_url || "/rewash-club-logo.png"} alt={company} />
+          <img src={brand.logo_url || "/rewash-club-mark.png"} alt={company} />
         </a>
         <div className="legal-nav-links">
           <a href={`/legal/${slug}/privacy`}>Privacy Policy</a>
