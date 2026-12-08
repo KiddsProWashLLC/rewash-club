@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import "../theme/auth.css";
 import { supabase } from "../supabase";
 import { useAuthSession } from "../use-auth-session";
 export default function SetPassword() {
@@ -52,82 +53,49 @@ export default function SetPassword() {
   };
   if (loading || verifyingToken)
     return (
-      <main className="not-invited">
-        <h1>Preparing password setup…</h1>
-      </main>
+      <div className="ds-auth-state ds-loading-screen" role="status">
+        <span className="ds-spinner" />
+        <p>Getting your password setup ready…</p>
+      </div>
     );
   if (done)
     return (
-      <main className="not-invited">
-        <span>PASSWORD CREATED</span>
-        <h1>Your portal is ready.</h1>
-        <p>Use your email and new password whenever you return.</p>
-        <a href={destination}>
-          {admin ? "Open admin portal" : "Open member portal"}
-        </a>
+      <main className="ds-auth-state">
+        <div className="ds-auth-card">
+          <span className="ds-auth-tag sp-ok">Password saved</span>
+          <h2>You&apos;re all set.</h2>
+          <p className="ds-auth-sub">From now on, sign in with your email and this password.</p>
+          <a className="ds-auth-submit" href={destination}>{admin ? "Open the admin" : "Open your portal"}</a>
+        </div>
       </main>
     );
   if (!session)
     return (
-      <main className="not-invited">
-        <span>SETUP LINK NEEDED</span>
-        <h1>This password setup link is invalid or expired.</h1>
-        <p>
-          Use Forgot password on the sign-in screen to request a fresh link.
-        </p>
-        <a href={destination}>Return to sign in</a>
+      <main className="ds-auth-state">
+        <div className="ds-auth-card">
+          <span className="ds-auth-tag ds-auth-tag-bad">Link expired</span>
+          <h2>This password setup link is invalid or expired.</h2>
+          <p className="ds-auth-sub">On the sign-in screen, use Forgot password to get a fresh link.</p>
+          {error && <div className="ds-auth-error sp-error">{error}</div>}
+          <a className="ds-auth-submit" href={destination}>Back to sign in</a>
+        </div>
       </main>
     );
   return (
-    <main className="auth-page">
-      <section className="auth-brand">
-        <div className="rewash-login-mark">RW</div>
-        <div>
-          <small>ONE-TIME ACCOUNT SETUP</small>
-          <h1>
-            Create your
-            <br />
-            portal password.
-          </h1>
-          <p>
-            After this, sign in with your email and password. No recurring email
-            links.
-          </p>
-        </div>
-      </section>
-      <section className="auth-card">
-        <div>
-          <p className="eyebrow">SECURE PASSWORD</p>
-          <h2>Choose your password</h2>
-          <p>Use at least 8 characters.</p>
-        </div>
-        <form onSubmit={save}>
-          <label>
-            New password
-            <input
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <label>
-            Confirm password
-            <input
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-            />
-          </label>
-          <button disabled={busy}>
-            {busy ? "Saving…" : "Create password →"}
-          </button>
+    <main className="ds-auth-state">
+      <div className="ds-auth-card">
+        <span className="ds-auth-tag sp-ok">One-time setup</span>
+        <h2>Create your password</h2>
+        <p className="ds-auth-sub">Use at least 8 characters. After this, you sign in with your email and password.</p>
+        <form className="ds-auth-form" onSubmit={save}>
+          <label htmlFor="sp-new">New password</label>
+          <input id="sp-new" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <label htmlFor="sp-confirm">Confirm password</label>
+          <input id="sp-confirm" type="password" autoComplete="new-password" minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <button className="ds-auth-submit" disabled={busy}>{busy ? "Saving…" : "Save password"}</button>
+          {error && <div className="ds-auth-error">{error}</div>}
         </form>
-        {error && <div className="auth-error">{error}</div>}
-      </section>
+      </div>
     </main>
   );
 }

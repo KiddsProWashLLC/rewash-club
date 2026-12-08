@@ -1,8 +1,10 @@
 "use client";
+import "../../theme/auth.css";
 import "../../agreement/public-agreement.css";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../supabase";
+import { applyBrandColors } from "../../tenant-brand";
 
 type Brand = {
   name: string;
@@ -31,6 +33,7 @@ export default function ReferralPage() {
       .maybeSingle()
       .then(({ data }) => {
         setBrand((data as Brand) || null);
+        if (data) applyBrandColors(data as any);
         setLoading(false);
       });
   }, [slug]);
@@ -54,100 +57,58 @@ export default function ReferralPage() {
   };
   if (loading)
     return (
-      <main className="public-agreement-state">
-        <h1>Opening…</h1>
-      </main>
+      <div className="ds-auth-state ds-loading-screen" role="status">
+        <span className="ds-spinner" />
+        <p>Opening…</p>
+      </div>
     );
   if (!brand || !code)
     return (
-      <main className="public-agreement-state">
-        <h1>This referral link is not valid.</h1>
-        <p>Ask the person who shared it to copy their link again.</p>
+      <main className="ds-auth-state">
+        <div className="ds-auth-card">
+          <span className="ds-auth-tag ds-auth-tag-bad">Link problem</span>
+          <h2>This referral link is not valid.</h2>
+          <p className="ds-auth-sub">Ask the person who shared it to copy their link again.</p>
+        </div>
       </main>
     );
+  const logo = brand.logo_url ? <img className="ds-auth-logo" src={brand.logo_url} alt={brand.name} /> : <b className="ref-name">{brand.name}</b>;
   if (done)
     return (
-      <main className="public-agreement-state success">
-        {brand.logo_url && <img src={brand.logo_url} alt={brand.name} />}
-        <span>THANK YOU</span>
-        <h1>{brand.name} will be in touch soon.</h1>
-        <p>
-          We received your details and will reach out about the{" "}
-          {brand.program_name}.
-        </p>
+      <main className="ds-auth-state">
+        <div className="ds-auth-card">
+          {logo}
+          <span className="ds-auth-tag pa-tag">Details sent</span>
+          <h2>Thanks. {brand.name} will be in touch soon.</h2>
+          <p className="ds-auth-sub">We got your details and will reach out about the {brand.program_name}.</p>
+        </div>
       </main>
     );
   return (
-    <main
-      className="public-agreement"
-      style={
-        {
-          "--agreement-primary": brand.primary_color || "#0797b4",
-          "--agreement-accent": brand.accent_color || "#ef4050",
-        } as React.CSSProperties
-      }
-    >
-      <header>
-        {brand.logo_url ? (
-          <img src={brand.logo_url} alt={brand.name} />
-        ) : (
-          <b>{brand.name}</b>
-        )}
-        <span>
-          <small>REFERRAL</small>
-          <strong>{brand.program_name}</strong>
-        </span>
-      </header>
-      <section className="agreement-public-hero">
-        <p>{brand.program_name.toUpperCase()}</p>
-        <h1>A neighbor recommended {brand.name}.</h1>
-        <span>
-          Leave your details and {brand.name} will contact you about recurring
-          exterior care for your home.
-        </span>
-      </section>
-      <form className="agreement-public-accept" onSubmit={submit}>
-        <label>
-          Your name
-          <input
-            required
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-        </label>
-        <label>
-          Email
-          <input
-            required
-            type="email"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-          />
-        </label>
-        <label>
-          Phone (optional)
-          <input
-            type="tel"
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-          />
-        </label>
-        {error && <div className="public-error">{error}</div>}
-        <button className="public-accept-button" disabled={busy}>
-          {busy ? "Sending…" : "Send my details"}
-        </button>
-        <small>
-          {brand.name} will only use these details to contact you about this
-          service.
-        </small>
-      </form>
-      <footer>
-        <b>{brand.name}</b>
-        <span>Powered by ReWash Club</span>
-        {brand.support_email && (
-          <a href={`mailto:${brand.support_email}`}>Questions? Contact us</a>
-        )}
-      </footer>
+    <main className="ds-auth-state">
+      <div className="ds-auth-card">
+        {logo}
+        <span className="ds-auth-tag pa-tag">Referred by a neighbor</span>
+        <h2>A neighbor recommended {brand.name}.</h2>
+        <p className="ds-auth-sub">
+          Leave your details and {brand.name} will contact you about the {brand.program_name}: regular exterior cleaning for your home.
+        </p>
+        <form className="ds-auth-form" onSubmit={submit}>
+          <label htmlFor="ref-name">Your name</label>
+          <input id="ref-name" required autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <label htmlFor="ref-email">Email</label>
+          <input id="ref-email" required type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <label htmlFor="ref-phone">Phone (optional)</label>
+          <input id="ref-phone" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          <button className="ds-auth-submit" disabled={busy}>{busy ? "Sending…" : "Send my details"}</button>
+          {error && <div className="ds-auth-error">{error}</div>}
+        </form>
+        <p className="ds-auth-help">
+          {brand.name} will only use these details to contact you about this service.
+          {brand.support_email && <> Questions? <a href={`mailto:${brand.support_email}`}>Contact us</a>.</>}
+        </p>
+      </div>
+      <small className="ref-powered">Powered by ReWash Club</small>
     </main>
   );
 }

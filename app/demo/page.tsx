@@ -1,28 +1,106 @@
 "use client";
 
 import { useState } from "react";
+import "../theme/marketing.css";
 import "./demo.css";
+import { Icon } from "../theme/icons";
+
+const PILOT = "mailto:kiddsprowash@gmail.com?subject=ReWash%20Club%20Pilot";
 
 const pages = [
-  {name:"Dashboard",area:"Admin",image:"/rewash-admin-dashboard.png",title:"Start with a clear command center.",copy:"See today’s visits, missed work, open touch-ups, and member messages the moment you sign in.",path:"admin · dashboard",spot:"38% 37%"},
-  {name:"Today",area:"Admin",image:"/rewash-today.png",title:"Move every job through the day.",copy:"Crews can mark on the way, start work, complete services, and keep every customer update connected.",path:"admin · today",spot:"50% 65%"},
-  {name:"Schedule",area:"Admin",image:"/rewash-schedule.png",title:"Know what is scheduled—and what is not.",copy:"Quarterly visits, overdue work, and jobs needing dates stay visible so recurring revenue never gets forgotten.",path:"admin · schedule",spot:"55% 56%"},
-  {name:"Agreements",area:"Admin",image:"/rewash-agreements.png",title:"Turn a plan into signed recurring revenue.",copy:"Create pricing, send the service agreement, follow acceptance, and understand MRR and ARR from the real agreement workspace.",path:"admin · agreements",spot:"71% 49%"},
-  {name:"Member home",area:"Member",image:"/rewash-member-portal.png",title:"Make the plan feel valuable all year.",copy:"Members instantly see their next visit, completed work, home health, rewards, and available touch-ups.",path:"member · home",spot:"52% 42%"},
-  {name:"Photos & reports",area:"Member",image:"/rewash-photos.png",title:"Prove the work after every visit.",copy:"Service photos, descriptions, checklists, and published reports give members a permanent record of the service delivered.",path:"member · visits & photos",spot:"70% 67%"},
+  { name: "Dashboard", area: "Admin", icon: "dashboard", image: "/product/admin-dashboard.webp", url: "app.rewashclub.com/admin", title: "Start the day knowing what needs you.", copy: "Today's route, missed visits, open touch-ups, unread messages, and your recurring revenue, all on the first screen." },
+  { name: "Today", area: "Admin", icon: "today", image: "/product/today.webp", url: "app.rewashclub.com/admin", title: "Move every job through the day.", copy: "Pick a stop, mark on the way, check off each service, add photos, and publish the report to the member." },
+  { name: "Schedule", area: "Admin", icon: "calendar", image: "/product/schedule.webp", url: "app.rewashclub.com/admin", title: "See what is booked and what is not.", copy: "Day, week, and month views. Visits that still need a date stay in view, and you can drag a visit to a new day." },
+  { name: "Agreements", area: "Admin", icon: "agreement", image: "/product/agreements.webp", url: "app.rewashclub.com/admin", title: "Turn a plan into signed recurring revenue.", copy: "Send agreements, see who has signed, resend with one tap, and track monthly and yearly revenue." },
+  { name: "Member home", area: "Member", icon: "home", image: "/product/member-portal.webp", url: "yourcompany.com/portal", title: "Give every member a home for their plan.", copy: "Members see their next visit, how many visits are done, their home health score, and shortcuts to everything else." },
+  { name: "Photos", area: "Member", icon: "photo", image: "/product/photos.webp", url: "yourcompany.com/portal", title: "Prove the work after every visit.", copy: "Before and after photos are grouped by visit, so members always have a record of what you did." },
+  { name: "Home health", area: "Member", icon: "heart", image: "/product/home-health.webp", url: "yourcompany.com/portal", title: "Show members how their home is doing.", copy: "A score for each part of the home after every visit, plus anything your crew wants them to keep an eye on." },
 ] as const;
 
-export default function DemoPage(){
- const[index,setIndex]=useState(0),current=pages[index];
- const go=(next:number)=>setIndex((next+pages.length)%pages.length);
- return <main className="demo-page">
-  <header className="demo-topbar"><a href="/" className="demo-brand"><img src="/rewash-club-logo.png" alt="ReWash Club"/></a><div><span>INTERACTIVE PRODUCT TOUR</span><b>Explore ReWash Club</b></div><a href="/">← Back to website</a></header>
-  <section className="demo-intro"><div><p>NO LOGIN · NO REAL CUSTOMER DATA</p><h1>Walk through the complete service-plan experience.</h1><span>Use Next to move from the office dashboard all the way to the customer’s finished service record.</span></div><b>{index+1} / {pages.length}</b></section>
-  <nav className="demo-path" aria-label="Demo pages">{pages.map((page,i)=><button className={i===index?"active":i<index?"complete":""} onClick={()=>setIndex(i)} key={page.name}><i>{i<index?"✓":i+1}</i><span><small>{page.area}</small>{page.name}</span></button>)}</nav>
-  <section className="demo-stage">
-   <div className="demo-browser"><header><i/><i/><i/><span>app.rewashclub.com · {current.path}</span></header><div className="demo-screen"><img src={current.image} alt={`Full ReWash Club ${current.name} interface`}/><button className="demo-hotspot" style={{left:current.spot.split(" ")[0],top:current.spot.split(" ")[1]}} aria-label="Highlighted feature">{index+1}</button></div></div>
-   <aside className="demo-guide"><p>{current.area.toUpperCase()} EXPERIENCE · PAGE {index+1}</p><h2>{current.title}</h2><span>{current.copy}</span><div className="demo-page-actions"><button onClick={()=>go(index-1)} disabled={index===0}>← Previous</button><button className="demo-next" onClick={()=>go(index+1)}>{index===pages.length-1?"Restart tour ↻":"Next page →"}</button></div></aside>
-  </section>
-  <footer className="demo-footer"><div><p>That is the complete loop.</p><h2>Sell it. Schedule it. Deliver it. Prove it.</h2><span>One polished system for your team and every service-plan member.</span></div><a href="mailto:kiddsprowash@gmail.com?subject=ReWash%20Club%20Pilot">Request pilot access →</a></footer>
- </main>
+export default function DemoPage() {
+  const [index, setIndex] = useState(0),
+    current = pages[index],
+    last = index === pages.length - 1;
+  const go = (next: number) => setIndex((next + pages.length) % pages.length);
+  return (
+    <main className="mk demo">
+      <header className="mk-nav">
+        <div className="mk-wrap mk-nav-row">
+          <a className="mk-logo" href="/" aria-label="ReWash Club home">
+            <img src="/rewash-club-mark.png" alt="ReWash Club" />
+          </a>
+          <span className="demo-label">Product tour</span>
+          <div className="mk-nav-cta">
+            <a className="mk-btn mk-btn-ghost" href="/"><Icon name="back" size={16} /> Website</a>
+            <a className="mk-btn mk-btn-primary" href={PILOT}>Request a pilot</a>
+          </div>
+        </div>
+      </header>
+
+      <div className="mk-wrap demo-body">
+        <div className="demo-intro">
+          <div>
+            <h1>See ReWash Club in seven screens.</h1>
+            <p>Sample data only. Move from the office to the member&apos;s phone with Next.</p>
+          </div>
+          <span className="demo-count">{index + 1} of {pages.length}</span>
+        </div>
+
+        <div className="demo-layout">
+          <nav className="demo-steps" aria-label="Tour pages">
+            {(["Admin", "Member"] as const).map((area) => (
+              <div key={area} className="demo-group">
+                <small>{area === "Admin" ? "Your team" : "Your members"}</small>
+                {pages.map((page, i) => page.area === area && (
+                  <button
+                    key={page.name}
+                    className={`demo-step${i === index ? " active" : ""}${i < index ? " done" : ""}`}
+                    aria-current={i === index ? "step" : undefined}
+                    onClick={() => setIndex(i)}
+                  >
+                    <span className="demo-step-icon">{i < index ? <Icon name="check" size={16} /> : <Icon name={page.icon} size={16} />}</span>
+                    {page.name}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
+
+          <section className="demo-stage">
+            <figure className="mk-browser demo-browser">
+              <div className="mk-browser-bar"><i /><i /><i /><span>{current.url}</span></div>
+              <img key={current.image} src={current.image} alt={`${current.name} screen in ReWash Club`} />
+            </figure>
+            <div className="mk-card demo-caption">
+              <div>
+                <span className="mk-eyebrow-plain">{current.area === "Admin" ? "Your team" : "Your members"} · {current.name}</span>
+                <h2>{current.title}</h2>
+                <p>{current.copy}</p>
+              </div>
+              <div className="demo-actions">
+                <button className="mk-btn mk-btn-ghost" onClick={() => go(index - 1)} disabled={index === 0}>
+                  <Icon name="back" size={16} /> Back
+                </button>
+                <button className="mk-btn mk-btn-primary" onClick={() => go(index + 1)}>
+                  {last ? "Start over" : "Next"} {!last && <Icon name="chevron" size={16} />}
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <section className="mk-cta">
+        <div className="mk-wrap"><div className="mk-cta-card">
+          <div>
+            <h2>Sell it. Schedule it. Do it. Prove it.</h2>
+            <p>One system for your team and every member on a plan.</p>
+          </div>
+          <div className="mk-cta-actions">
+            <a className="mk-btn mk-btn-light mk-btn-lg" href={PILOT}>Request a pilot</a>
+          </div>
+        </div></div>
+      </section>
+    </main>
+  );
 }

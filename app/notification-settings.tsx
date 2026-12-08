@@ -125,119 +125,115 @@ export default function NotificationSettings({
     showToast("Notification settings saved.");
   };
 
-  if (loading) return <section className="admin-page"><p>Loading notification settings…</p></section>;
+  if (loading)
+    return <section className="ds-card"><div className="ds-empty-state">Loading notification settings…</div></section>;
 
   return (
-    <section className="admin-page notification-settings">
-      <div className="page-title-row">
-        <div>
-          <p className="eyebrow">ALERTS</p>
-          <h1>Notifications</h1>
-          <p>
-            Choose who gets an email or a text when something needs attention.
-            Everything also shows in the bell at the top of the admin.
-          </p>
-        </div>
-      </div>
-      {error && <div className="auth-error">{error}</div>}
-      <p className="notification-note">
-        Owners and admins get every alert by email and text until they change
-        it. Texts need a mobile number below and active texting (Settings →
-        Messaging).
+    <div className="ds-stack notification-settings">
+      <p className="ds-note">
+        Choose who gets an email or a text when something needs attention. Every alert also shows in the bell at the top of the admin.
+        Owners and admins get every alert by email and text until they change it. Texts need a mobile number and active texting (Settings → Messaging).
       </p>
+      {error && <div className="ds-alert-bad">{error}</div>}
       {people.map((person) => (
-        <article className="ds-panel notification-person" key={person.auth_user_id}>
-          <header>
-            <div>
-              <b>{person.login_email}{person.auth_user_id === userId ? " (you)" : ""}</b>
-              <small>{person.role}</small>
+        <section className="ds-card notification-person" key={person.auth_user_id}>
+          <div className="ds-card-head">
+            <div className="ds-who">
+              <div className="ds-avatar">{(person.login_email || "?").slice(0, 2).toUpperCase()}</div>
+              <span>
+                <b>{person.login_email}{person.auth_user_id === userId ? " (you)" : ""}</b>
+                <small>{person.role ? person.role[0].toUpperCase() + person.role.slice(1) : "Team member"}</small>
+              </span>
             </div>
-            <button
-              className="ds-btn ds-btn-primary"
-              disabled={saving === person.auth_user_id || !person.dirty}
-              onClick={() => void save(person)}
-            >
-              {saving === person.auth_user_id ? "Saving…" : person.dirty ? "Save" : "Saved"}
-            </button>
-          </header>
-          <div className="notification-contact">
-            <label>
-              Alert email
-              <input
-                type="email"
-                placeholder={person.login_email}
-                value={person.email}
-                onChange={(e) => change(person.auth_user_id, (p) => ({ ...p, email: e.target.value }))}
-              />
-            </label>
-            <label>
-              Mobile for texts
-              <input
-                type="tel"
-                placeholder="(555) 555-1234"
-                value={person.phone}
-                aria-invalid={!phoneOk(person.phone)}
-                onChange={(e) => change(person.auth_user_id, (p) => ({ ...p, phone: e.target.value }))}
-              />
-            </label>
+            <div className="ds-card-actions">
+              <button
+                className="ds-btn ds-btn-primary"
+                disabled={saving === person.auth_user_id || !person.dirty}
+                onClick={() => void save(person)}
+              >
+                {saving === person.auth_user_id ? "Saving…" : person.dirty ? "Save changes" : "Saved"}
+              </button>
+            </div>
           </div>
-          <table className="notification-table">
-            <thead>
-              <tr>
-                <th>Alert</th>
-                <th>
-                  Email
-                  <span>
-                    <button onClick={() => setAll(person.auth_user_id, "email", true)}>All</button>
-                    <button onClick={() => setAll(person.auth_user_id, "email", false)}>None</button>
-                  </span>
-                </th>
-                <th>
-                  Text
-                  <span>
-                    <button onClick={() => setAll(person.auth_user_id, "sms", true)}>All</button>
-                    <button onClick={() => setAll(person.auth_user_id, "sms", false)}>None</button>
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {ADMIN_EVENTS.map((event) => (
-                <tr key={event.key}>
-                  <td>
-                    <b>{event.label}</b>
-                    <small>{event.hint}</small>
-                  </td>
+          <div className="ds-card-body">
+            <div className="ds-form-grid">
+              <label className="ds-field">
+                Alert email
+                <input
+                  type="email"
+                  placeholder={person.login_email}
+                  value={person.email}
+                  onChange={(e) => change(person.auth_user_id, (p) => ({ ...p, email: e.target.value }))}
+                />
+              </label>
+              <label className="ds-field">
+                Mobile for texts
+                <input
+                  type="tel"
+                  placeholder="(555) 555-1234"
+                  value={person.phone}
+                  aria-invalid={!phoneOk(person.phone)}
+                  onChange={(e) => change(person.auth_user_id, (p) => ({ ...p, phone: e.target.value }))}
+                />
+              </label>
+            </div>
+          </div>
+          <div className="ds-table-wrap">
+            <table className="ds-table notification-table">
+              <thead>
+                <tr>
+                  <th>Alert</th>
                   {(["email", "sms"] as const).map((channel) => (
-                    <td key={channel}>
-                      <input
-                        type="checkbox"
-                        aria-label={`${event.label} by ${channel === "sms" ? "text" : "email"}`}
-                        checked={person.prefs[event.key][channel]}
-                        onChange={(e) =>
-                          change(person.auth_user_id, (p) => ({
-                            ...p,
-                            prefs: {
-                              ...p.prefs,
-                              [event.key]: { ...p.prefs[event.key], [channel]: e.target.checked },
-                            },
-                          }))
-                        }
-                      />
-                    </td>
+                    <th className="ds-center" key={channel}>
+                      {channel === "sms" ? "Text" : "Email"}
+                      <span className="notification-all">
+                        <button onClick={() => setAll(person.auth_user_id, channel, true)}>All</button>
+                        <button onClick={() => setAll(person.auth_user_id, channel, false)}>None</button>
+                      </span>
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </article>
+              </thead>
+              <tbody>
+                {ADMIN_EVENTS.map((event) => (
+                  <tr key={event.key}>
+                    <td>
+                      <b>{event.label}</b>
+                      <span className="ds-cell-sub">{event.hint}</span>
+                    </td>
+                    {(["email", "sms"] as const).map((channel) => (
+                      <td className="ds-center" key={channel}>
+                        <input
+                          type="checkbox"
+                          className="notification-check"
+                          aria-label={`${event.label} by ${channel === "sms" ? "text" : "email"}`}
+                          checked={person.prefs[event.key][channel]}
+                          onChange={(e) =>
+                            change(person.auth_user_id, (p) => ({
+                              ...p,
+                              prefs: {
+                                ...p.prefs,
+                                [event.key]: { ...p.prefs[event.key], [channel]: e.target.checked },
+                              },
+                            }))
+                          }
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       ))}
       {!error && people.length === 0 && (
-        <p className="ds-empty">
-          No team members found for this company yet. Alerts go to the
-          company support email until someone is added.
-        </p>
+        <section className="ds-card">
+          <div className="ds-empty-state">
+            No team members found for this company yet. Alerts go to the company support email until someone is added.
+          </div>
+        </section>
       )}
-    </section>
+    </div>
   );
 }
