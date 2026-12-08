@@ -9,7 +9,10 @@ import {
   DEFAULT_BENEFITS,
   DEFAULT_SCHEDULE,
 } from "./agreement-content";
-import { chunk, RESENDABLE_AGREEMENT } from "./plan-helpers";
+import { chunk, cycleMonths } from "./plan-helpers";
+import { emailAgreement } from "./agreement-actions";
+import AgreementDetail from "./agreement-detail";
+import NewPlan from "./new-plan";
 const scheduleFromTemplate = (visits: Record<string, string[]> = {}) => {
   const schedule: Record<string, number[]> = {};
   for (const quarter of [1, 2, 3, 4])
@@ -38,36 +41,6 @@ const annual = (a: any) =>
   a.annual_recurring_value === "" || a.annual_recurring_value == null
     ? monthly(a) * 12
     : Number(a.annual_recurring_value);
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-const cycleMonths = (start: string): Record<string, string> => {
-  if (!start)
-    return {
-      "1": "Start month",
-      "2": "3 months later",
-      "3": "6 months later",
-      "4": "9 months later",
-    };
-  const month = Number(start.slice(5, 7)) - 1;
-  return Object.fromEntries(
-    [1, 2, 3, 4].map((visit) => [
-      String(visit),
-      MONTHS[(month + (visit - 1) * 3) % 12],
-    ]),
-  );
-};
 const empty = {
   member_id: "",
   property_id: "",
@@ -134,7 +107,9 @@ export default function AgreementsAdmin({
     [minArr, setMinArr] = useState(""),
     [maxArr, setMaxArr] = useState(""),
     [memberSearch, setMemberSearch] = useState(""),
-    [search, setSearch] = useState("");
+    [search, setSearch] = useState(""),
+    [detailId, setDetailId] = useState(""),
+    [planFor, setPlanFor] = useState<string | null>(null);
   const CARE_SERVICES = serviceDefinitions;
   const builderRef = useRef<HTMLFormElement>(null),
     customerRef = useRef<HTMLSelectElement>(null);
@@ -177,20 +152,7 @@ export default function AgreementsAdmin({
       target = memberRows.find((x) => x.id === pending);
     if (target) {
       sessionStorage.removeItem("rewash:new-agreement-member");
-      setForm((current: any) => ({
-        ...current,
-        member_id: target.id,
-        property_id: target.properties?.[0]?.id || "",
-        title: `${programName} Service Agreement`,
-      }));
-      setOpen(true);
-      setTimeout(() => {
-        builderRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-        customerRef.current?.focus({ preventScroll: true });
-      }, 80);
+      setPlanFor(target.id);
     }
   };
   useEffect(() => {
@@ -265,6 +227,7 @@ export default function AgreementsAdmin({
       }),
     [agreements, filter, planFilter, minArr, maxArr, search],
   );
+  const detail = agreements.find((a) => a.id === detailId);
   const accepted = visible.filter((a) => a.status === "accepted"),
     decided = visible.filter((a) =>
       ["accepted", "declined"].includes(a.status),
@@ -333,55 +296,8 @@ export default function AgreementsAdmin({
   const send = async (a: any) => {
     if (sendingId) return;
     setSendingId(a.id);
-    const sentAt = new Date().toISOString();
-    const { error } = await db
-      .from("service_agreements")
-      .update({ status: "sent", sent_at: sentAt, updated_at: sentAt })
-      .eq("id", a.id);
-    if (error) {
-      showToast(error.message);
-      setSendingId("");
-      return;
-    }
-    const [note, email] = await Promise.all([
-      db.from("notifications").insert({
-        member_id: a.member_id,
-        kind: "agreement",
-        title: `Your ${programName} agreement is ready`,
-        body: `${a.title} is ready to review and accept in your ${programName} portal.`,
-        target_type: "agreement",
-        target_id: a.id,
-      }),
-      db.functions.invoke("send-agreement-email", {
-        body: { agreement_id: a.id, origin: window.location.origin },
-      }),
-    ]);
-    let emailError = email.data?.error || email.error?.message || "";
-    if (email.error && "context" in email.error) {
-      try {
-        const details = await (email.error as any).context.json();
-        emailError = details?.error || emailError;
-      } catch {}
-    }
-    await db.from("service_agreement_events").insert({
-      agreement_id: a.id,
-      event_type: "sent",
-      actor_type: "admin",
-      note:
-        email.error || email.data?.error
-          ? `Email failed: ${emailError || "Unknown provider error"}`
-          : `Email accepted by provider for ${a.members?.email || "member"}${email.data?.email_id ? ` · Delivery ${email.data.email_id}` : ""}`,
-    });
-    if (email.error || email.data?.error)
-      showToast("Agreement is in the portal, but email failed: " + emailError);
-    else if (note.error)
-      showToast(
-        `Email accepted for ${a.members?.email}, but the portal alert failed.`,
-      );
-    else
-      showToast(
-        `Agreement sent by email${email.data?.sms?.sent ? " and text" : ""} to ${a.members?.email}.`,
-      );
+    const result = await emailAgreement(a, programName);
+    showToast(result.message);
     await load();
     setSendingId("");
   };
@@ -398,10 +314,11 @@ export default function AgreementsAdmin({
       .eq("id", a.id);
     if (error)
       return showToast(`Agreement could not be deleted: ${error.message}`);
+    setDetailId("");
     showToast("Agreement deleted from admin and member portal.");
     await load();
   };
-  const startAgreement = async () => {
+  const startAgreement = async (memberId?: string) => {
     const { data } = await db
       .from("organization_templates")
       .select("agreement_terms,included_benefits,visit_services")
@@ -426,7 +343,12 @@ export default function AgreementsAdmin({
           data?.visit_services?._labels?.[index]?.trim() || `Q${index + 1}`,
       ),
     );
-    setForm(latest);
+    const member = memberId ? members.find((x) => x.id === memberId) : undefined;
+    setForm(
+      member
+        ? { ...latest, member_id: member.id, property_id: member.properties?.[0]?.id || "" }
+        : latest,
+    );
     setOpen(true);
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -444,9 +366,14 @@ export default function AgreementsAdmin({
         title="Agreements"
         subtitle="Create service agreements, track signatures and see recurring revenue."
         actions={
-          <button className="ds-btn ds-btn-primary" onClick={startAgreement}>
-            <Icon name="plus" size={16} /> New agreement
-          </button>
+          <>
+            <button className="ds-btn" onClick={() => startAgreement()}>
+              Custom agreement
+            </button>
+            <button className="ds-btn ds-btn-primary" onClick={() => setPlanFor("")}>
+              <Icon name="plus" size={16} /> New plan
+            </button>
+          </>
         }
       />
       <div className="ds-stats">
@@ -777,7 +704,16 @@ export default function AgreementsAdmin({
               </thead>
               <tbody>
                 {visible.map((a) => (
-                  <tr key={a.id}>
+                  <tr
+                    key={a.id}
+                    className="ad-row"
+                    tabIndex={0}
+                    aria-label={`Open agreement for ${a.members?.first_name || ""} ${a.members?.last_name || ""}`}
+                    onClick={() => setDetailId(a.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && e.target === e.currentTarget) setDetailId(a.id);
+                    }}
+                  >
                     <td>
                       <div className="ds-who">
                         <div className="ds-avatar">
@@ -809,25 +745,22 @@ export default function AgreementsAdmin({
                           <button
                             className="ds-btn ds-btn-sm ds-btn-primary"
                             disabled={Boolean(sendingId)}
-                            onClick={() => send(a)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void send(a);
+                            }}
                           >
                             {sendingId === a.id ? "Sending…" : "Send"}
                           </button>
                         )}
-                        {RESENDABLE_AGREEMENT.includes(a.status) && (
-                          <button
-                            className="ds-btn ds-btn-sm"
-                            disabled={Boolean(sendingId)}
-                            onClick={() => send(a)}
-                          >
-                            {sendingId === a.id ? "Resending…" : "Resend email"}
-                          </button>
-                        )}
                         <button
-                          className="ds-btn ds-btn-sm ds-btn-ghost ds-danger-text"
-                          onClick={() => removeAgreement(a)}
+                          className="ds-btn ds-btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDetailId(a.id);
+                          }}
                         >
-                          Delete
+                          Open
                         </button>
                       </div>
                     </td>
@@ -840,6 +773,41 @@ export default function AgreementsAdmin({
           <Empty>No agreements match this view.</Empty>
         )}
       </section>
+      {detail && (
+        <AgreementDetail
+          key={detail.id}
+          agreement={detail}
+          shownStatus={shownStatus(detail)}
+          programName={programName}
+          visitLabels={visitLabels}
+          showToast={showToast}
+          onChanged={load}
+          onDelete={removeAgreement}
+          onClose={() => setDetailId("")}
+        />
+      )}
+      {planFor !== null && (
+        <NewPlan
+          initialMemberId={planFor || undefined}
+          organizationId={organizationId}
+          programName={programName}
+          members={members}
+          defaults={agreementDefaults}
+          visitLabels={visitLabels}
+          lastPrice={agreements[0] || null}
+          showToast={showToast}
+          onCreated={async (id) => {
+            setPlanFor(null);
+            await load();
+            setDetailId(id);
+          }}
+          onCustomize={(memberId) => {
+            setPlanFor(null);
+            void startAgreement(memberId);
+          }}
+          onClose={() => setPlanFor(null)}
+        />
+      )}
     </section>
   );
 }
