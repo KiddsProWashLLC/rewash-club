@@ -12,6 +12,8 @@ const json = (body: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 
+const PROTECTED_SLUG = "kidds-prowash";
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -138,7 +140,13 @@ Deno.serve(async (req) => {
         .single();
       if (orgError || !org)
         return json({ error: "Company workspace could not be found." }, 404);
-      if (org.name === "Kidd's ProWash")
+      // Protect the platform company by its permanent URL slug as well as its
+      // name, so renaming it never makes it deletable.
+      if (
+        org.slug === PROTECTED_SLUG ||
+        org.name === "Kidd's ProWash" ||
+        org.name === "Kidd’s ProWash"
+      )
         return json(
           {
             error:

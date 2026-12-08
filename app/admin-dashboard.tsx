@@ -10,10 +10,12 @@ const day = (d: string) =>
       minute: "2-digit",
     });
 export default function AdminDashboard({
+  organizationId,
   navigate,
   programName = "Service Plan",
   companyName = "Your Company",
 }: {
+  organizationId: string;
   navigate: (s: string) => void;
   programName?: string;
   companyName?: string;
@@ -25,18 +27,28 @@ export default function AdminDashboard({
     [loading, setLoading] = useState(true);
   const load = async () => {
     const [m, v, t, msg] = await Promise.all([
-      db.from("members").select("*,properties(*),memberships(*)"),
+      db
+        .from("members")
+        .select("*,properties(*),memberships(*)")
+        .eq("organization_id", organizationId),
       db
         .from("visits")
-        .select("*,members(first_name,last_name),properties(address_line1)")
+        .select(
+          "*,members!inner(first_name,last_name,organization_id),properties(address_line1)",
+        )
+        .eq("members.organization_id", organizationId)
         .order("scheduled_start"),
       db
         .from("touchup_requests")
-        .select("*,members(first_name,last_name),properties(address_line1)")
+        .select(
+          "*,members!inner(first_name,last_name,organization_id),properties(address_line1)",
+        )
+        .eq("members.organization_id", organizationId)
         .order("created_at", { ascending: false }),
       db
         .from("messages")
-        .select("*,members(first_name,last_name)")
+        .select("*,members!inner(first_name,last_name,organization_id)")
+        .eq("members.organization_id", organizationId)
         .eq("sender_type", "member")
         .is("read_at", null)
         .order("created_at", { ascending: false }),
@@ -62,7 +74,7 @@ export default function AdminDashboard({
       clearInterval(timer);
       void db.removeChannel(c);
     };
-  }, []);
+  }, [organizationId]);
   const now = new Date(),
     todayKey = now.toLocaleDateString("en-CA", {
       timeZone: "America/New_York",

@@ -4,7 +4,7 @@ import "./today-operations-undo.css";
 import "./service-plan-custom.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
-import { formatCareDateTime } from "./local-date-time-input";
+import { careInputToIso, formatCareDateTime } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
 
 const EASTERN = "America/New_York";
@@ -58,10 +58,12 @@ const dateLabel = (key: string) =>
   });
 
 export default function TodayOperations({
+  organizationId,
   showToast,
   navigate,
   programName = "Service Plan",
 }: {
+  organizationId: string;
   showToast: (s: string) => void;
   navigate: (s: string) => void;
   programName?: string;
@@ -85,13 +87,15 @@ export default function TodayOperations({
     [uploading, setUploading] = useState(false);
   const load = async (preferred?: string) => {
     setLoading(true);
-    const start = `${day}T00:00:00-04:00`,
-      end = `${shiftDay(day, 1)}T00:00:00-04:00`;
+    // Midnight to midnight Eastern, with the right offset in both summer and winter.
+    const start = careInputToIso(`${day}T00:00`),
+      end = careInputToIso(`${shiftDay(day, 1)}T00:00`);
     const { data, error } = await db
       .from("visits")
       .select(
-        "*,members(first_name,last_name,email,phone),properties(address_line1,city,state,access_notes),visit_services!visit_services_visit_id_fkey(id,service_name,completed,sort_order),photos(id,stage,caption,category)",
+        "*,members!inner(first_name,last_name,email,phone,organization_id),properties(address_line1,city,state,access_notes),visit_services!visit_services_visit_id_fkey(id,service_name,completed,sort_order),photos(id,stage,caption,category)",
       )
+      .eq("members.organization_id", organizationId)
       .gte("scheduled_start", start)
       .lt("scheduled_start", end)
       .neq("status", "cancelled")
@@ -109,7 +113,7 @@ export default function TodayOperations({
   };
   useEffect(() => {
     void load();
-  }, [day]);
+  }, [day, organizationId]);
   useEffect(() => {
     sessionStorage.setItem(
       TODAY_WORK_KEY,

@@ -90,16 +90,27 @@ export default function AdminWorkspace({
         .order("created_at", { ascending: false }),
       db
         .from("touchup_requests")
-        .select("*", { count: "exact", head: true })
+        .select("id,members!inner(organization_id)", {
+          count: "exact",
+          head: true,
+        })
+        .eq("members.organization_id", organizationId)
         .neq("status", "completed"),
       db
         .from("visits")
-        .select("*", { count: "exact", head: true })
+        .select("id,members!inner(organization_id)", {
+          count: "exact",
+          head: true,
+        })
+        .eq("members.organization_id", organizationId)
         .in("status", ["scheduled", "confirmed"]),
       db
         .from("messages")
-        .select("*", { count: "exact", head: true })
-        .eq("organization_id", organizationId)
+        .select("id,members!inner(organization_id)", {
+          count: "exact",
+          head: true,
+        })
+        .eq("members.organization_id", organizationId)
         .eq("sender_type", "member")
         .is("read_at", null),
       db
@@ -605,7 +616,12 @@ function MemberWorkspace({
     const body = note.trim(),
       { error } = await db
         .from("messages")
-        .insert({ member_id: member.id, sender_type: "staff", body });
+        .insert({
+          member_id: member.id,
+          organization_id: member.organization_id,
+          sender_type: "staff",
+          body,
+        });
     if (error) return showToast("Message could not be sent.");
     const { error: noticeError } = await db.from("notifications").insert({
       member_id: member.id,

@@ -15,10 +15,10 @@ const addDays=(date:Date,n:number)=>new Date(date.getFullYear(),date.getMonth(),
 const weekStart=(date:Date)=>addDays(date,-date.getDay());
 const sameDay=(a:Date,b:Date)=>dayKey(a)===dayKey(b);
 
-export default function ScheduleAdmin({showToast,navigate,programName="Service Plan"}:{showToast:(s:string)=>void;navigate:(s:string)=>void;programName?:string}){
+export default function ScheduleAdmin({organizationId,showToast,navigate,programName="Service Plan"}:{organizationId:string;showToast:(s:string)=>void;navigate:(s:string)=>void;programName?:string}){
  const[now]=useState(()=>new Date()),[cursor,setCursor]=useState(()=>new Date()),[view,setView]=useState<View>("month"),[visits,setVisits]=useState<any[]>([]),[selected,setSelected]=useState<any>(null),[queueOpen,setQueueOpen]=useState(false),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[movingId,setMovingId]=useState<string|null>(null),[dropDay,setDropDay]=useState<string|null>(null);
- const load=async(id?:string)=>{const{data,error}=await db.from("visits").select("*,members(first_name,last_name,email,phone),properties(address_line1,city,state),visit_services!visit_services_visit_id_fkey(id,service_name,completed,sort_order)").order("scheduled_start",{ascending:true,nullsFirst:false});if(error){showToast("Schedule could not be loaded.");setLoading(false);return}const rows=data||[];setVisits(rows);if(id)setSelected(rows.find(v=>v.id===id)||null);setLoading(false)};
- useEffect(()=>{void load()},[]);
+ const load=async(id?:string)=>{const{data,error}=await db.from("visits").select("*,members!inner(first_name,last_name,email,phone,organization_id),properties(address_line1,city,state),visit_services!visit_services_visit_id_fkey(id,service_name,completed,sort_order)").eq("members.organization_id",organizationId).order("scheduled_start",{ascending:true,nullsFirst:false});if(error){showToast("Schedule could not be loaded.");setLoading(false);return}const rows=data||[];setVisits(rows);if(id)setSelected(rows.find(v=>v.id===id)||null);setLoading(false)};
+ useEffect(()=>{void load()},[organizationId]);
  const scheduled=visits.filter(v=>v.scheduled_start&&v.status!=="cancelled"),unscheduled=visits.filter(v=>!v.scheduled_start&&!["completed","cancelled"].includes(v.status)),missed=visits.filter(isMissed);
  const grouped=useMemo(()=>{const map=new Map<string,any[]>();scheduled.forEach(v=>{const k=careKey(v.scheduled_start);map.set(k,[...(map.get(k)||[]),v])});return map},[visits]);
  const monthCells=useMemo(()=>{const first=new Date(cursor.getFullYear(),cursor.getMonth(),1),start=addDays(first,-first.getDay());return Array.from({length:42},(_,i)=>addDays(start,i))},[cursor]);

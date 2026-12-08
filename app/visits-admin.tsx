@@ -115,8 +115,9 @@ export default function VisitsAdmin({
     const { data, error } = await db
       .from("visits")
       .select(
-        "*,members(first_name,last_name,email),properties(address_line1),visit_services!visit_services_visit_id_fkey(*)",
+        "*,members!inner(first_name,last_name,email,organization_id),properties(address_line1),visit_services!visit_services_visit_id_fkey(*)",
       )
+      .eq("members.organization_id", organizationId)
       .order("service_year")
       .order("quarter");
     if (error) {
@@ -139,7 +140,7 @@ export default function VisitsAdmin({
       .eq("active", true)
       .order("name")
       .then(({ data }) => setCatalog((data || []) as CatalogService[]));
-  }, []);
+  }, [organizationId]);
   useEffect(() => {
     sessionStorage.setItem(
       VISIT_WORK_KEY,
