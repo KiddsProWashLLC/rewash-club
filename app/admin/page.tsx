@@ -1,7 +1,7 @@
 "use client";
 import "../admin-settings.css";
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "../supabase";
+import { initialAuthCallbackType, supabase } from "../supabase";
 import { useAuthSession } from "../use-auth-session";
 import AdminWorkspace from "../admin-workspace";
 import HealthAdmin from "../health-admin";
@@ -23,19 +23,21 @@ import {
   useTenantBrandDom,
   type TenantBrand,
 } from "../tenant-brand";
+import { Icon } from "../theme/icons";
+import "../theme/design-system.css";
 
 const NAV = [
-  ["Getting Started", "Getting Started", "◎"],
-  ["Dashboard", "Dashboard", "⌂"],
-  ["Today", "Today", "▶"],
-  ["Schedule", "Schedule", "▦"],
-  ["Inbox", "Inbox", "●"],
-  ["Members", "Members", "⚙"],
-  ["Agreements", "Agreements", "▤"],
-  ["Visits", "Visits & Services", "⌁"],
-  ["Operations", "Operations", "◌"],
-  ["Home Health", "Home Health", "♥"],
-  ["Settings", "Settings", "✦"],
+  ["Getting Started", "Getting started", "start", "Workspace"],
+  ["Dashboard", "Dashboard", "dashboard", "Workspace"],
+  ["Today", "Today", "today", "Workspace"],
+  ["Schedule", "Schedule", "calendar", "Workspace"],
+  ["Inbox", "Inbox", "inbox", "Workspace"],
+  ["Members", "Members", "members", "Customers"],
+  ["Agreements", "Agreements", "agreement", "Customers"],
+  ["Visits", "Visits & services", "drop", "Customers"],
+  ["Operations", "Touch-ups & rewards", "wrench", "Operations"],
+  ["Home Health", "Home health", "heart", "Operations"],
+  ["Settings", "Settings", "settings", "Account"],
 ];
 
 const SETTINGS_SECTIONS = new Set([
@@ -79,6 +81,9 @@ export default function AdminPage() {
     const hash = new URLSearchParams(window.location.hash.slice(1));
     if (hash.get("type") === "recovery")
       window.location.replace(`/set-password?admin=1${window.location.hash}`);
+    else if (initialAuthCallbackType === "recovery")
+      // The client already stored the recovery session and cleared the hash.
+      window.location.replace("/set-password?admin=1");
     const { data } = supabase.auth.onAuthStateChange((event) =>
       redirectRecovery(event),
     );
@@ -88,34 +93,59 @@ export default function AdminPage() {
     if (!session || session.user.app_metadata?.role !== "admin") return;
     setBrandLoading(true);
     void (async () => {
-      let organizationId = session.user.app_metadata?.organization_id as
-        | string
-        | undefined;
-      if (!organizationId) {
-        const { data: membership } = await supabase
-          .from("organization_users")
-          .select("organization_id")
-          .eq("auth_user_id", session.user.id)
-          .limit(1)
-          .maybeSingle();
-        organizationId = membership?.organization_id;
+      try {
+      const loginOrganizationId = session.user.app_metadata
+        ?.organization_id as string | undefined;
+      let organizationId: string | undefined;
+      // The platform owner works in whichever company they last switched to,
+      // which the switch stores on the login. Everyone else uses their own
+      // company membership, because the id on the login can go stale.
+      const isPlatformOwner =
+        session.user.app_metadata?.platform_role === "owner";
+      if (isPlatformOwner && loginOrganizationId)
+        organizationId = loginOrganizationId;
+      else {
+        const { data: membership } = await withTimeout(
+          supabase
+            .from("organization_users")
+            .select("organization_id")
+            .eq("auth_user_id", session.user.id)
+            .limit(1)
+            .maybeSingle(),
+          "looking up your company",
+        );
+        // Prefer the actual membership; the id stored on the login can go stale
+        // when a company record is recreated.
+        organizationId = membership?.organization_id || loginOrganizationId;
       }
       if (!organizationId) {
         setError("Your company workspace could not be found.");
         setBrandLoading(false);
         return;
       }
-      const { data, error } = await supabase
-        .from("organizations")
-        .select(
-          "id,name,slug,program_name,logo_url,primary_color,accent_color,support_email,onboarding_steps,onboarding_completed_at",
-        )
-        .eq("id", organizationId)
-        .single();
+      const { data, error } = await withTimeout(
+        supabase
+          .from("organizations")
+          .select(
+            "id,name,slug,program_name,logo_url,primary_color,accent_color,support_email,onboarding_steps,onboarding_completed_at",
+          )
+          .eq("id", organizationId)
+          .single(),
+        "loading your company settings",
+      );
       if (data) setBrand(data as TenantBrand);
       if (error)
         setError("Your company branding could not be loaded: " + error.message);
-      setBrandLoading(false);
+      else if (!data)
+        setError("Your company workspace could not be found.");
+      } catch (loadError) {
+        setError(
+          "Your company workspace could not be loaded. Refresh to try again. " +
+            (loadError instanceof Error ? loadError.message : ""),
+        );
+      } finally {
+        setBrandLoading(false);
+      }
     })();
   }, [session]);
   useEffect(() => {
@@ -168,6 +198,17 @@ export default function AdminPage() {
       name === "Schedule" ? "#schedule" : window.location.pathname,
     );
     setMenu(false);
+  };
+  // Opens Members with the add-member form showing. AdminWorkspace restores an
+  // open form from this session key, so a draft in progress is kept as-is.
+  const addMember = () => {
+    const key = `rewash:add-member:${brand.slug || "default"}`;
+    if (!sessionStorage.getItem(key))
+      sessionStorage.setItem(key, JSON.stringify({ open: true }));
+    if (section === "Members") {
+      setSection("Dashboard");
+      setTimeout(() => setSection("Members"));
+    } else go("Members");
   };
   const goBack = () => {
     const previous = history.at(-1) || "Dashboard";
@@ -256,13 +297,23 @@ export default function AdminPage() {
   if (session.user.app_metadata?.role !== "admin")
     return (
       <main className="not-invited">
-        <img src="/kidds-prowash-logo.png" alt="" />
+        <img src="/rewash-club-logo.png" alt="" />
         <h1>Admin access required.</h1>
         <a href="/">Open member portal</a>
         <button onClick={() => supabase.auth.signOut()}>Sign out</button>
       </main>
     );
-  if (!brand.id) return <Loading brand={brand} />;
+  if (!brand.id)
+    return error ? (
+      <main className="not-invited">
+        <h1>Your admin workspace couldn&apos;t load.</h1>
+        <p>{error}</p>
+        <button onClick={() => window.location.reload()}>Try again</button>
+        <button onClick={() => supabase.auth.signOut()}>Sign out</button>
+      </main>
+    ) : (
+      <Loading brand={brand} />
+    );
   const settingsPage = section === "Settings" ? "Workspace" : section;
   const settingsContent =
     settingsPage === "Templates" ? (
@@ -335,18 +386,21 @@ export default function AdminPage() {
       settings
     ) : section === "Dashboard" ? (
       <AdminDashboard
+        organizationId={brand.id}
         navigate={go}
         programName={brand.program_name}
         companyName={brand.name}
       />
     ) : section === "Today" ? (
       <TodayOperations
+        organizationId={brand.id}
         showToast={showToast}
         navigate={go}
         programName={brand.program_name}
       />
     ) : section === "Schedule" ? (
       <ScheduleAdmin
+        organizationId={brand.id}
         showToast={showToast}
         navigate={go}
         programName={brand.program_name}
@@ -381,33 +435,44 @@ export default function AdminPage() {
       />
     ) : section === "Operations" ? (
       <OperationsAdmin
+        organizationId={brand.id}
         showToast={showToast}
         programName={brand.program_name}
         companyName={brand.name}
       />
     ) : (
-      <HealthAdmin showToast={showToast} />
+      <HealthAdmin organizationId={brand.id} showToast={showToast} />
     );
   const visibleNav = brand.onboarding_completed_at
     ? NAV.filter(([route]) => route !== "Getting Started")
     : NAV;
+  const groups = [...new Set(visibleNav.map((item) => item[3]))];
+  const isActive = (route: string) =>
+    section === route ||
+    (route === "Settings" && SETTINGS_SECTIONS.has(section));
   const links = (
-    <nav>
-      {visibleNav.map(([route, label, icon]) => (
-        <button
-          key={route}
-          className={
-            section === route ||
-            (route === "Settings" && SETTINGS_SECTIONS.has(section))
-              ? "nav-item active admin-link"
-              : "nav-item admin-link"
-          }
-          onClick={() => go(route)}
-        >
-          <span>{icon}</span>
-          {label}
-          {route === "Dashboard" && <i>LIVE</i>}
-        </button>
+    <nav aria-label="Admin">
+      {groups.map((group) => (
+        <div className="ds-nav-group" key={group}>
+          {group !== "Account" && <div className="nav-label">{group}</div>}
+          {visibleNav
+            .filter((item) => item[3] === group)
+            .map(([route, label, icon]) => (
+              <button
+                key={route}
+                className={
+                  isActive(route)
+                    ? "nav-item active admin-link"
+                    : "nav-item admin-link"
+                }
+                aria-current={isActive(route) ? "page" : undefined}
+                onClick={() => go(route)}
+              >
+                <Icon name={icon} />
+                {label}
+              </button>
+            ))}
+        </div>
       ))}
     </nav>
   );
@@ -423,37 +488,31 @@ export default function AdminPage() {
           onClick={() => setMenu(false)}
         />
       )}
-      <aside className={`sidebar ${menu ? "mobile-open" : ""}`}>
+      <aside className={`sidebar ds-sidebar ${menu ? "mobile-open" : ""}`}>
         <div className="admin-mobile-menu-head">
-          <b>Admin menu</b>
+          <b>Menu</b>
           <button aria-label="Close menu" onClick={() => setMenu(false)}>
-            ×
+            <Icon name="close" />
           </button>
         </div>
-        <div className="rewash-platform">
-          <b>ReWash</b>
-          <span>CLUB</span>
-        </div>
-        <div className="brand">
+        <div className="brand ds-brand">
           {brand.logo_url ? (
-            <img className="brand-logo" src={brand.logo_url} alt={brand.name} />
+            <img className="brand-logo" src={brand.logo_url} alt="" />
           ) : (
-            <div className="avatar">{initials(brand.name)}</div>
+            <div className="ds-brand-mark">{initials(brand.name)}</div>
           )}
           <span>
-            <strong>{brand.program_name}</strong>
-            <small>ADMIN PORTAL</small>
+            <strong>{brand.name}</strong>
+            <small>{brand.program_name}</small>
           </span>
         </div>
-        <div className="nav-label">OPERATIONS</div>
         {links}
         <div className="sidebar-bottom">
           {platformOwner && (
             <a className="rewash-console-link" href="/rewash">
-              ⇄ Switch company
+              <Icon name="switch" /> Switch company
             </a>
           )}
-          <small className="powered-by">POWERED BY REWASH CLUB</small>
           <div className="profile-mini">
             <div className="avatar">{initials(brand.name)}</div>
             <span>
@@ -465,60 +524,51 @@ export default function AdminPage() {
               title="Sign out"
               onClick={() => supabase.auth.signOut()}
             >
-              ↪
+              <Icon name="signout" />
             </button>
           </div>
+          <small className="powered-by">Powered by ReWash Club</small>
         </div>
       </aside>
       <section className="content">
-        <header className="topbar">
+        <header className="topbar ds-topbar">
           <button
             className="admin-menu-button"
             aria-label="Open admin navigation"
             aria-expanded={menu}
             onClick={() => setMenu(true)}
           >
-            ☰
+            <Icon name="menu" size={20} />
           </button>
           <div className="mobile-brand">
             {brand.logo_url ? (
-              <img src={brand.logo_url} alt={brand.name} />
+              <img src={brand.logo_url} alt="" />
             ) : (
-              <div className="avatar">{initials(brand.name)}</div>
+              <div className="ds-brand-mark">{initials(brand.name)}</div>
             )}
-            <strong>{section}</strong>
+            <strong>{NAV.find(([route]) => route === section)?.[1] || section}</strong>
           </div>
-          <div className="top-actions">
-            {platformOwner && (
-              <a className="workspace-chip" href="/rewash">
-                Switch company
-              </a>
-            )}
-            <span className="workspace-chip">{brand.name}</span>
-            <button
-              className="text-button"
-              onClick={() => supabase.auth.signOut()}
-            >
-              Sign out
+          {section !== "Dashboard" && (
+            <button className="ds-back" onClick={goBack}>
+              <Icon name="back" size={16} /> Back
             </button>
-            <div className="avatar desktop-avatar">{initials(brand.name)}</div>
+          )}
+          <div className="top-actions">
+            <button className="ds-btn" onClick={() => go("Agreements")}>
+              Send agreement
+            </button>
+            <button className="ds-btn ds-btn-primary" onClick={addMember}>
+              <Icon name="plus" size={16} /> Add member
+            </button>
           </div>
         </header>
         <div className="page">
-          {section !== "Dashboard" && (
-            <div className="admin-page-navigation">
-              <button className="admin-back-button" onClick={goBack}>
-                ← <span>Back</span>
-              </button>
-              <span>{section}</span>
-            </div>
-          )}
           {content}
         </div>
       </section>
       {toast && (
         <div className="toast" role="status" aria-live="polite">
-          <span>✓</span>
+          <Icon name="check" size={16} />
           {toast}
         </div>
       )}
@@ -537,4 +587,18 @@ function Loading({ brand = FALLBACK_BRAND }: { brand?: TenantBrand }) {
       <p>Preparing {brand.program_name} Admin…</p>
     </div>
   );
+}
+
+// A Supabase request that never settles (e.g. a stuck auth lock) must surface as
+// an error instead of leaving the admin on its loading screen forever.
+function withTimeout<T>(request: PromiseLike<T>, step: string, ms = 15000) {
+  return Promise.race([
+    Promise.resolve(request),
+    new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error(`Timed out while ${step}.`)),
+        ms,
+      ),
+    ),
+  ]);
 }

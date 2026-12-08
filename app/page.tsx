@@ -183,7 +183,7 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
 function Loading({ copy }: { copy: string }) {
   return (
     <div className="portal-loading">
-      <img src="/kidds-prowash-logo.png" alt="Kidd’s ProWash" />
+      <img src="/rewash-club-logo.png" alt="ReWash Club" />
       <span />
       <p>{copy}</p>
     </div>
@@ -193,7 +193,7 @@ function RedirectAdmin() {
   useEffect(() => {
     window.location.replace("/admin");
   }, []);
-  return <Loading copy="Opening CARE Admin…" />;
+  return <Loading copy="Opening admin…" />;
 }
 function Auth({
   brand,
@@ -225,7 +225,7 @@ function Auth({
     <main className="auth-page">
       <section className="auth-brand">
         <img
-          src={brand.logo_url || "/kidds-prowash-logo.png"}
+          src={brand.logo_url || "/rewash-club-logo.png"}
           alt={brand.name}
         />
         <div>
@@ -322,7 +322,7 @@ function NotInvited({
   const support = brand.support_email || "support@rewashclub.com";
   return (
     <main className="not-invited">
-      <img src={brand.logo_url || "/kidds-prowash-logo.png"} alt={brand.name} />
+      <img src={brand.logo_url || "/rewash-club-logo.png"} alt={brand.name} />
       <span>MEMBERSHIP INVITATION NEEDED</span>
       <h1>
         We couldn’t find a {brand.program_name} membership for {email}.
@@ -356,7 +356,7 @@ function AgreementEnrollment({
     <main className="agreement-enrollment">
       <header>
         <img
-          src={brand.logo_url || "/kidds-prowash-logo.png"}
+          src={brand.logo_url || "/rewash-club-logo.png"}
           alt={brand.name}
         />
         <div>
@@ -400,7 +400,7 @@ function Inactive({
   const support = brand.support_email || "support@rewashclub.com";
   return (
     <main className="not-invited">
-      <img src={brand.logo_url || "/kidds-prowash-logo.png"} alt={brand.name} />
+      <img src={brand.logo_url || "/rewash-club-logo.png"} alt={brand.name} />
       <span>MEMBERSHIP {member.status.toUpperCase()}</span>
       <h1>Your {brand.program_name} portal is currently unavailable.</h1>
       <p>

@@ -5,7 +5,7 @@
 }
 .ops-welcome h1 {
   font-size: 32px;
-  color: #073e4d;
+  color: var(--brand-900);
   margin: 5px 0;
 }
 .ops-welcome > div > p:last-child {
@@ -25,7 +25,7 @@
   border: 1px solid #dbe7ea;
   border-radius: 16px;
   padding: 18px;
-  box-shadow: 0 10px 28px rgba(5, 61, 76, 0.05);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--brand-900) 5%, transparent);
 }
 .ops-kpis article > i {
   font-style: normal;
@@ -34,8 +34,8 @@
   border-radius: 12px;
   display: grid;
   place-items: center;
-  background: #e2f4f7;
-  color: #078ba4;
+  background: var(--brand-50);
+  color: var(--brand-700);
   font-size: 18px;
 }
 .ops-kpis span {
@@ -49,7 +49,7 @@
 }
 .ops-kpis b {
   font-size: 25px;
-  color: #073e4d;
+  color: var(--brand-900);
   margin: 4px 0;
 }
 .ops-kpis em {
@@ -78,19 +78,19 @@
 }
 .ops-head p {
   font-size: 7px;
-  color: #078ba4;
+  color: var(--brand-700);
   font-weight: 900;
   letter-spacing: 0.11em;
   margin: 0;
 }
 .ops-head h2 {
   font-size: 17px;
-  color: #073e4d;
+  color: var(--brand-900);
   margin: 5px 0;
 }
 .ops-head > span {
-  background: #e3f4f7;
-  color: #078ba4;
+  background: var(--brand-50);
+  color: var(--brand-700);
   border-radius: 99px;
   padding: 6px 9px;
   font-size: 8px;
@@ -105,7 +105,7 @@
 }
 .ops-row > i {
   font-style: normal;
-  background: #073e4d;
+  background: var(--brand-900);
   color: #fff;
   border-radius: 8px;
   min-width: 42px;
@@ -173,7 +173,7 @@
 .ops-panel-action {
   border: 0;
   background: none;
-  color: #078ba4;
+  color: var(--brand-700);
   font-size: 8px;
   font-weight: 900;
   padding: 12px 0 0;
@@ -233,7 +233,7 @@
 .ops-clickable-card:hover {
   transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--green) 45%, #dbe7ea);
-  box-shadow: 0 16px 34px rgba(5, 61, 76, 0.1);
+  box-shadow: 0 16px 34px color-mix(in srgb, var(--brand-900) 10%, transparent);
 }
 .ops-clickable-card:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--green) 35%, transparent);

@@ -87,6 +87,15 @@ const empty = {
   included_benefits: DEFAULT_BENEFITS,
   terms_version: "CARE-2026.1",
 };
+// A sent or viewed agreement whose acceptance link has run out shows as
+// Expired; resending it issues a fresh link.
+const shownStatus = (a: any): string =>
+  ["sent", "viewed"].includes(a.status) &&
+  a.public_token_expires_at &&
+  new Date(a.public_token_expires_at) < new Date()
+    ? "expired"
+    : String(a.status);
+
 export default function AgreementsAdmin({
   organizationId,
   portalSlug,
@@ -238,7 +247,7 @@ export default function AgreementsAdmin({
           ).toLowerCase(),
           value = annual(a);
         return (
-          (filter === "all" || a.status === filter) &&
+          (filter === "all" || shownStatus(a) === filter) &&
           (planFilter === "all" || plan.includes(planFilter)) &&
           (!minArr || value >= Number(minArr)) &&
           (!maxArr || value <= Number(maxArr)) &&
@@ -376,7 +385,7 @@ export default function AgreementsAdmin({
     await load();
     setSendingId("");
   };
-  const status = (a: any) => String(a.status).replaceAll("_", " ");
+  const status = (a: any) => shownStatus(a).replaceAll("_", " ");
   const removeAgreement = async (a: any) => {
     if (
       !window.confirm(
@@ -798,7 +807,7 @@ export default function AgreementsAdmin({
                 <small>ARR</small>
                 <b>{money(annual(a))}</b>
               </div>
-              <em data-status={a.status}>{status(a)}</em>
+              <em data-status={shownStatus(a)}>{status(a)}</em>
               <div className="agreement-row-actions">
                 {a.status === "draft" && (
                   <button

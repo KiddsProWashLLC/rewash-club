@@ -1,6 +1,6 @@
 .number-owned {
-  border: 1px solid #087f95;
-  background: linear-gradient(135deg, #087f95, #075263) !important;
+  border: 1px solid var(--brand-700);
+  background: linear-gradient(135deg, var(--brand-700), var(--brand-900)) !important;
   color: #fff !important;
 }
 
@@ -13,6 +13,6 @@
 }
 
 .comm-summary dd {
-  color: #173f49 !important;
+  color: var(--brand-900) !important;
   opacity: 1 !important;
 }

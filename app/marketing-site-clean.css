@@ -1,4 +1,4 @@
-.rw-site { --ink: #111820; --teal: #16a9c2; --lime: #bff05a; }
+.rw-site { --ink: #111820; --teal: var(--brand); --lime: #bff05a; }
 
 .rw-nav { max-width: 1340px; }
 .rw-brand-logo {

@@ -70,6 +70,53 @@ Deno.serve(async (req) => {
     const member: any = a.members,
       organization: any = member.organizations,
       property = member.properties?.[0] || null;
+    if (body.action === "decline") {
+      if (!["sent", "viewed"].includes(a.status))
+        return json(
+          { error: "This agreement can no longer be declined." },
+          409,
+        );
+      const declinedAt = new Date().toISOString();
+      const { error: declineError } = await admin
+        .from("service_agreements")
+        .update({ status: "declined", updated_at: declinedAt })
+        .eq("id", a.id)
+        .in("status", ["sent", "viewed"]);
+      if (declineError)
+        return json({ error: "The agreement could not be declined." }, 400);
+      const reason = String(body.reason || "").trim().slice(0, 1000);
+      await admin.from("service_agreement_events").insert({
+        agreement_id: a.id,
+        event_type: "declined",
+        actor_type: "member",
+        note: reason || "Declined from the agreement link.",
+      });
+      const resendKey = Deno.env.get("RESEND_API_KEY");
+      if (resendKey && organization.support_email) {
+        const configured =
+          Deno.env.get("AGREEMENT_EMAIL_FROM") ||
+          Deno.env.get("VISIT_EMAIL_FROM") ||
+          "ReWash Club <hello@rewashclub.com>";
+        const address = configured.match(/<([^>]+)>/)?.[1] || configured;
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: `${organization.name} <${address}>`,
+            to: [organization.support_email],
+            reply_to: member.email,
+            subject: `${member.first_name} ${member.last_name} declined their agreement`,
+            html: `<div style="font-family:Arial,sans-serif"><h2>Agreement declined</h2><p>${esc(member.first_name)} ${esc(member.last_name)} declined ${esc(a.title)}.</p>${reason ? `<p>Their note: ${esc(reason)}</p>` : ""}</div>`,
+          }),
+        }).catch((emailError) =>
+          console.error("Decline notice failed", emailError),
+        );
+      }
+      return json({ declined: true });
+    }
     if (body.action !== "accept") {
       if (a.status === "sent")
         await admin

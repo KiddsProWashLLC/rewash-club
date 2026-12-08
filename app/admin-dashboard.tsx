@@ -2,6 +2,13 @@
 import "./admin-dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
+import { Icon } from "./theme/icons";
+const money = (n: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(n);
 const day = (d: string) =>
     new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
   clock = (d: string) =>
@@ -10,10 +17,11 @@ const day = (d: string) =>
       minute: "2-digit",
     });
 export default function AdminDashboard({
+  organizationId,
   navigate,
   programName = "Service Plan",
-  companyName = "Your Company",
 }: {
+  organizationId: string;
   navigate: (s: string) => void;
   programName?: string;
   companyName?: string;
@@ -22,25 +30,44 @@ export default function AdminDashboard({
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
+    [agreements, setAgreements] = useState<any[]>([]),
     [loading, setLoading] = useState(true);
   const load = async () => {
-    const [m, v, t, msg] = await Promise.all([
-      db.from("members").select("*,properties(*),memberships(*)"),
+    const [m, v, t, msg, ag] = await Promise.all([
+      db
+        .from("members")
+        .select("*,properties(*),memberships(*)")
+        .eq("organization_id", organizationId),
       db
         .from("visits")
-        .select("*,members(first_name,last_name),properties(address_line1)")
+        .select(
+          "*,members!inner(first_name,last_name,organization_id),properties(address_line1,city),visit_services!visit_services_visit_id_fkey(service_name,sort_order)",
+        )
+        .eq("members.organization_id", organizationId)
         .order("scheduled_start"),
       db
         .from("touchup_requests")
-        .select("*,members(first_name,last_name),properties(address_line1)")
+        .select(
+          "*,members!inner(first_name,last_name,organization_id),properties(address_line1)",
+        )
+        .eq("members.organization_id", organizationId)
         .order("created_at", { ascending: false }),
       db
         .from("messages")
-        .select("*,members(first_name,last_name)")
+        .select("*,members!inner(first_name,last_name,organization_id)")
+        .eq("members.organization_id", organizationId)
+        .eq("channel", "portal")
         .eq("sender_type", "member")
         .is("read_at", null)
         .order("created_at", { ascending: false }),
+      db
+        .from("service_agreements")
+        .select(
+          "id,status,recurring_amount,billing_frequency,sent_at,accepted_at,members!inner(organization_id)",
+        )
+        .eq("members.organization_id", organizationId),
     ]);
+    setAgreements(ag.data || []);
     setMembers(m.data || []);
     setVisits(v.data || []);
     setTouchups(t.data || []);
@@ -62,7 +89,7 @@ export default function AdminDashboard({
       clearInterval(timer);
       void db.removeChannel(c);
     };
-  }, []);
+  }, [organizationId]);
   const now = new Date(),
     todayKey = now.toLocaleDateString("en-CA", {
       timeZone: "America/New_York",
@@ -108,6 +135,30 @@ export default function AdminDashboard({
     open = touchups.filter(
       (t) => !["completed", "declined"].includes(t.status),
     ),
+    monthStart = `${todayKey.slice(0, 7)}`,
+    awaiting = agreements.filter((a) => ["sent", "viewed"].includes(a.status)),
+    accepted = agreements.filter((a) => a.status === "accepted"),
+    acceptedThisMonth = accepted.filter((a) =>
+      String(a.accepted_at || "").startsWith(monthStart),
+    ).length,
+    mrr = accepted.reduce(
+      (sum, a) =>
+        sum +
+        Number(a.recurring_amount || 0) *
+          (a.billing_frequency === "quarterly"
+            ? 1 / 3
+            : a.billing_frequency === "annual"
+              ? 1 / 12
+              : 1),
+      0,
+    ),
+    completedThisMonth = visits.filter(
+      (v) =>
+        v.status === "completed" &&
+        String(v.completed_at || v.scheduled_start || "").startsWith(
+          monthStart,
+        ),
+    ).length,
     needsHealth = members.filter((m) => !m.properties?.[0]?.home_health),
     active = members.filter((m) =>
       m.memberships?.some((x: any) => x.status === "active"),
@@ -131,263 +182,300 @@ export default function AdminDashboard({
         Loading {programName} operations…
       </div>
     );
+  const name = (x?: { first_name?: string; last_name?: string }) =>
+    `${x?.first_name || ""} ${x?.last_name || ""}`.trim() || "Member";
+  const attention = overdue.length + open.length;
+  const summary = [
+    `${today.length} ${today.length === 1 ? "visit" : "visits"} on today's route`,
+    attention
+      ? `${attention} ${attention === 1 ? "thing needs" : "things need"} you`
+      : "nothing overdue",
+  ].join(" · ");
   return (
-    <section className="admin-page ops-dashboard">
-      <div className="ops-welcome">
+    <section className="admin-page ops-dashboard ds-dashboard">
+      <header className="ds-page-head">
         <div>
-          <p className="eyebrow">{companyName.toUpperCase()} OPERATIONS</p>
-          <h1>
-            {greeting}, {programName} team.
-          </h1>
+          <h1>{greeting}</h1>
           <p>
             {now.toLocaleDateString("en-US", {
               timeZone: "America/New_York",
               weekday: "long",
               month: "long",
               day: "numeric",
-              year: "numeric",
             })}{" "}
-            · Here’s what needs attention.
+            · {summary}
           </p>
         </div>
-        <button className="primary" onClick={() => navigate("Members")}>
-          + Add or manage member
-        </button>
-      </div>
-      <div className="ops-kpis">
+      </header>
+      <div className="ds-kpis">
         <Kpi
-          icon="◷"
-          label="TODAY’S VISITS"
+          icon="today"
+          label="Today's visits"
           value={today.length}
-          copy={today.length ? "On today’s route" : "Nothing scheduled"}
+          copy={today.length ? "On today's route" : "Nothing scheduled"}
           click={() => navigate("Today")}
         />
         <Kpi
-          icon="!"
-          label="MISSED VISITS"
+          icon="alert"
+          label="Missed visits"
           value={overdue.length}
-          copy={overdue.length ? "Needs follow-up" : "All caught up"}
+          copy={overdue.length ? "Need rescheduling" : "All caught up"}
+          tone={overdue.length ? "bad" : "ok"}
           click={() => navigate("Schedule")}
         />
         <Kpi
-          icon="✦"
-          label="OPEN TOUCH-UPS"
+          icon="wrench"
+          label="Open touch-ups"
           value={open.length}
           copy={`${open.filter((x) => x.status === "received").length} new`}
           click={() => navigate("Operations")}
         />
         <Kpi
-          icon="◌"
-          label="UNREAD MESSAGES"
+          icon="inbox"
+          label="Unread messages"
           value={messages.length}
-          copy="Member replies"
-          click={() => navigate("Inbox")}
+          copy={messages.length ? "Portal messages to answer" : "Inbox clear"}
+          click={() => navigate("Operations")}
+        />
+        <Kpi
+          icon="members"
+          label="Total members"
+          value={members.length}
+          copy={`${active.length} active`}
+          click={() => navigate("Members")}
+        />
+        <Kpi
+          icon="agreement"
+          label="Agreements out"
+          value={awaiting.length}
+          copy={`${acceptedThisMonth} accepted this month`}
+          click={() => navigate("Agreements")}
+        />
+        <Kpi
+          icon="sparkle"
+          label="Monthly recurring"
+          value={money(mrr)}
+          copy={`${money(mrr * 12)} a year`}
+          click={() => navigate("Agreements")}
+        />
+        <Kpi
+          icon="check"
+          label="Visits done"
+          value={completedThisMonth}
+          copy="Completed this month"
+          click={() => navigate("Visits")}
         />
       </div>
-      <div className="ops-grid">
-        <Panel
-          label="TODAY’S ROUTE"
-          title={`Today’s ${programName} visits`}
-          count={today.length}
-          action="Run today’s jobs"
-          click={() => navigate("Today")}
-        >
-          {today.map((v) => (
-            <Row
-              key={v.id}
-              icon={clock(v.scheduled_start)}
-              title={`${v.members?.first_name} ${v.members?.last_name}`}
-              copy={`${v.title} · ${v.properties?.address_line1 || "Property"}`}
-              status={v.status}
-            />
-          ))}
-        </Panel>
-        <Panel
-          label="NEEDS FOLLOW-UP"
-          title="Missed visits"
-          count={overdue.length}
-          action="Open calendar"
-          click={() => navigate("Schedule")}
-        >
-          {overdue.slice(0, 6).map((v) => (
-            <Row
-              key={v.id}
-              icon={day(v.scheduled_start)}
-              title={`${v.members?.first_name} ${v.members?.last_name}`}
-              copy={`Q${v.quarter} ${v.title} · ${v.properties?.address_line1 || "Property"}`}
-              status="missed"
-            />
-          ))}
-        </Panel>
-        <Panel
-          label="UP NEXT"
-          title="Upcoming visits"
-          count={upcoming.length}
-          action="Open calendar"
-          click={() => navigate("Schedule")}
-        >
-          {upcoming.map((v) => (
-            <Row
-              key={v.id}
-              icon={day(v.scheduled_start)}
-              title={`${v.members?.first_name} ${v.members?.last_name}`}
-              copy={`Q${v.quarter} ${v.title}`}
-              status={v.status}
-            />
-          ))}
-        </Panel>
-        <Panel
-          label="PRIORITY QUEUE"
-          title="Open touch-ups"
-          count={open.length}
-          action="Manage touch-ups"
-          click={() => navigate("Operations")}
-        >
-          {open.slice(0, 6).map((t) => (
-            <Row
-              key={t.id}
-              icon="✦"
-              title={t.issue_type}
-              copy={`${t.members?.first_name} ${t.members?.last_name} · ${t.properties?.address_line1 || "Property"}`}
-              status={t.status}
-            />
-          ))}
-        </Panel>
-        <Panel
-          label="MEMBER INBOX"
-          title="Unread messages"
-          count={messages.length}
-          action="Open inbox"
-          click={() => navigate("Inbox")}
-        >
-          {messages.slice(0, 6).map((m) => (
-            <Row
-              key={m.id}
-              icon="◌"
-              title={`${m.members?.first_name} ${m.members?.last_name}`}
-              copy={m.body}
-              status={day(m.created_at)}
-            />
-          ))}
-        </Panel>
-        <Panel
-          label="HOME HEALTH"
-          title="Assessments needed"
-          count={needsHealth.length}
-          action="Open Home Health"
-          click={() => navigate("Home Health")}
-        >
-          {needsHealth.slice(0, 6).map((m) => (
-            <Row
-              key={m.id}
-              icon="♥"
-              title={`${m.first_name} ${m.last_name}`}
-              copy={m.properties?.[0]?.address_line1 || "Property missing"}
-              status="not assessed"
-            />
-          ))}
-        </Panel>
-        <Panel
-          label={`${programName.toUpperCase()} COVERAGE`}
-          title="Missing quarterly visits"
-          count={gaps.length}
-          action={`Complete ${programName} plans`}
-          click={() => navigate("Visits")}
-        >
-          {gaps.slice(0, 6).map((x) => (
-            <Row
-              key={x.member.id}
-              icon="⌁"
-              title={`${x.member.first_name} ${x.member.last_name}`}
-              copy={`Missing ${x.missing.map((q: number) => `Q${q}`).join(", ")}`}
-              status={`${4 - x.missing.length}/4 created`}
-            />
-          ))}
-        </Panel>
+      <div className="ds-columns">
+        <div className="ds-col-main">
+          <Panel
+            title={`Today's route`}
+            badge={`${today.length} ${today.length === 1 ? "stop" : "stops"}`}
+            action="Open Today"
+            click={() => navigate("Today")}
+            empty="No visits on the route today."
+          >
+            {today.map((v) => (
+              <div className="ds-route-row" key={v.id}>
+                <div className="ds-route-time">
+                  <b>{clock(v.scheduled_start)}</b>
+                </div>
+                <div className="ds-route-body">
+                  <b>
+                    {name(v.members)} <span>· {v.title}</span>
+                  </b>
+                  <small>
+                    {[v.properties?.address_line1, v.properties?.city]
+                      .filter(Boolean)
+                      .join(", ") || "Property"}
+                  </small>
+                  {!!v.visit_services?.length && (
+                    <div className="ds-chips">
+                      {[...v.visit_services]
+                        .sort(
+                          (a: { sort_order?: number }, b: { sort_order?: number }) =>
+                            (a.sort_order ?? 0) - (b.sort_order ?? 0),
+                        )
+                        .slice(0, 4)
+                        .map((x: { service_name: string }, i: number) => (
+                          <span className="ds-chip" key={i}>
+                            {x.service_name}
+                          </span>
+                        ))}
+                    </div>
+                  )}
+                </div>
+                <Status value={v.status} />
+              </div>
+            ))}
+          </Panel>
+          <Panel
+            title="Upcoming visits"
+            action="Open schedule"
+            click={() => navigate("Schedule")}
+            empty="Nothing booked yet."
+          >
+            {upcoming.map((v) => (
+              <Row
+                key={v.id}
+                lead={day(v.scheduled_start)}
+                title={name(v.members)}
+                copy={`Q${v.quarter} · ${v.title}`}
+                status={v.status}
+              />
+            ))}
+          </Panel>
+        </div>
+        <div className="ds-col-side">
+          <Panel
+            title="Needs attention"
+            empty="Nothing needs you right now."
+            count={overdue.length + open.length + gaps.length}
+          >
+            {overdue.slice(0, 4).map((v) => (
+              <Row
+                key={v.id}
+                tag={["Missed", "bad"]}
+                title={name(v.members)}
+                copy={`${v.title} was due ${day(v.scheduled_start)}`}
+                act={["Reschedule", () => navigate("Schedule")]}
+              />
+            ))}
+            {open.slice(0, 4).map((t) => (
+              <Row
+                key={t.id}
+                tag={["Touch-up", "info"]}
+                title={t.issue_type || "Touch-up request"}
+                copy={`${name(t.members)} · ${t.properties?.address_line1 || "Property"}`}
+                act={["Open", () => navigate("Operations")]}
+              />
+            ))}
+            {gaps.slice(0, 3).map((x) => (
+              <Row
+                key={x.member.id}
+                tag={["Plan gap", "warn"]}
+                title={name(x.member)}
+                copy={`Missing ${x.missing.map((q: number) => `Q${q}`).join(", ")} visit`}
+                act={["Fix", () => navigate("Visits")]}
+              />
+            ))}
+          </Panel>
+          <Panel
+            title="Inbox"
+            action="View all"
+            click={() => navigate("Inbox")}
+            empty="No unread messages."
+          >
+            {messages.slice(0, 4).map((m) => (
+              <div className="ds-msg-row" key={m.id}>
+                <div className="ds-avatar">
+                  {(m.members?.first_name?.[0] || "") +
+                    (m.members?.last_name?.[0] || "") || "?"}
+                </div>
+                <div>
+                  <b>
+                    {name(m.members)}
+                    <span>{day(m.created_at)}</span>
+                  </b>
+                  <small>{m.body}</small>
+                </div>
+              </div>
+            ))}
+          </Panel>
+          <Panel
+            title="Home health"
+            badge={needsHealth.length ? `${needsHealth.length} to do` : undefined}
+            action="Open"
+            click={() => navigate("Home Health")}
+            empty="Every home has an assessment."
+          >
+            {needsHealth.slice(0, 3).map((m) => (
+              <Row
+                key={m.id}
+                title={name(m)}
+                copy={m.properties?.[0]?.address_line1 || "Property missing"}
+              />
+            ))}
+          </Panel>
+        </div>
       </div>
     </section>
   );
 }
-function Kpi({ icon, label, value, copy, click }: any) {
+const STATUS: Record<string, [string, string]> = {
+  completed: ["Done", "ok"],
+  confirmed: ["Confirmed", "ok"],
+  on_the_way: ["On the way", "info"],
+  in_progress: ["In progress", "info"],
+  scheduled: ["Scheduled", "idle"],
+  missed: ["Missed", "bad"],
+  cancelled: ["Cancelled", "idle"],
+  received: ["New", "warn"],
+};
+function Status({ value }: { value?: string }) {
+  if (!value) return null;
+  const [label, tone] = STATUS[value] || [
+    value.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()),
+    "idle",
+  ];
+  return <span className={`ds-pill ds-pill-${tone}`}>{label}</span>;
+}
+function Kpi({ icon, label, value, copy, click, tone }: any) {
   return (
-    <article
-      className="ops-clickable-card"
-      role="link"
-      tabIndex={0}
-      onClick={click}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          click();
-        }
-      }}
-    >
-      <i>{icon}</i>
-      <span>
-        <small>{label}</small>
-        <b>{value}</b>
-        <em>{copy}</em>
+    <button className="ds-kpi" onClick={click}>
+      <span className="ds-kpi-label">
+        <Icon name={icon} size={16} />
+        {label}
       </span>
-    </article>
+      <b>{value}</b>
+      <small className={tone ? `ds-tone-${tone}` : undefined}>{copy}</small>
+    </button>
   );
 }
-function Panel({ label, title, count, children, action, click }: any) {
+function Panel({ title, badge, count, children, action, click, empty }: any) {
+  const items = Array.isArray(children)
+    ? children.flat().filter(Boolean)
+    : children
+      ? [children]
+      : [];
   return (
-    <article
-      className={`ops-panel ${click ? "ops-clickable-card" : ""}`}
-      role={click ? "link" : undefined}
-      tabIndex={click ? 0 : undefined}
-      onClick={click}
-      onKeyDown={
-        click
-          ? (event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                click();
-              }
-            }
-          : undefined
-      }
-    >
-      <div className="ops-head">
-        <div>
-          <p>{label}</p>
-          <h2>{title}</h2>
-        </div>
-        <span>{count}</span>
+    <article className="ds-card ds-panel">
+      <div className="ds-panel-head">
+        <h2>{title}</h2>
+        {badge && <span className="ds-pill ds-pill-brand">{badge}</span>}
+        {!badge && !!count && <span className="ds-count">{count}</span>}
+        {action && click && (
+          <button className="ds-link" onClick={click}>
+            {action} <Icon name="chevron" size={14} />
+          </button>
+        )}
       </div>
-      {count ? (
+      {items.length ? (
         children
       ) : (
-        <div className="ops-empty">
-          <i>✓</i>
-          <b>Nothing needs attention</b>
-          <span>This queue is clear.</span>
+        <div className="ds-empty">
+          <Icon name="check" size={16} />
+          {empty || "Nothing here yet."}
         </div>
-      )}
-      {action && (
-        <button
-          className="ops-panel-action"
-          onClick={(event) => {
-            event.stopPropagation();
-            click();
-          }}
-        >
-          {action} →
-        </button>
       )}
     </article>
   );
 }
-function Row({ icon, title, copy, status }: any) {
+function Row({ lead, tag, title, copy, status, act }: any) {
   return (
-    <div className="ops-row">
-      <i>{icon}</i>
-      <span>
+    <div className="ds-row">
+      {lead && <span className="ds-row-lead">{lead}</span>}
+      {tag && <span className={`ds-pill ds-pill-${tag[1]}`}>{tag[0]}</span>}
+      <span className="ds-row-body">
         <b>{title}</b>
-        <small>{copy}</small>
+        {copy && <small>{copy}</small>}
       </span>
-      <em>{String(status).replaceAll("_", " ")}</em>
+      {status && <Status value={status} />}
+      {act && (
+        <button className="ds-link" onClick={act[1]}>
+          {act[0]}
+        </button>
+      )}
     </div>
   );
 }

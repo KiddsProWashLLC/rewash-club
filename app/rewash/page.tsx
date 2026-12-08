@@ -258,7 +258,8 @@ export default function ReWashOwner() {
               >
                 {switching === org.id ? "Opening…" : "Open workspace →"}
               </button>
-              {org.name !== "Kidd's ProWash" && (
+              {org.slug !== "kidds-prowash" &&
+                org.name !== "Kidd's ProWash" && (
                 <button
                   className="rw-delete-company"
                   onClick={() => {

@@ -14,6 +14,9 @@ export default function PublicAgreement() {
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
     [accepted, setAccepted] = useState(false),
+    [declining, setDeclining] = useState(false),
+    [declined, setDeclined] = useState(false),
+    [declineReason, setDeclineReason] = useState(""),
     [acceptanceWarning, setAcceptanceWarning] = useState(""),
     [name, setName] = useState(""),
     [agree, setAgree] = useState(false),
@@ -70,6 +73,25 @@ export default function PublicAgreement() {
     setAcceptanceWarning(result?.warning || "");
     setAccepted(true);
   };
+  const decline = async () => {
+    setBusy(true);
+    setError("");
+    const { data: result, error } = await supabase.functions.invoke(
+      "public-agreement",
+      { body: { token, action: "decline", reason: declineReason } },
+    );
+    setBusy(false);
+    let failure = result?.error || error?.message || "";
+    if (error && "context" in error) {
+      try {
+        const details = await (error as any).context.json();
+        failure = details?.error || failure;
+      } catch {}
+    }
+    if (error || result?.error || !result?.declined)
+      return setError(failure || "Agreement could not be declined.");
+    setDeclined(true);
+  };
   if (loading)
     return (
       <main className="public-agreement-state">
@@ -98,6 +120,18 @@ export default function PublicAgreement() {
             (sms
               ? "We emailed and texted your secure password setup link. Create your password once, then use your email and password whenever you return."
               : "We emailed your secure password setup link. Create your password once, then use your email and password whenever you return.")}
+        </p>
+      </main>
+    );
+  if (declined)
+    return (
+      <main className="public-agreement-state">
+        <div className="rewash-login-mark">RW</div>
+        <span>AGREEMENT DECLINED</span>
+        <h1>Thanks for letting us know, {data.member.first_name}.</h1>
+        <p>
+          {data.organization.name} has been notified. If you change your mind,
+          contact them and they can send a new agreement.
         </p>
       </main>
     );
@@ -198,6 +232,21 @@ export default function PublicAgreement() {
           <p key={i}>{x}</p>
         ))}
       </section>
+      {!["sent", "viewed"].includes(a.status) ? (
+        <section className="agreement-public-accept">
+          <p className="public-kicker">STATUS</p>
+          <h2>
+            {a.status === "accepted"
+              ? "This agreement has already been accepted."
+              : a.status === "declined"
+                ? "This agreement was declined."
+                : "This agreement is no longer open for acceptance."}
+          </h2>
+          {a.status === "accepted" && (
+            <a href={`/portal/${o.slug}`}>Open your {o.program_name} portal →</a>
+          )}
+        </section>
+      ) : (
       <section className="agreement-public-accept">
         <p className="public-kicker">ACCEPTANCE</p>
         <h2>Ready to join?</h2>
@@ -251,7 +300,44 @@ export default function PublicAgreement() {
           After acceptance, we will email you a one-time link to create your
           portal password.
         </small>
+        {!declining ? (
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={() => setDeclining(true)}
+          >
+            Not interested? Decline this agreement
+          </button>
+        ) : (
+          <div className="public-sms">
+            <label>
+              Optional note for {o.name}
+              <input
+                value={declineReason}
+                maxLength={1000}
+                onChange={(e) => setDeclineReason(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void decline()}
+            >
+              {busy ? "Declining…" : "Decline agreement"}
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              disabled={busy}
+              onClick={() => setDeclining(false)}
+            >
+              Keep reviewing
+            </button>
+          </div>
+        )}
       </section>
+      )}
       <footer>
         <b>{o.name}</b>
         <span>Powered by ReWash Club</span>
