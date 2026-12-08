@@ -9,7 +9,7 @@
     "dev": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext dev",
     "build": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build",
     "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
-    "test": "npm run build && node --test tests/a2p-compliance.test.mjs tests/plan-helpers.test.mjs tests/agreement-flow.test.mjs tests/billing-schedule.test.mjs",
+    "test": "npm run build && node --test tests/a2p-compliance.test.mjs tests/plan-helpers.test.mjs tests/agreement-flow.test.mjs tests/billing-schedule.test.mjs tests/crm-access.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate"
   },

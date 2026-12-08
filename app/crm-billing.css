@@ -1,0 +1,27 @@
+/* Settings > Billing (ReWash Club subscription) and the trial / payment banner. Colors come from theme/tokens.css. */
+.crm-status { display: flex; gap: 16px; align-items: flex-start; }
+.crm-status-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--ds-ok-bg); color: var(--ds-ok); }
+.crm-status-icon.is-info { background: var(--ds-info-bg); color: var(--ds-info); }
+.crm-status-icon.is-bad { background: var(--ds-bad-bg); color: var(--ds-bad); }
+.crm-status h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; font: 600 16px var(--ds-font); color: var(--ds-ink); }
+.crm-status p { margin: 0; font: 400 14px/1.5 var(--ds-font); color: var(--ds-muted); }
+.crm-status .crm-card-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--ds-ink-2); }
+.crm-status .crm-over { color: var(--ds-warn); }
+.crm-status .pay-actions small { margin: 0; }
+.crm-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.crm-plan { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 18px; border: 1px solid var(--ds-line); border-radius: var(--ds-radius); background: var(--ds-surface); }
+.crm-plan.is-suggested, .crm-plan.is-founder { border-color: var(--brand, var(--ds-info)); box-shadow: 0 0 0 1px var(--brand, var(--ds-info)); }
+.crm-plan h3 { margin: 0; font: 600 15px var(--ds-font); color: var(--ds-ink); }
+.crm-plan-tag { align-self: flex-start; padding: 2px 8px; border-radius: 99px; background: var(--ds-info-bg); color: var(--ds-info); font: 600 11px var(--ds-font); letter-spacing: .03em; text-transform: uppercase; }
+.crm-plan.is-founder .crm-plan-tag { background: var(--ds-warn-bg); color: var(--ds-warn); }
+.crm-price { margin: 0; font: 400 13px var(--ds-font); color: var(--ds-muted); }
+.crm-price b { font: 700 26px var(--ds-font); color: var(--ds-ink); letter-spacing: -.01em; }
+.crm-plan-copy { flex: 1; margin: 0 0 8px; font: 400 13px/1.45 var(--ds-font); color: var(--ds-muted); }
+.crm-plan .ds-btn { justify-content: center; width: 100%; }
+.ds-card-body .crm-fine { margin-top: 14px; }
+.crm-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; padding: 12px 16px; border-radius: var(--ds-radius-sm); background: var(--ds-info-bg); color: var(--ds-info); font: 500 14px/1.45 var(--ds-font); }
+.crm-banner.is-bad { background: var(--ds-bad-bg); color: var(--ds-bad); }
+.crm-banner span { flex: 1; min-width: 200px; }
+.crm-banner .ds-btn { flex: none; }
+.crm-locked { max-width: 860px; }
+.crm-locked .ds-page-head { margin-bottom: 16px; }

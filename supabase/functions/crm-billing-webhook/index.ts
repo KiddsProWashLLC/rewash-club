@@ -1,0 +1,121 @@
+// Stripe webhook for ReWash Club's own CRM subscriptions (platform account).
+// Deployed with --no-verify-jwt (Stripe has no Supabase login); every request
+// is checked against STRIPE_CRM_WEBHOOK_SECRET instead.
+//
+// Stripe Dashboard > Developers > Webhooks > Add destination
+//   Events from: Your account (not Connected accounts)
+//   URL:    https://<project>.supabase.co/functions/v1/crm-billing-webhook
+//   Events: checkout.session.completed, customer.subscription.created,
+//           customer.subscription.updated, customer.subscription.deleted,
+//           customer.subscription.trial_will_end, invoice.paid,
+//           invoice.payment_failed
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { adminClient, json } from "../_shared/messaging.ts";
+import { type Admin, Stripe, stripeClient } from "../_shared/stripe.ts";
+import { syncCrmSubscription } from "../_shared/crm-billing.ts";
+
+const cryptoProvider = Stripe.createSubtleCryptoProvider();
+
+const isCrm = (object: any) => object?.metadata?.kind === "rewash_crm";
+
+async function orgForCustomer(admin: Admin, customerId: string) {
+  const { data } = await admin
+    .from("crm_subscriptions")
+    .select("organization_id")
+    .eq("stripe_customer_id", customerId)
+    .maybeSingle();
+  return data?.organization_id || null;
+}
+
+async function alertCompany(admin: Admin, organizationId: string, event: string, title: string, body: string, dedupe: string) {
+  const { error } = await admin.from("admin_notifications").insert({
+    organization_id: organizationId,
+    event_type: event,
+    title,
+    body,
+    section: "Billing",
+    dedupe_key: dedupe,
+  });
+  if (error && error.code !== "23505") console.error("billing alert not saved", error.message);
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  const secret = Deno.env.get("STRIPE_CRM_WEBHOOK_SECRET");
+  if (!secret) return json({ error: "Webhook secret not set." }, 500);
+  const payload = await req.text();
+  let event: any;
+  try {
+    event = await stripeClient().webhooks.constructEventAsync(
+      payload,
+      req.headers.get("stripe-signature") || "",
+      secret,
+      undefined,
+      cryptoProvider,
+    );
+  } catch (error) {
+    return json({ error: `Bad signature: ${error instanceof Error ? error.message : error}` }, 400);
+  }
+  // Connected-account events belong to member billing (stripe-webhook).
+  if (event.account) return json({ ignored: "connected_account_event" });
+  const admin = adminClient();
+  const { error: seenError } = await admin
+    .from("stripe_webhook_events")
+    .insert({ id: event.id, type: event.type, account: null });
+  if (seenError?.code === "23505") return json({ duplicate: true });
+
+  try {
+    const object: any = event.data?.object;
+    let result: unknown = { ignored: event.type };
+    switch (event.type) {
+      case "checkout.session.completed":
+        if (isCrm(object) && object.subscription) result = await syncCrmSubscription(admin, String(object.subscription));
+        break;
+      case "customer.subscription.created":
+      case "customer.subscription.updated":
+      case "customer.subscription.deleted":
+        if (isCrm(object)) result = await syncCrmSubscription(admin, object.id);
+        break;
+      case "customer.subscription.trial_will_end":
+        if (isCrm(object)) {
+          const orgId = object.metadata.organization_id;
+          result = await syncCrmSubscription(admin, object.id);
+          if (orgId)
+            await alertCompany(
+              admin,
+              orgId,
+              "crm_trial_ending",
+              "Your ReWash Club trial ends in 3 days",
+              "Your card on file will be charged when the trial ends. Change or cancel your plan in Settings > Billing.",
+              `crm_trial_ending:${object.id}`,
+            );
+        }
+        break;
+      case "invoice.paid":
+      case "invoice.payment_failed": {
+        const subId =
+          object.parent?.subscription_details?.subscription ||
+          (typeof object.subscription === "string" ? object.subscription : object.subscription?.id);
+        const customerId = typeof object.customer === "string" ? object.customer : object.customer?.id;
+        const orgId = customerId ? await orgForCustomer(admin, customerId) : null;
+        if (!orgId) break;
+        if (subId) result = await syncCrmSubscription(admin, String(subId));
+        if (event.type === "invoice.payment_failed")
+          await alertCompany(
+            admin,
+            orgId,
+            "crm_payment_failed",
+            "Your ReWash Club payment didn't go through",
+            "Update your card in Settings > Billing within 7 days to keep full access to your workspace.",
+            `crm_payment_failed:${object.id}:${object.attempt_count || 1}`,
+          );
+        break;
+      }
+    }
+    return json({ received: true, result });
+  } catch (error) {
+    console.error(event.type, error);
+    await admin.from("stripe_webhook_events").delete().eq("id", event.id);
+    return json({ error: error instanceof Error ? error.message : "Webhook failed." }, 500);
+  }
+});

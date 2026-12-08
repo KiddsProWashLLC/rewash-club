@@ -26,3 +26,8 @@
   .ow-actions { justify-content: flex-start; }
 }
 .ow-page .ds-page-head { align-items: center; margin-bottom: 20px; }
+.ow-plans { margin-top: 20px; }
+.ow-plans .ds-cell-sub { display: block; font: 400 12px var(--ds-font); color: var(--ds-faint); }
+.ow-billing-kv { margin: 14px 0; }
+.ow-billing-actions { flex-wrap: wrap; justify-content: flex-start; }
+.ow .crm-banner { margin-bottom: 16px; }
