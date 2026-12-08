@@ -87,7 +87,7 @@ export default function PublicAgreement() {
         failure = details?.error || failure;
       } catch {}
     }
-    if (error || result?.error)
+    if (error || result?.error || !result?.declined)
       return setError(failure || "Agreement could not be declined.");
     setDeclined(true);
   };
