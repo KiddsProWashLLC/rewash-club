@@ -109,7 +109,7 @@ export default function DeferServiceDialog({
         </div>
         <div className="ds-quote">
           <b>The member will see</b>
-          “We couldn&apos;t complete {service.service_name} during {sourceVisit.title}. Reason: {reason.trim() || <em>(type your reason above)</em>}. It has been moved to {targets.find((v) => v.id === targetId)?.title || "the selected visit"}.”
+          “We couldn&apos;t complete {service.service_name} during {sourceVisit.title}. Reason: {reason.trim() || "your explanation"}. It has been added to the selected visit.”
         </div>
         <div className="ds-form-actions">
           <button className="ds-btn ds-btn-ghost" onClick={onClose}>Keep on this visit</button>
