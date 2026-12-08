@@ -10,11 +10,11 @@
 }
 
 .today-confirm-icon.undo-icon {
-  background: #e8f3f5;
-  color: var(--tenant-primary, #078da7);
+  background: var(--brand-50);
+  color: var(--tenant-primary, var(--brand-700));
 }
 
 .today-confirm > div:last-child .undo-confirm {
-  background: var(--tenant-primary, #078da7);
+  background: var(--tenant-primary, var(--brand-700));
   color: #fff;
 }

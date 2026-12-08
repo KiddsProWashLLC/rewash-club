@@ -24,7 +24,7 @@
 }
 .agreement-kpis b {
   font-size: 30px;
-  color: #073f4d;
+  color: var(--brand-900);
 }
 .agreement-kpis span {
   font-size: 12px;
@@ -124,7 +124,7 @@
   border-radius: 11px;
   padding: 11px;
   background: #fff;
-  color: #143f49;
+  color: var(--brand-900);
   font: inherit;
 }
 .agreement-preview-total {
@@ -133,7 +133,7 @@
   flex-wrap: wrap;
   padding: 15px;
   border-radius: 13px;
-  background: #eff9fb;
+  background: var(--brand-50);
   color: #315764;
 }
 .agreement-preview-total span {
@@ -142,7 +142,7 @@
 }
 .agreement-preview-total b {
   font-size: 20px;
-  color: #0089a4;
+  color: var(--brand-700);
 }
 .agreement-actions {
   justify-content: flex-end;
@@ -174,8 +174,8 @@
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: #e1f7fa;
-  color: #008da9;
+  background: var(--brand-50);
+  color: var(--brand-700);
   display: grid;
   place-items: center;
   font-weight: 900;
@@ -205,8 +205,8 @@
 }
 .agreement-row em[data-status="sent"],
 .agreement-row em[data-status="viewed"] {
-  background: #e2f6fa;
-  color: #087e96;
+  background: var(--brand-50);
+  color: var(--brand-700);
 }
 .agreement-row em[data-status="declined"],
 .agreement-row em[data-status="cancelled"] {
@@ -370,8 +370,8 @@
   font-style: normal;
 }
 .schedule-row label input:checked + i {
-  background: #0797b4;
-  border-color: #0797b4;
+  background: var(--brand-700);
+  border-color: var(--brand-700);
   color: #fff;
 }
 .schedule-head {
@@ -388,7 +388,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #0791ab;
+  color: var(--brand-700);
   font-weight: 900;
 }
 .agreement-benefits input {
