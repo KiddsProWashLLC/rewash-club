@@ -1,1 +1,0 @@
-.health-score-ring{position:relative;box-shadow:none}.health-score-ring:before{content:"";position:absolute;inset:16px;border-radius:50%;background:var(--brand-900)}.health-score-ring strong,.health-score-ring small{position:relative;z-index:1}.health-score-ring strong{color:#fff}.health-score-ring small{color:var(--brand-100)}

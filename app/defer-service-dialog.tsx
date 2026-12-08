@@ -71,7 +71,7 @@ export default function DeferServiceDialog({
           <h2 id="defer-title">Move {service.service_name} to another visit</h2>
           <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
         </div>
-        <p>Use this when the work couldn&apos;t be done today. The member gets a portal notification with your reason.</p>
+        <p>Use this when the work couldn&apos;t be done today. The member gets a {programName} portal notification with your reason.</p>
         <div className="ds-form-grid">
           <label className="ds-field wide">
             Move to
