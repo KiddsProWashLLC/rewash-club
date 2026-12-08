@@ -97,3 +97,105 @@ export function templateMayRename(visit: Row): boolean {
 export function templateMayFillServices(visit: Row, serviceCount: number): boolean {
   return templateMayRename(visit) && !ACTIVE_VISIT.includes(String(visit.status)) && serviceCount === 0;
 }
+
+/** Agreements an admin can still change. Signed or declined agreements are a record. */
+export const EDITABLE_AGREEMENT = ["draft", "sent", "viewed"];
+
+export type TimelineEntry = { at: string; label: string; detail?: string; tone: "ok" | "bad" | "info" | "idle" };
+
+const EVENT_LABELS: Record<string, [string, TimelineEntry["tone"]]> = {
+  created: ["Draft created", "idle"],
+  edited: ["Agreement edited", "idle"],
+  sent: ["Sent to customer", "info"],
+  link_created: ["Secure link copied", "info"],
+  email_failed: ["Email failed", "bad"],
+  viewed: ["Customer opened it", "info"],
+  accepted: ["Signed", "ok"],
+  declined: ["Declined", "bad"],
+  admin_notified: ["Your team was emailed", "idle"],
+};
+
+/**
+ * One newest-first history for an agreement. Uses the event log when it is
+ * readable and fills in from the agreement's own timestamps, so the history
+ * still shows sent, viewed and signed when no event row exists for them.
+ */
+export function agreementTimeline(agreement: Row, events: readonly Row[] = []): TimelineEntry[] {
+  const entries: TimelineEntry[] = events
+    .filter((e) => e.created_at)
+    .map((e) => {
+      const type = String(e.event_type || "");
+      const [label, tone] = EVENT_LABELS[type] || [type.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()), "idle" as const];
+      return { at: String(e.created_at), label, detail: e.note ? String(e.note) : undefined, tone };
+    });
+  const has = (label: string) => entries.some((e) => e.label === label);
+  const stamp = (key: string, type: string, detail?: string) => {
+    const at = agreement[key];
+    const [label, tone] = EVENT_LABELS[type];
+    if (at && !has(label)) entries.push({ at: String(at), label, detail, tone });
+  };
+  stamp("created_at", "created");
+  stamp("sent_at", "sent");
+  stamp("viewed_at", "viewed");
+  stamp("accepted_at", "accepted", agreement.accepted_by_name ? `Signed by ${agreement.accepted_by_name}` : undefined);
+  stamp("declined_at", "declined");
+  return entries.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+}
+
+export type NewPlanInput = {
+  mode: "new" | "existing";
+  member_id?: string;
+  first_name?: string;
+  last_name?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  title?: string;
+  recurring_amount?: string | number;
+  setup_amount?: string | number;
+};
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** The first problem with a New plan form, or null when it can be saved. */
+export function newPlanProblem(input: NewPlanInput): string | null {
+  if (input.mode === "existing") {
+    if (!input.member_id) return "Choose the customer.";
+  } else {
+    if (!input.first_name?.trim() || !input.last_name?.trim()) return "Enter the customer's first and last name.";
+    if (!EMAIL.test(String(input.email || "").trim())) return "Enter a valid email address.";
+    if (input.phone && String(input.phone).replace(/\D/g, "").length < 10) return "Enter a 10-digit phone number, or leave it blank.";
+    if (!input.address?.trim() || !input.city?.trim() || !input.state?.trim() || !input.zip?.trim())
+      return "Enter the full property address.";
+  }
+  if (!String(input.title || "").trim()) return "Give the plan a name.";
+  const recurring = Number(input.recurring_amount);
+  if (!Number.isFinite(recurring) || recurring <= 0) return "Enter the recurring price.";
+  const setup = Number(input.setup_amount || 0);
+  if (!Number.isFinite(setup) || setup < 0) return "The setup charge can't be negative.";
+  return null;
+}
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** Month of each of the four visits, every three months from the start date (YYYY-MM-DD). */
+export function cycleMonths(start: string): Record<string, string> {
+  if (!/^\d{4}-\d{2}/.test(start || ""))
+    return { "1": "Start month", "2": "3 months later", "3": "6 months later", "4": "9 months later" };
+  const month = Number(start.slice(5, 7)) - 1;
+  return Object.fromEntries([1, 2, 3, 4].map((visit) => [String(visit), MONTH_NAMES[(month + (visit - 1) * 3) % 12]]));
+}
+
+/** Services in each visit (1-4), from an agreement's service schedule. */
+export function servicesByVisit(schedule: unknown): Record<number, string[]> {
+  const out: Record<number, string[]> = { 1: [], 2: [], 3: [], 4: [] };
+  if (!schedule || typeof schedule !== "object") return out;
+  for (const [service, visits] of Object.entries(schedule as Record<string, unknown>)) {
+    if (service === "_labels" || !Array.isArray(visits)) continue;
+    for (const visit of visits) if (out[Number(visit)]) out[Number(visit)].push(service);
+  }
+  return out;
+}

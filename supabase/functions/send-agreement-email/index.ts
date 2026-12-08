@@ -83,9 +83,6 @@ Deno.serve(async (req) => {
         403,
       );
 
-    const resendKey = Deno.env.get("RESEND_API_KEY");
-    if (!resendKey)
-      return json({ error: "Email delivery is not configured." }, 503);
     const appOrigin = origin || "https://app.rewashclub.com";
     const rawToken = `${crypto.randomUUID()}${crypto.randomUUID().replaceAll("-", "")}`;
     const tokenHash = await hash(rawToken);
@@ -108,6 +105,20 @@ Deno.serve(async (req) => {
         502,
       );
     const secureAgreementUrl = `${appOrigin}/agreement?token=${encodeURIComponent(rawToken)}`;
+    // "link" delivery only issues a fresh secure link for the admin to copy
+    // and share themselves. Nothing is emailed or texted.
+    if (body.delivery === "link") {
+      await admin.from("service_agreement_events").insert({
+        agreement_id: agreement.id,
+        event_type: "link_created",
+        actor_type: "admin",
+        note: "Secure link copied by an admin. Earlier links no longer work.",
+      });
+      return json({ sent: false, url: secureAgreementUrl, expires_at: tokenExpiresAt });
+    }
+    const resendKey = Deno.env.get("RESEND_API_KEY");
+    if (!resendKey)
+      return json({ error: "Email delivery is not configured." }, 503);
     const cadence = String(agreement.billing_frequency || "monthly").replace(
       /_/g,
       " ",
