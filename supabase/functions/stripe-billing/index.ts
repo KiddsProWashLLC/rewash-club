@@ -1,6 +1,9 @@
 // Billing for one agreement, used by the public agreement page, the member
 // portal and the admin agreement drawer.
 //
+// Deployed with --no-verify-jwt: the public agreement page calls it with only
+// the publishable key, so this function checks every caller itself.
+//
 // Who can call it:
 //   - the customer with the secure agreement link (body.token)
 //   - the signed-in member who owns the agreement
