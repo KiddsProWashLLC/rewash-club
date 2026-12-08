@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import "./theme/tokens.css";
 import "./globals.css";
 import "./ui-polish.css";
 import "./workspace-settings.css";
@@ -54,6 +55,12 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){var h=location.hostname.toLowerCase();if(h.endsWith('.chatgpt.site')){var u=new URL(location.href);u.protocol='https:';u.host='app.rewashclub.com';location.replace(u.toString())}})();`,

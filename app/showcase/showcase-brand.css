@@ -1,6 +1,6 @@
 .showcase-frame {
   --brand-primary: #111820;
-  --brand-accent: #16a9c2;
+  --brand-accent: var(--brand);
   --brand-secondary: #53666d;
 }
 
@@ -23,13 +23,13 @@
 
 .showcase-sidebar > span.active,
 .showcase-member-side > span.active {
-  background: #16a9c2;
+  background: var(--brand);
   color: #fff;
 }
 
 .showcase-admin-main > header i,
 .showcase-member-main > header i {
-  background: #16a9c2;
+  background: var(--brand);
 }
 
 .showcase-mark {
@@ -53,8 +53,8 @@
 .showcase-member-logo b { font-size: 17px; }
 .showcase-member-side footer { border-color: #40515a; background: #1a242c; }
 .showcase-frame .primary,
-.showcase-frame .live-next button { background: #16a9c2 !important; border-color: #16a9c2 !important; }
-.showcase-frame .live-next { background: linear-gradient(135deg, #111820, #126e81) !important; }
+.showcase-frame .live-next button { background: var(--brand) !important; border-color: var(--brand) !important; }
+.showcase-frame .live-next { background: linear-gradient(135deg, #111820, var(--brand-700)) !important; }
 .showcase-frame .live-next > p { color: #bff05a !important; }
 .showcase-card-mark {
   position: relative;
@@ -73,6 +73,6 @@
   transform: none;
 }
 .showcase-frame .ops-kpis article > i,
-.showcase-frame .ops-head > span { background: #e6f7fa !important; color: #078ba3 !important; }
+.showcase-frame .ops-head > span { background: var(--brand-50) !important; color: var(--brand-700) !important; }
 .showcase-page { padding: 0; gap: 0; }
 .showcase-frame { width: 100vw; height: 100vh; box-shadow: none; }

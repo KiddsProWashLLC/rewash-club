@@ -1,21 +1,21 @@
-.sidebar .nav-item.active:hover{background:var(--tenant-primary,#0897b6)!important;color:#fff!important}
-.admin-page select,.agreement-builder select,.agreement-tools select,.health-member-select select,.picker-member select{appearance:none;background-color:#fff;background-image:linear-gradient(45deg,transparent 50%,#168ca4 50%),linear-gradient(135deg,#168ca4 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:38px!important;border-radius:12px!important;min-height:44px}
-.visit-member-search{width:100%;min-height:46px;border:1px solid #cbdde1;border-radius:12px;padding:11px 14px;background:#fff;color:#174857;font:inherit;font-size:13px;box-shadow:0 6px 18px rgba(7,62,77,.05)}
+.sidebar .nav-item.active:hover{background:var(--tenant-primary,var(--brand-700))!important;color:#fff!important}
+.admin-page select,.agreement-builder select,.agreement-tools select,.health-member-select select,.picker-member select{appearance:none;background-color:#fff;background-image:linear-gradient(45deg,transparent 50%,var(--brand-700) 50%),linear-gradient(135deg,var(--brand-700) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:38px!important;border-radius:12px!important;min-height:44px}
+.visit-member-search{width:100%;min-height:46px;border:1px solid #cbdde1;border-radius:12px;padding:11px 14px;background:#fff;color:var(--brand-900);font:inherit;font-size:13px;box-shadow:0 6px 18px color-mix(in srgb, var(--brand-900) 5%, transparent)}
 .visit-record-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:10px}.visit-record-actions button{border:1px solid #cbdde1;background:#fff;color:#315d66;border-radius:10px;padding:11px 13px;font-size:11px;font-weight:850;cursor:pointer}.visit-record-actions .danger{border-color:#efb8bf;color:#c52f40}.visit-record-actions .danger:hover{background:#c52f40;color:#fff}
 .agreement-row-actions{display:flex!important;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}.agreement-delete{border:1px solid #efb8bf!important;background:#fff!important;color:#c52f40!important;border-radius:9px;padding:8px 10px;font-weight:850}.agreement-delete:hover{background:#c52f40!important;color:#fff!important}
 @media(max-width:600px){.visit-record-actions{display:grid}.visit-record-actions button{width:100%}}
-.photo-upload-form select,.visit-photo-controls select{appearance:none;background:#fff linear-gradient(45deg,transparent 50%,#168ca4 50%) no-repeat calc(100% - 16px) 50%/6px 6px;padding-right:38px!important;min-height:46px;border-radius:12px!important;color:#174857}
-.agreement-form-grid select:focus,.photo-upload-form select:focus,.visit-photo-controls select:focus{border-color:var(--tenant-primary,#0897b6);box-shadow:0 0 0 3px color-mix(in srgb,var(--tenant-primary,#0897b6) 14%,transparent);outline:0}
+.photo-upload-form select,.visit-photo-controls select{appearance:none;background:#fff linear-gradient(45deg,transparent 50%,var(--brand-700) 50%) no-repeat calc(100% - 16px) 50%/6px 6px;padding-right:38px!important;min-height:46px;border-radius:12px!important;color:var(--brand-900)}
+.agreement-form-grid select:focus,.photo-upload-form select:focus,.visit-photo-controls select:focus{border-color:var(--tenant-primary,var(--brand-700));box-shadow:0 0 0 3px color-mix(in srgb,var(--tenant-primary,var(--brand-700)) 14%,transparent);outline:0}
 .publish-card .visit-editor-head p,.publish-card .visit-editor-head h2{color:#fff!important}.publish-card .visit-editor-head{border-bottom-color:rgba(255,255,255,.45)}
 .price-book-page .service-library{max-width:980px}.price-book-page .library-add{background:#f4f9fa;border-radius:14px;padding:14px}.price-book-page .library-list>div{min-height:58px}
-.health-member-select{grid-template-columns:minmax(220px,.8fr) minmax(280px,1fr) 1fr!important}.health-member-search{width:100%;min-height:46px;border:1px solid #cbdde1;border-radius:12px;padding:11px 14px;background:#fff;color:#174857;font:inherit}.health-member-search:focus{outline:0;border-color:var(--tenant-primary,#0897b6);box-shadow:0 0 0 3px color-mix(in srgb,var(--tenant-primary,#0897b6) 14%,transparent)}
+.health-member-select{grid-template-columns:minmax(220px,.8fr) minmax(280px,1fr) 1fr!important}.health-member-search{width:100%;min-height:46px;border:1px solid #cbdde1;border-radius:12px;padding:11px 14px;background:#fff;color:var(--brand-900);font:inherit}.health-member-search:focus{outline:0;border-color:var(--tenant-primary,var(--brand-700));box-shadow:0 0 0 3px color-mix(in srgb,var(--tenant-primary,var(--brand-700)) 14%,transparent)}
 @media(max-width:800px){.health-member-select{grid-template-columns:1fr!important}}
 /* Member portal: use the same navigation language and controls as CARE Admin. */
 .member-page-navigation{margin:0 0 22px}
 .member-page-navigation .admin-back-button{font:inherit;cursor:pointer}
 .settings-password{grid-column:1/-1;border-top:1px solid #e1ebe7;margin-top:6px;padding-top:22px}
-.settings-password>p{margin:0;color:var(--green,#0099b5);font-size:11px;font-weight:900;letter-spacing:.12em}
-.settings-password>h2{margin:6px 0;font-size:21px;color:#153a42}
+.settings-password>p{margin:0;color:var(--green,var(--brand-700));font-size:11px;font-weight:900;letter-spacing:.12em}
+.settings-password>h2{margin:6px 0;font-size:21px;color:var(--brand-900)}
 .settings-password>span{display:block;color:#6f8388;margin-bottom:14px}
 .settings-password>div{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .auth-methods{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}

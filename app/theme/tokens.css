@@ -1,0 +1,44 @@
+/*
+ * ReWash Club design tokens.
+ *
+ * Every brand-colored pixel in the app reads from --brand. The admin and the
+ * member portal set --brand from the company's saved primary color (see
+ * applyBrandColors in tenant-brand.ts), so a company that uploads its logo gets
+ * its own color everywhere. All other shades are mixed from it here.
+ */
+:root {
+  --brand: #0a7f98;          /* accessible primary: white text passes 4.5:1 on it */
+  --brand-raw: #0797b4;      /* the color exactly as the company picked it */
+  --brand-accent: #ef4050;
+  --brand-50: color-mix(in oklab, var(--brand) 7%, #fff);
+  --brand-100: color-mix(in oklab, var(--brand) 14%, #fff);
+  --brand-200: color-mix(in oklab, var(--brand) 32%, #fff);
+  --brand-700: color-mix(in oklab, var(--brand) 80%, #0b1620);
+  --brand-900: color-mix(in oklab, var(--brand) 22%, #0f1e2a);
+  --brand-ink: var(--brand-700);   /* brand-colored text on white */
+  --on-brand: #fff;
+
+  --ds-bg: #f5f6f8;
+  --ds-surface: #fff;
+  --ds-surface-2: #fafbfc;
+  --ds-line: #e4e7eb;
+  --ds-line-soft: #eef0f3;
+  --ds-ink: #0f1e2a;
+  --ds-ink-2: #3b4754;
+  --ds-muted: #5b6672;
+  --ds-faint: #6b7682;
+
+  --ds-ok-bg: #e3f4ea; --ds-ok: #157347;
+  --ds-warn-bg: #fff1d6; --ds-warn: #8a4b00;
+  --ds-bad-bg: #fde2e1; --ds-bad: #a1251f;
+  --ds-info-bg: #e7eeff; --ds-info: #2847a8;
+  --ds-idle-bg: #f1f3f5; --ds-idle: #3b4754;
+
+  --ds-radius-sm: 8px;
+  --ds-radius: 12px;
+  --ds-radius-lg: 16px;
+  --ds-shadow: 0 1px 2px rgba(15, 30, 42, .05);
+  --ds-shadow-lg: 0 12px 32px rgba(15, 30, 42, .12);
+  --ds-font: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ds-focus: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent);
+}
