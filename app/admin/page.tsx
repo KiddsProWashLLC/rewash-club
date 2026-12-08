@@ -270,7 +270,17 @@ export default function AdminPage() {
         <button onClick={() => supabase.auth.signOut()}>Sign out</button>
       </main>
     );
-  if (!brand.id) return <Loading brand={brand} />;
+  if (!brand.id)
+    return error ? (
+      <main className="not-invited">
+        <h1>Your admin workspace couldn&apos;t load.</h1>
+        <p>{error}</p>
+        <button onClick={() => window.location.reload()}>Try again</button>
+        <button onClick={() => supabase.auth.signOut()}>Sign out</button>
+      </main>
+    ) : (
+      <Loading brand={brand} />
+    );
   const settingsPage = section === "Settings" ? "Workspace" : section;
   const settingsContent =
     settingsPage === "Templates" ? (
