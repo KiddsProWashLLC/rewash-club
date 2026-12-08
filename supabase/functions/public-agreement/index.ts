@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { sendTransactionalSms } from "../_shared/messaging.ts";
+import { findAuthUserByEmail } from "../_shared/find-auth-user.mjs";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -171,18 +172,7 @@ Deno.serve(async (req) => {
     const name = String(body.name || "").trim();
     let authUserId = member.auth_user_id as string | null;
     if (!authUserId) {
-      // Look through every page of logins, not only the first 1,000.
-      const wanted = String(member.email).toLowerCase();
-      let existing: { id: string } | undefined;
-      for (let page = 1; page <= 100 && !existing; page++) {
-        const { data: list, error: listError } =
-          await admin.auth.admin.listUsers({ page, perPage: 1000 });
-        if (listError) break;
-        existing = list?.users?.find(
-          (u) => u.email?.toLowerCase() === wanted,
-        );
-        if (!list?.users?.length || list.users.length < 1000) break;
-      }
+      const existing = await findAuthUserByEmail(admin, member.email);
       if (existing) authUserId = existing.id;
       else {
         const password = crypto.randomUUID() + crypto.randomUUID();

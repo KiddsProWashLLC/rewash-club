@@ -9,6 +9,7 @@ import {
   DEFAULT_BENEFITS,
   DEFAULT_SCHEDULE,
 } from "./agreement-content";
+import { chunk, RESENDABLE_AGREEMENT } from "./plan-helpers";
 const scheduleFromTemplate = (visits: Record<string, string[]> = {}) => {
   const schedule: Record<string, number[]> = {};
   for (const quarter of [1, 2, 3, 4])
@@ -78,7 +79,7 @@ const empty = {
   annual_recurring_value: "",
   setup_amount: "720",
   terms: CARE_TERMS.map((x, i) => i + 1 + ". " + x[0] + " — " + x[1]).join(
-    "\\n\\n",
+    "\n\n",
   ),
   internal_notes: "",
   service_schedule: DEFAULT_SCHEDULE,
@@ -147,15 +148,29 @@ export default function AgreementsAdmin({
         .order("last_name"),
       memberRows = m.data || [],
       ids = memberRows.map((x) => x.id);
-    const a = ids.length
-      ? await db
+    // Load in batches: passing hundreds of member ids in one request overflows the URL.
+    const batches = await Promise.all(
+      chunk(ids).map((batch) =>
+        db
           .from("service_agreements")
           .select(
             "*,members(first_name,last_name,email,memberships(plan_name)),properties(address_line1),service_agreement_items(*)",
           )
-          .in("member_id", ids)
-          .order("created_at", { ascending: false })
-      : { data: [] };
+          .in("member_id", batch),
+      ),
+    );
+    const failed = batches.find((result) => result.error);
+    if (m.error || failed)
+      showToast(
+        `Agreements could not be fully loaded: ${(m.error || failed?.error)?.message}`,
+      );
+    const a = {
+      data: batches
+        .flatMap((result) => result.data || [])
+        .sort((x, y) =>
+          String(y.created_at).localeCompare(String(x.created_at)),
+        ),
+    };
     setMembers(memberRows);
     setAgreements(a.data || []);
     const pending = sessionStorage.getItem("rewash:new-agreement-member"),
@@ -803,7 +818,7 @@ export default function AgreementsAdmin({
                     {sendingId === a.id ? "Sending…" : "Send agreement"}
                   </button>
                 )}
-                {a.status === "sent" && (
+                {RESENDABLE_AGREEMENT.includes(a.status) && (
                   <button
                     className="agreement-resend"
                     disabled={Boolean(sendingId)}
