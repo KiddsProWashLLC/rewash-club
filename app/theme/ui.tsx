@@ -33,6 +33,12 @@ const STATUS: Record<string, [string, Tone]> = {
   missed: ["Missed", "bad"],
   overdue: ["Overdue", "bad"],
   expired: ["Expired", "bad"],
+  card_needed: ["Card needed", "warn"],
+  activating: ["Setting up", "info"],
+  past_due: ["Past due", "bad"],
+  failed: ["Failed", "bad"],
+  refunded: ["Refunded", "idle"],
+  void: ["Voided", "idle"],
 };
 
 export const humanize = (value: string) =>

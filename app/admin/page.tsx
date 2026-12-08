@@ -18,6 +18,7 @@ import BusinessInbox from "../business-inbox";
 import CommunicationsSettings from "../communications-settings";
 import ServiceLibrary from "../service-library";
 import NotificationSettings from "../notification-settings";
+import PaymentSettings from "../payment-settings";
 import AdminNotificationBell from "../admin-notification-bell";
 import {
   FALLBACK_BRAND,
@@ -51,6 +52,7 @@ const SETTINGS_SECTIONS = new Set([
     "Price Book",
     "Communications",
     "Notifications",
+    "Payments",
   ]),
   ADMIN_SECTIONS = new Set([
     ...NAV.map(([route]) => route),
@@ -189,6 +191,8 @@ export default function AdminPage() {
   };
   useEffect(() => {
     if (window.location.hash === "#schedule") setSection("Schedule");
+    // Back from Stripe's company signup.
+    if (window.location.hash === "#payments") setSection("Payments");
   }, []);
   useEffect(() => {
     sessionStorage.setItem(ADMIN_PAGE_KEY, section);
@@ -309,6 +313,8 @@ export default function AdminPage() {
         userId={session.user.id}
         showToast={showToast}
       />
+    ) : settingsPage === "Payments" ? (
+      <PaymentSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Communications" ? (
       <CommunicationsSettings
         organizationId={brand.id}
@@ -327,7 +333,7 @@ export default function AdminPage() {
     <section className="ds-page admin-settings">
       <PageHead
         title="Settings"
-        subtitle="Your company, brand, services, templates and messaging."
+        subtitle="Your company, brand, services, templates, messaging and payments."
       />
       <div className="ds-tabs" role="tablist" aria-label="Settings sections">
         {[
@@ -336,6 +342,7 @@ export default function AdminPage() {
           ["Price Book", "Services & pricing"],
           ["Communications", "Messaging"],
           ["Notifications", "Notifications"],
+          ["Payments", "Payments"],
         ].map(([route, label]) => (
           <button
             key={route}
