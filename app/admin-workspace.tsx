@@ -8,6 +8,7 @@ import LocalDateTimeInput from "./local-date-time-input";
 import RewardsAdmin from "./rewards-admin";
 import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
+import { pickPhotoVisit } from "./plan-helpers";
 const SERVICES = [
   "House washing",
   "Inside gutter cleaning",
@@ -663,7 +664,7 @@ function MemberWorkspace({
     const file = e.target.files?.[0];
     if (!file || !property) return;
     setUploading(true);
-    const visit = visits.find((v) => v.status !== "cancelled"),
+    const visit = pickPhotoVisit(visits),
       path = `${member.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
     const { error } = await db.storage.from("care-photos").upload(path, file);
     if (!error)
@@ -701,20 +702,27 @@ function MemberWorkspace({
       return;
     setDeleting(true);
     const paths = photos.map((p: any) => p.storage_path).filter(Boolean);
-    if (paths.length) await db.storage.from("care-photos").remove(paths);
+    // Delete the member record first. Photo files are only removed once the
+    // delete has succeeded, so a failed delete never leaves a member without photos.
     const { data, error } = await db
       .from("members")
       .delete()
       .eq("id", member.id)
       .select("id");
-    setDeleting(false);
     if (error || !data?.length) {
+      setDeleting(false);
       showToast(
         error?.message ||
           "Member could not be deleted. Please sign in again and retry.",
       );
       return;
     }
+    const { error: storageError } = paths.length
+      ? await db.storage.from("care-photos").remove(paths)
+      : { error: null };
+    setDeleting(false);
+    if (storageError)
+      console.warn("Member deleted, but some photo files remain", storageError);
     await reload();
     back();
     showToast(`${fullName} and their CARE records were deleted.`);

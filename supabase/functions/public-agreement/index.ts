@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { sendTransactionalSms } from "../_shared/messaging.ts";
+import { findAuthUserByEmail } from "../_shared/find-auth-user.mjs";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -124,13 +125,7 @@ Deno.serve(async (req) => {
     const name = String(body.name || "").trim();
     let authUserId = member.auth_user_id as string | null;
     if (!authUserId) {
-      const { data: list } = await admin.auth.admin.listUsers({
-        page: 1,
-        perPage: 1000,
-      });
-      const existing = list?.users?.find(
-        (u) => u.email?.toLowerCase() === String(member.email).toLowerCase(),
-      );
+      const existing = await findAuthUserByEmail(admin, member.email);
       if (existing) authUserId = existing.id;
       else {
         const password = crypto.randomUUID() + crypto.randomUUID();

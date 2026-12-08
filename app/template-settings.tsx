@@ -3,6 +3,7 @@ import "./template-service-editor.css";
 import "./template-schedule-labels.css";
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
+import { chunk, templateMayFillServices, templateMayRename } from "./plan-helpers";
 
 const lines = (value: string) =>
   value
@@ -128,35 +129,55 @@ export default function TemplateSettings({
         organization_id: organizationId,
         updated_at: new Date().toISOString(),
       });
-    setSaving(false);
-    if (error) return setError(error.message);
+    if (error) {
+      setSaving(false);
+      return setError(error.message);
+    }
     setForm(cleanForm);
-    const { data: memberRows } = await db.from("members").select("id,properties(id)").eq("organization_id", organizationId);
+    const { data: memberRows, error: memberError } = await db.from("members").select("id,properties(id)").eq("organization_id", organizationId);
+    if (memberError) {
+      setSaving(false);
+      return setError(`Template saved, but member profiles could not be checked: ${memberError.message}`);
+    }
     const memberIds = (memberRows || []).map((member: any) => member.id);
-    if (memberIds.length) {
-      const { error: agreementError } = await db.from("service_agreements").update({terms:cleanForm.agreement_terms,included_benefits:cleanForm.included_benefits,updated_at:new Date().toISOString()}).in("member_id",memberIds).eq("status","draft");
-      if(agreementError){setError(`Template saved, but draft agreements could not be updated: ${agreementError.message}`);return}
-      const { data: visitRows } = await db.from("visits").select("id,quarter,status").in("member_id", memberIds);
+    const problems: string[] = [];
+    for (const ids of chunk(memberIds)) {
+      // Only unsent drafts follow the template. Sent or accepted agreements keep the terms the customer saw.
+      const { error: agreementError } = await db.from("service_agreements").update({terms:cleanForm.agreement_terms,included_benefits:cleanForm.included_benefits,updated_at:new Date().toISOString()}).in("member_id",ids).eq("status","draft");
+      if (agreementError) problems.push(`draft agreements: ${agreementError.message}`);
+      const { data: visitRows, error: visitError } = await db.from("visits").select("id,quarter,status,title,visit_services!visit_services_visit_id_fkey(id)").in("member_id", ids);
+      if (visitError) { problems.push(`visits: ${visitError.message}`); continue; }
       for (const visit of visitRows || []) {
-        const services = form.visit_services?.[String(visit.quarter)] || [];
-        await db.from("visits").update({ title: form.visit_titles?.[visit.quarter - 1] || `Visit ${visit.quarter}`, updated_at: new Date().toISOString() }).eq("id", visit.id);
-        if (!["completed", "cancelled"].includes(visit.status)) {
-          await db.from("visit_services").delete().eq("visit_id", visit.id);
-          if (services.length) await db.from("visit_services").insert(services.map((service_name: string, sort_order: number) => ({ visit_id: visit.id, service_name, sort_order, completed: false })));
+        if (!templateMayRename(visit)) continue;
+        const title = form.visit_titles?.[visit.quarter - 1] || `Visit ${visit.quarter}`;
+        if (visit.title !== title) {
+          const { error: titleError } = await db.from("visits").update({ title, updated_at: new Date().toISOString() }).eq("id", visit.id);
+          if (titleError) problems.push(`visit title: ${titleError.message}`);
         }
-      }
-      for (const member of memberRows || []) {
-        const propertyId = member.properties?.[0]?.id;
-        if (!propertyId) continue;
-        const { data: current } = await db.from("home_health_items").select("id,sort_order").eq("property_id", propertyId);
-        for (let index = 0; index < (form.health_categories || []).length; index++) {
-          const existing = current?.find((item: any) => item.sort_order === index);
-          if (existing) await db.from("home_health_items").update({ label: form.health_categories[index] }).eq("id", existing.id);
+        // Never replace an existing checklist: it may hold priced add-ons, moved services or field checkmarks.
+        const services = form.visit_services?.[String(visit.quarter)] || [];
+        if (services.length && templateMayFillServices(visit, (visit.visit_services || []).length)) {
+          const { error: serviceError } = await db.from("visit_services").insert(services.map((service_name: string, sort_order: number) => ({ visit_id: visit.id, service_name, sort_order, completed: false })));
+          if (serviceError) problems.push(`visit services: ${serviceError.message}`);
         }
       }
     }
+    for (const member of memberRows || []) {
+      const propertyId = member.properties?.[0]?.id;
+      if (!propertyId) continue;
+      const { data: current } = await db.from("home_health_items").select("id,sort_order").eq("property_id", propertyId);
+      for (let index = 0; index < (form.health_categories || []).length; index++) {
+        const existing = current?.find((item: any) => item.sort_order === index);
+        if (existing) {
+          const { error: healthError } = await db.from("home_health_items").update({ label: form.health_categories[index] }).eq("id", existing.id);
+          if (healthError) problems.push(`home health: ${healthError.message}`);
+        }
+      }
+    }
+    setSaving(false);
+    if (problems.length) return setError(`Template saved, but some member records could not be updated (${problems.length}): ${problems[0]}`);
     setError("");
-    showToast(`${programName} template saved and active profiles updated`);
+    showToast(`${programName} template saved. Existing visit checklists were left as they are.`);
   };
   if (!form)
     return (
@@ -172,7 +193,7 @@ export default function TemplateSettings({
           <p className="eyebrow">REWASH CLUB · COMPANY TEMPLATE</p>
           <h1>Build your service-plan playbook.</h1>
           <p>
-            Changes update future agreements and every open member visit.
+            Changes apply to new agreements, draft agreements, and visits that have no checklist yet. Existing visit checklists are never replaced, so add-ons and field work are kept.
             Completed visit history stays intact.
           </p>
         </div>
@@ -328,7 +349,7 @@ export default function TemplateSettings({
         </div>
         {error && <div className="auth-error">{error}</div>}
         <div className="template-save">
-          <span>Changes update open visits and member-facing profiles.</span>
+          <span>Changes apply to new visits and draft agreements. Existing checklists stay as they are.</span>
           <button className="primary" disabled={saving}>
             {saving ? "Saving template…" : "Save company template"}
           </button>

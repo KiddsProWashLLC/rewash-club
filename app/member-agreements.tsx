@@ -9,6 +9,7 @@ import {
   DEFAULT_BENEFITS,
   DEFAULT_SCHEDULE,
 } from "./agreement-content";
+import { billingSummary, termsParagraphs } from "./plan-helpers";
 import { FALLBACK_BRAND, type TenantBrand } from "./tenant-brand";
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -103,7 +104,8 @@ export default function MemberAgreements({
     show("Agreement declined.");
     await load();
   };
-  if (selected)
+  const billing = selected ? billingSummary(selected) : null;
+  if (selected && billing)
     return (
       <section className="member-agreement-detail">
         <button className="agreement-back" onClick={() => setSelected(null)}>
@@ -206,36 +208,42 @@ export default function MemberAgreements({
               <p className="eyebrow">SERVICE AGREEMENT</p>
               <h2>Terms you are accepting</h2>
               <div className="care-term-list">
-                {CARE_TERMS.map(([title, copy], i) => (
-                  <div key={title}>
+                {(termsParagraphs(selected.terms).length
+                  ? termsParagraphs(selected.terms)
+                  : CARE_TERMS.map(([title, copy]) => `${title} — ${copy}`)
+                ).map((term, i) => (
+                  <div key={i}>
                     <span>{i + 1}</span>
-                    <p>
-                      <b>{title}</b> — {copy}
-                    </p>
+                    <p>{term.replace(/^\d+\.\s*/, "")}</p>
                   </div>
                 ))}
               </div>
             </section>
             <section className="payment-schedule">
               <p className="eyebrow">PAYMENT SCHEDULE</p>
-              <h2>Monthly investment</h2>
+              <h2>{billing.cadence} investment</h2>
               <div>
+                {billing.setup > 0 && (
+                  <span>
+                    <small>Initial payment</small>
+                    <b>{money(billing.setup)}</b>
+                    <em>Due when your plan starts</em>
+                  </span>
+                )}
                 <span>
-                  <small>Initial payment</small>
-                  <b>
-                    {money(selected.setup_amount || selected.recurring_amount)}
-                  </b>
-                  <em>Covers the first quarter’s cleaning</em>
-                </span>
-                <span>
-                  <small>Monthly thereafter</small>
-                  <b>{money(selected.recurring_amount)}</b>
-                  <em>12 payments per year</em>
+                  <small>
+                    {billing.setup > 0 ? "Then" : "Payment"} per {billing.periodLabel}
+                  </small>
+                  <b>{money(billing.recurring)}</b>
+                  <em>
+                    {billing.paymentsPerYear} payment
+                    {billing.paymentsPerYear === 1 ? "" : "s"} per year
+                  </em>
                 </span>
                 <span>
                   <small>Annual recurring value</small>
-                  <b>{money(Number(selected.recurring_amount) * 12)}</b>
-                  <em>Payment processing added next</em>
+                  <b>{money(billing.annual)}</b>
+                  <em>Not including the initial payment</em>
                 </span>
               </div>
             </section>
