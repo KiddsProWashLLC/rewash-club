@@ -9,6 +9,8 @@ import "./photo-sections.css";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 import { pickPhotoVisit } from "./plan-helpers";
+import { alertMember, alertMemberWhenSettled } from "./member-alert";
+import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
 const SERVICES = [
   "House washing",
   "Inside gutter cleaning",
@@ -569,12 +571,19 @@ function MemberWorkspace({
     const error = results.find((x: any) => x?.error)?.error;
     if (error)
       return showToast(`Member profile could not be updated: ${error.message}`);
+    const planChange =
+      profile.status !== member.status &&
+      (["paused", "cancelled"].includes(profile.status) ||
+        ["paused", "cancelled"].includes(member.status))
+        ? planStatusCopy({ programName, status: profile.status })
+        : null;
+    const delivery = planChange
+      ? await alertMember({ memberId: member.id, change: planChange, portal: { kind: "plan" } })
+      : "";
     await reload();
     setEditing(false);
     showToast(
-      emailChanged
-        ? "Member profile and sign-in email updated."
-        : "Member profile updated.",
+      `${emailChanged ? "Member profile and sign-in email updated." : "Member profile updated."} ${delivery}`.trim(),
     );
   };
   const addVisit = async (q: number) => {
@@ -607,7 +616,14 @@ function MemberWorkspace({
         })),
       );
     }
-    showToast(`Q${q} visit created.`);
+    const delivery = v
+      ? await alertMember({
+          memberId: member.id,
+          change: visitAddedCopy({ visitTitle: v.title }),
+          portal: { kind: "visit", target_type: "visit", target_id: v.id },
+        })
+      : "";
+    showToast(`Q${q} visit created. ${delivery}`.trim());
     void load();
   };
   const updateVisit = async (id: string, changes: any) => {
@@ -620,6 +636,20 @@ function MemberWorkspace({
       })
       .eq("id", id);
     if (error) return showToast(`Visit could not be updated: ${error.message}`);
+    const before = visits.find((x) => x.id === id),
+      after = { ...before, ...changes };
+    if (before)
+      // The date picker saves on every step, so wait until edits settle.
+      alertMemberWhenSettled(`visit:${id}`, before, async (first: VisitSnapshot) => {
+        const change = visitChangeCopy(first, after);
+        if (!change) return;
+        const delivery = await alertMember({
+          memberId: member.id,
+          change,
+          portal: { kind: "visit", target_type: "visit", target_id: id },
+        });
+        showToast(`${after.title}: ${delivery}`);
+      });
     showToast("Visit updated.");
     void load();
   };
@@ -638,7 +668,19 @@ function MemberWorkspace({
       .eq("id", id);
     if (error)
       return showToast(`Touch-up could not be updated: ${error.message}`);
-    showToast("Touch-up updated.");
+    const touchup = touchups.find((t) => t.id === id);
+    const delivery =
+      touchup && touchup.status !== status
+        ? await alertMember({
+            memberId: member.id,
+            change: {
+              title: `Touch-up ${humanize(status)}`,
+              body: `${touchup.issue_type} is now ${humanize(status).toLowerCase()}.`,
+            },
+            portal: { kind: "touchup", target_type: "touchup", target_id: id },
+          })
+        : "";
+    showToast(`Touch-up updated. ${delivery}`.trim());
     void load();
   };
   const send = async () => {

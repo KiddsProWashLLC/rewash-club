@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import { formatCareDateTime } from "./local-date-time-input";
 import { Icon } from "./theme/icons";
+import { alertMember } from "./member-alert";
+import { serviceMovedCopy } from "./member-change-copy";
 
 export default function DeferServiceDialog({
   service,
@@ -55,10 +57,26 @@ export default function DeferServiceDialog({
       p_target_visit_id: targetId,
       p_reason: reason.trim(),
     });
+    if (error) {
+      setSaving(false);
+      return showToast(`Service could not be moved: ${error.message}`);
+    }
+    const target = targets.find((v) => v.id === targetId);
+    // defer_visit_service already posts the portal notification.
+    const delivery = await alertMember({
+      memberId: sourceVisit.member_id,
+      change: serviceMovedCopy({
+        serviceName: service.service_name,
+        fromTitle: sourceVisit.title,
+        toTitle: data?.target_title || target?.title || "next visit",
+        toStart: target?.scheduled_start,
+        reason: reason.trim(),
+      }),
+      portal: false,
+    });
     setSaving(false);
-    if (error) return showToast(`Service could not be moved: ${error.message}`);
     showToast(
-      `${service.service_name} moved to ${data?.target_title || "the selected visit"}. The destination checklist is now open.`,
+      `${service.service_name} moved to ${data?.target_title || "the selected visit"}. ${delivery}`,
     );
     await onMoved(targetId);
     onClose();
@@ -71,7 +89,7 @@ export default function DeferServiceDialog({
           <h2 id="defer-title">Move {service.service_name} to another visit</h2>
           <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
         </div>
-        <p>Use this when the work couldn&apos;t be done today. The member gets a {programName} portal notification with your reason.</p>
+        <p>Use this when the work couldn&apos;t be done today. The member gets a text, an email and a {programName} portal notification with your reason.</p>
         <div className="ds-form-grid">
           <label className="ds-field wide">
             Move to

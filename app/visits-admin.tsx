@@ -6,6 +6,13 @@ import LocalDateTimeInput, {
   formatCareDateTime,
 } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
+import { alertMember } from "./member-alert";
+import {
+  serviceAddedCopy,
+  serviceRemovedCopy,
+  visitChangeCopy,
+  visitRemovedCopy,
+} from "./member-change-copy";
 import { type CatalogService } from "./service-library";
 import ServiceMovementHistory from "./service-movement-history";
 import { Icon } from "./theme/icons";
@@ -167,7 +174,12 @@ export default function VisitsAdmin({
       .from("visit_services")
       .update({ completed: false })
       .eq("visit_id", draft.id);
-    showToast("Visit moved back to Needs scheduling.");
+    const delivery = await alertMember({
+      memberId: draft.member_id,
+      change: visitChangeCopy(draft, { ...draft, status: "unscheduled", scheduled_start: null, scheduled_end: null })!,
+      portal: { kind: "visit", target_type: "visit", target_id: draft.id },
+    });
+    showToast(`Visit moved back to Needs scheduling. ${delivery}`);
     await load(draft.id);
   };
   const deleteVisit = async () => {
@@ -180,7 +192,15 @@ export default function VisitsAdmin({
       return;
     const { error } = await db.from("visits").delete().eq("id", draft.id);
     if (error) return showToast(`Visit could not be deleted: ${error.message}`);
-    showToast("Visit deleted from admin and member portal.");
+    const delivery =
+      draft.status === "completed"
+        ? ""
+        : await alertMember({
+            memberId: draft.member_id,
+            change: visitRemovedCopy({ visitTitle: draft.title, start: draft.scheduled_start }),
+            portal: { kind: "visit" },
+          });
+    showToast(`Visit deleted from admin and member portal. ${delivery}`.trim());
     await load();
   };
   const save = async () => {
@@ -228,31 +248,24 @@ export default function VisitsAdmin({
         `Visit could not be saved${error?.message ? `: ${error.message}` : "."}`,
       );
     }
-    if (
-      original?.scheduled_start !== draft.scheduled_start ||
-      original?.status !== draft.status
-    ) {
-      const { error: noticeError } = await db.from("notifications").insert({
-        member_id: draft.member_id,
-        title: `${programName} visit ${draft.status.replaceAll("_", " ")}`,
-        body: `${draft.title}${draft.scheduled_start ? ` · ${formatCareDateTime(draft.scheduled_start)} ET` : ""}`,
-        kind: "visit",
-        target_type: "visit",
-        target_id: draft.id,
-      });
-      if (noticeError) {
-        setSaving(false);
-        await load(draft.id);
-        return showToast(
-          "Visit saved, but the member notification could not be created.",
-        );
-      }
-    }
+    const change = original ? visitChangeCopy(original, draft) : null;
+    const delivery = change
+      ? await alertMember({
+          memberId: draft.member_id,
+          change,
+          portal: { kind: "visit", target_type: "visit", target_id: draft.id },
+        })
+      : "";
     setSaving(false);
     showToast(
-      draft.scheduled_start
-        ? "Visit saved. Unscheduled follow-ups were placed three months apart."
-        : "Visit saved and member notified.",
+      [
+        draft.scheduled_start
+          ? "Visit saved. Unscheduled follow-ups were placed three months apart."
+          : "Visit saved.",
+        delivery,
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
     await load(draft.id);
   };
@@ -276,23 +289,33 @@ export default function VisitsAdmin({
         p_price_delta_cents: cents,
       });
     if (error) return showToast(`Service could not be added: ${error.message}`);
+    const delivery = await alertMember({
+      memberId: draft.member_id,
+      change: serviceAddedCopy({ serviceName: newService.trim(), visitTitle: draft.title, priceDeltaCents: cents }),
+      portal: cents ? false : { kind: "visit", target_type: "visit", target_id: draft.id },
+    });
     setNewService("");
     setNewServiceDescription("");
     setNewServicePrice("");
     showToast(
       cents
-        ? "Service proposed. The member must approve the price change."
-        : "Service added to this member’s plan.",
+        ? `Service proposed. The member must approve the price change. ${delivery}`
+        : `Service added to this member’s plan. ${delivery}`,
     );
     await load(draft.id);
   };
   const removeService = async (id: string) => {
+    const removed = draft?.visit_services?.find((x: { id: string }) => x.id === id);
     const { error } = await db.from("visit_services").delete().eq("id", id);
-    showToast(
-      error
-        ? "Checklist service could not be removed."
-        : "Checklist service removed.",
-    );
+    if (error) showToast("Checklist service could not be removed.");
+    else if (draft && removed && draft.status !== "completed") {
+      const delivery = await alertMember({
+        memberId: draft.member_id,
+        change: serviceRemovedCopy({ serviceName: removed.service_name, visitTitle: draft.title }),
+        portal: { kind: "visit", target_type: "visit", target_id: draft.id },
+      });
+      showToast(`Checklist service removed. ${delivery}`);
+    } else showToast("Checklist service removed.");
     await load(draft?.id);
   };
   const publish = async () => {
@@ -308,16 +331,14 @@ export default function VisitsAdmin({
       )
     )
       return;
-    const { error, noticeFailed } = await publishVisitReport(
+    const { error, delivery } = await publishVisitReport(
       db,
       draft,
       programName,
     );
     if (error) return showToast(error);
     showToast(
-      noticeFailed
-        ? "Report published, but its notification could not be created."
-        : "Service report published to the member.",
+      `Service report published to the member. ${delivery || ""}`.trim(),
     );
     await load(draft.id);
   };

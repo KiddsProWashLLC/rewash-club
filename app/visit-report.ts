@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { alertMember } from "./member-alert";
 
 type ReportVisit = {
   id: string;
@@ -6,6 +7,7 @@ type ReportVisit = {
   title: string;
   status: string;
   scheduled_start?: string | null;
+  report_published_at?: string | null;
   visit_services?: { service_name: string; completed: boolean }[];
 };
 
@@ -20,7 +22,7 @@ export async function publishVisitReport(
   db: SupabaseClient,
   visit: ReportVisit,
   programName: string,
-): Promise<{ error: string; noticeFailed?: boolean }> {
+): Promise<{ error: string; noticeFailed?: boolean; delivery?: string }> {
   if (visit.status !== "completed")
     return { error: "Complete the visit before publishing its report." };
   if (!visit.scheduled_start)
@@ -32,15 +34,17 @@ export async function publishVisitReport(
     .eq("id", visit.id);
   if (error) return { error: "Report could not be published." };
   const unfinished = unfinishedServices(visit).length;
-  const { error: noticeError } = await db.from("notifications").insert({
-    member_id: visit.member_id,
-    title: `Your ${programName} service report is ready`,
-    body: unfinished
-      ? `View the checklist, technician notes, recommendations, and photos for ${visit.title}. ${unfinished} service${unfinished === 1 ? " was" : "s were"} not completed on this visit.`
-      : `View the completed checklist, technician notes, recommendations, and photos for ${visit.title}.`,
-    kind: "visit_report",
-    target_type: "visit",
-    target_id: visit.id,
+  const delivery = await alertMember({
+    memberId: visit.member_id,
+    change: {
+      title: visit.report_published_at
+        ? `Your ${programName} service report was updated`
+        : `Your ${programName} service report is ready`,
+      body: unfinished
+        ? `View the checklist, technician notes, recommendations, and photos for ${visit.title}. ${unfinished} service${unfinished === 1 ? " was" : "s were"} not completed on this visit.`
+        : `View the completed checklist, technician notes, recommendations, and photos for ${visit.title}.`,
+    },
+    portal: { kind: "visit_report", target_type: "visit", target_id: visit.id },
   });
-  return { error: "", noticeFailed: Boolean(noticeError) };
+  return { error: "", delivery };
 }
