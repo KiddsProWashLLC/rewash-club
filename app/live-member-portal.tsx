@@ -1140,6 +1140,11 @@ function TouchUps({ member, requests, reload, show }: any) {
         .map((x) => [x.type, x.value]),
     ),
     monthKey = `${nowParts.year}-${nowParts.month}-01`,
+    nextMonthLabel = new Date(
+      Number(nowParts.year),
+      Number(nowParts.month),
+      1,
+    ).toLocaleDateString("en-US", { month: "long", day: "numeric" }),
     used = requests.some(
       (r: any) =>
         r.benefit_month === monthKey &&
@@ -1174,7 +1179,11 @@ function TouchUps({ member, requests, reload, show }: any) {
         <Title
           eyebrow="CARE MEMBER PRIORITY"
           title="Touch-Ups"
-          copy="One included priority touch-up is available each calendar month."
+          copy={
+            used
+              ? `This month's included touch-up is in use. Your next one is available ${nextMonthLabel}.`
+              : "One included priority touch-up is available each calendar month."
+          }
         />
         <button
           disabled={used}
@@ -1262,6 +1271,17 @@ function TouchUps({ member, requests, reload, show }: any) {
               <span>
                 <h2>{r.issue_type}</h2>
                 <small>{r.description}</small>
+                {r.member_note && <small>Update: {r.member_note}</small>}
+                {r.assigned_staff_name && (
+                  <small>Assigned to {r.assigned_staff_name}</small>
+                )}
+                <small>
+                  {r.status === "paid_service_recommended"
+                    ? `Paid service recommended${r.recommended_price != null ? `: ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(r.recommended_price))}` : ""}`
+                    : r.consumes_benefit === false
+                      ? "Not counted toward your monthly touch-up"
+                      : "Included in your plan"}
+                </small>
               </span>
               <em>{r.status.replaceAll("_", " ")}</em>
             </article>
