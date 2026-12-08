@@ -88,6 +88,7 @@ export default function AdminPage() {
     if (!session || session.user.app_metadata?.role !== "admin") return;
     setBrandLoading(true);
     void (async () => {
+      try {
       let organizationId = session.user.app_metadata?.organization_id as
         | string
         | undefined;
@@ -115,7 +116,14 @@ export default function AdminPage() {
       if (data) setBrand(data as TenantBrand);
       if (error)
         setError("Your company branding could not be loaded: " + error.message);
-      setBrandLoading(false);
+      } catch (loadError) {
+        setError(
+          "Your company workspace could not be loaded. Refresh to try again. " +
+            (loadError instanceof Error ? loadError.message : ""),
+        );
+      } finally {
+        setBrandLoading(false);
+      }
     })();
   }, [session]);
   useEffect(() => {
@@ -262,7 +270,17 @@ export default function AdminPage() {
         <button onClick={() => supabase.auth.signOut()}>Sign out</button>
       </main>
     );
-  if (!brand.id) return <Loading brand={brand} />;
+  if (!brand.id)
+    return error ? (
+      <main className="not-invited">
+        <h1>Your admin workspace couldn&apos;t load.</h1>
+        <p>{error}</p>
+        <button onClick={() => window.location.reload()}>Try again</button>
+        <button onClick={() => supabase.auth.signOut()}>Sign out</button>
+      </main>
+    ) : (
+      <Loading brand={brand} />
+    );
   const settingsPage = section === "Settings" ? "Workspace" : section;
   const settingsContent =
     settingsPage === "Templates" ? (

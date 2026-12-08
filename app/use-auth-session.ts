@@ -32,12 +32,24 @@ export function useAuthSession() {
     });
 
     const versionAtRead = authEventVersion;
-    void supabase.auth.getSession().then(({ data: result, error }) => {
-      if (!active || authEventVersion !== versionAtRead) return;
-      setSession(result.session);
-      if (error) setCallbackError(error.message);
-      setLoading(false);
-    });
+    void supabase.auth
+      .getSession()
+      .then(({ data: result, error }) => {
+        if (!active || authEventVersion !== versionAtRead) return;
+        setSession(result.session);
+        if (error) setCallbackError(error.message);
+        setLoading(false);
+      })
+      .catch((error: unknown) => {
+        // A stale saved login (e.g. "Invalid Refresh Token") must fall back to
+        // the sign-in form instead of leaving the page on its loading screen.
+        if (!active) return;
+        setSession(null);
+        setCallbackError(
+          error instanceof Error ? error.message : "Please sign in again.",
+        );
+        setLoading(false);
+      });
 
     return () => {
       active = false;
