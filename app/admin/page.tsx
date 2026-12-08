@@ -17,6 +17,8 @@ import TodayOperations from "../today-operations";
 import BusinessInbox from "../business-inbox";
 import CommunicationsSettings from "../communications-settings";
 import ServiceLibrary from "../service-library";
+import NotificationSettings from "../notification-settings";
+import AdminNotificationBell from "../admin-notification-bell";
 import {
   FALLBACK_BRAND,
   initials,
@@ -46,6 +48,7 @@ const SETTINGS_SECTIONS = new Set([
     "Templates",
     "Price Book",
     "Communications",
+    "Notifications",
   ]),
   ADMIN_SECTIONS = new Set([
     ...NAV.map(([route]) => route),
@@ -339,6 +342,12 @@ export default function AdminPage() {
           onChange={() => {}}
         />
       </section>
+    ) : settingsPage === "Notifications" ? (
+      <NotificationSettings
+        organizationId={brand.id}
+        userId={session.user.id}
+        showToast={showToast}
+      />
     ) : settingsPage === "Communications" ? (
       <CommunicationsSettings
         organizationId={brand.id}
@@ -361,6 +370,7 @@ export default function AdminPage() {
           ["Templates", "Service templates"],
           ["Price Book", "Price Book"],
           ["Communications", "Communications"],
+          ["Notifications", "Notifications"],
         ].map(([route, label]) => (
           <button
             key={route}
@@ -554,6 +564,11 @@ export default function AdminPage() {
             </button>
           )}
           <div className="top-actions">
+            <AdminNotificationBell
+              organizationId={brand.id}
+              userId={session.user.id}
+              navigate={go}
+            />
             <button className="ds-btn" onClick={() => go("Agreements")}>
               Send agreement
             </button>

@@ -91,6 +91,8 @@ jobs:
             verify=$(echo "$current" | jq -r --arg s "$fn" '.[] | select(.slug==$s) | .verify_jwt')
             flags=""
             [ "$verify" = "false" ] && flags="--no-verify-jwt"
+            # New functions called by the database (secret header, no user JWT).
+            [ -z "$verify" ] && [ -f "supabase/functions/$fn/.no-verify-jwt" ] && flags="--no-verify-jwt"
             echo "Deploying $fn (verify_jwt=${verify:-new, default true})"
             supabase functions deploy "$fn" --project-ref "$SUPABASE_PROJECT_REF" --yes $flags
           done
