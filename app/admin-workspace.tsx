@@ -1136,11 +1136,11 @@ function MemberWorkspace({
                         : "No price set"}
                       {a.starts_on ? ` · starts ${a.starts_on}` : ""}
                       {a.accepted_at
-                        ? ` · signed ${new Date(a.accepted_at).toLocaleDateString()}${a.accepted_by_name ? ` by ${a.accepted_by_name}` : ""}`
+                        ? ` · signed ${new Date(a.accepted_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}${a.accepted_by_name ? ` by ${a.accepted_by_name}` : ""}`
                         : a.viewed_at
-                          ? ` · viewed ${new Date(a.viewed_at).toLocaleDateString()}`
+                          ? ` · viewed ${new Date(a.viewed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
                           : a.sent_at
-                            ? ` · sent ${new Date(a.sent_at).toLocaleDateString()}`
+                            ? ` · sent ${new Date(a.sent_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
                             : ""}
                     </small>
                   </div>
@@ -1316,7 +1316,7 @@ function PhotoCard({ photo, remove }: any) {
           <b>{photo.caption || "Service photo"}</b>
           <small>
             {photo.stage || "other"} ·{" "}
-            {new Date(photo.created_at).toLocaleDateString()}
+            {new Date(photo.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
           </small>
         </span>
         <button onClick={remove}>Remove</button>

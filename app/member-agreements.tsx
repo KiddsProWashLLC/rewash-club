@@ -229,7 +229,7 @@ export default function MemberAgreements({
             </div>
           )}
           {selected.status === "accepted" && (
-            <div className="mp-signed ok"><Icon name="check" size={16} /> Accepted{selected.accepted_by_name ? ` by ${selected.accepted_by_name}` : ""} on {new Date(selected.accepted_at).toLocaleDateString()}</div>
+            <div className="mp-signed ok"><Icon name="check" size={16} /> Accepted{selected.accepted_by_name ? ` by ${selected.accepted_by_name}` : ""} on {new Date(selected.accepted_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</div>
           )}
           {selected.status === "declined" && (
             <div className="mp-signed bad">You declined this agreement. Contact your service team if you&apos;d like to reconsider.</div>

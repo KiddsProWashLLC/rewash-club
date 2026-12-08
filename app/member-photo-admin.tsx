@@ -143,7 +143,7 @@ export default function MemberPhotoAdmin({
                   touchups.map((t: any) => (
                     <option key={t.id} value={`touch:${t.id}`}>
                       {t.issue_type} ·{" "}
-                      {new Date(t.created_at).toLocaleDateString()}
+                      {new Date(t.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                     </option>
                   ))
                 ) : (
@@ -206,7 +206,7 @@ function AdminPhoto({ photo, remove }: any) {
     [downloadUrl, setDownloadUrl] = useState(""),
     [open, setOpen] = useState(false),
     caption = photo.caption || "Service photo",
-    meta = `${photo.stage || "other"} · ${new Date(photo.created_at).toLocaleDateString()}`;
+    meta = `${photo.stage || "other"} · ${new Date(photo.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
   useEffect(() => {
     Promise.all([
       db.storage.from("care-photos").createSignedUrl(photo.storage_path, 3600),
