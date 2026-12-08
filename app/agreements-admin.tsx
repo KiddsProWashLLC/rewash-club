@@ -1,6 +1,6 @@
 "use client";
-import "./agreements-admin.css";
-import "./agreements-filters.css";
+import { Icon } from "./theme/icons";
+import { Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
 import {
@@ -370,7 +370,6 @@ export default function AgreementsAdmin({
     await load();
     setSendingId("");
   };
-  const status = (a: any) => shownStatus(a).replaceAll("_", " ");
   const removeAgreement = async (a: any) => {
     if (
       !window.confirm(
@@ -425,245 +424,193 @@ export default function AgreementsAdmin({
     );
   };
   return (
-    <section className="admin-page agreements-admin">
-      <div className="page-title-row">
-        <div>
-          <p className="eyebrow">{programName.toUpperCase()} SERVICE CRM</p>
-          <h1>Agreements & revenue</h1>
-          <p>
-            Create service agreements, monitor acceptance, and understand
-            recurring revenue.
-          </p>
-        </div>
-        <button className="primary" onClick={startAgreement}>
-          + New agreement
-        </button>
-      </div>
-      <div className="agreement-kpis">
-        <article>
-          <small>ACTIVE MRR</small>
-          <b>{money(mrr)}</b>
-          <span>{accepted.length} accepted agreements in view</span>
-        </article>
-        <article>
-          <small>ACTIVE ARR</small>
-          <b>{money(arr)}</b>
-          <span>Reported annual value in view</span>
-        </article>
-        <article>
-          <small>PENDING ARR</small>
-          <b>{money(pipeline)}</b>
-          <span>Sent or viewed pipeline</span>
-        </article>
-        <article>
-          <small>ACCEPTANCE RATE</small>
-          <b>
-            {decided.length
-              ? Math.round((accepted.length / decided.length) * 100)
-              : 0}
-            %
-          </b>
-          <span>
-            {visible.filter((a) => a.status === "sent").length} awaiting
-            response
-          </span>
-        </article>
+    <section className="admin-page agreements-admin ds-page">
+      <PageHead
+        title="Agreements"
+        subtitle="Create service agreements, track signatures and see recurring revenue."
+        actions={
+          <button className="ds-btn ds-btn-primary" onClick={startAgreement}>
+            <Icon name="plus" size={16} /> New agreement
+          </button>
+        }
+      />
+      <div className="ds-stats">
+        <Stat label="Monthly recurring" value={money(mrr)} sub={`${accepted.length} signed in view`} />
+        <Stat label="Yearly recurring" value={money(arr)} sub="Signed agreements in view" />
+        <Stat label="Waiting on signature" value={money(pipeline)} sub="Yearly value of sent or viewed" />
+        <Stat
+          label="Signed rate"
+          value={`${decided.length ? Math.round((accepted.length / decided.length) * 100) : 0}%`}
+          sub={`${visible.filter((a) => a.status === "sent").length} awaiting response`}
+        />
       </div>
       {open && (
         <form
           ref={builderRef}
-          className="agreement-builder"
+          className="ds-card agreement-builder-v2"
           onSubmit={save}
           tabIndex={-1}
         >
-          <div className="agreement-builder-head">
-            <div className="agreement-builder-title">
-              <span aria-hidden="true">✦</span>
-              <div>
-                <p className="eyebrow">CREATE AN AGREEMENT</p>
-                <h2>Set up the customer’s service plan</h2>
-                <p>
-                  Choose the customer, pricing, schedule, and services. You can
-                  review everything before sending.
-                </p>
-              </div>
+          <div className="ds-card-head">
+            <h2>New agreement</h2>
+            <span className="ds-card-meta">You can review everything before sending.</span>
+            <div className="ds-card-actions">
+              <button
+                type="button"
+                className="ds-btn ds-btn-ghost ds-btn-sm"
+                aria-label="Close agreement form"
+                onClick={() => setOpen(false)}
+              >
+                <Icon name="close" size={16} />
+              </button>
             </div>
-            <button
-              type="button"
-              aria-label="Close agreement form"
-              onClick={() => setOpen(false)}
-            >
-              ×
-            </button>
           </div>
-          <div className="agreement-form-grid">
-            <label className="wide">
-              Find customer
-              <input
-                type="search"
-                placeholder="Search name, email, or address"
-                value={memberSearch}
-                onChange={(e) => setMemberSearch(e.target.value)}
-              />
-            </label>
-            <label>
-              Customer
-              <select
-                ref={customerRef}
-                required
-                value={form.member_id}
-                onChange={(e) => chooseMember(e.target.value)}
-              >
-                <option value="">Choose a member…</option>
-                {members
-                  .filter((m) =>
-                    `${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1 || ""}`
-                      .toLowerCase()
-                      .includes(memberSearch.toLowerCase()),
-                  )
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.first_name} {m.last_name} · {m.email}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              Agreement title
-              <input
-                required
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-              />
-            </label>
-            <label>
-              Start date
-              <input
-                type="date"
-                value={form.starts_on}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    starts_on: e.target.value,
-                    visit_months: cycleMonths(e.target.value),
-                  })
-                }
-              />
-            </label>
-            <label>
-              Billing frequency
-              <select
-                value={form.billing_frequency}
-                onChange={(e) =>
-                  setForm({ ...form, billing_frequency: e.target.value })
-                }
-              >
-                <option value="monthly">Monthly</option>
-                <option value="quarterly">Quarterly</option>
-                <option value="annual">Annual</option>
-              </select>
-            </label>
-            <label>
-              Recurring charge
-              <input
-                type="number"
-                min="0"
-                step=".01"
-                required
-                value={form.recurring_amount}
-                onChange={(e) =>
-                  setForm({ ...form, recurring_amount: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Initial / setup charge
-              <input
-                type="number"
-                min="0"
-                step=".01"
-                value={form.setup_amount}
-                onChange={(e) =>
-                  setForm({ ...form, setup_amount: e.target.value })
-                }
-              />
-            </label>
-            <label className="wide">
-              Customer terms
-              <textarea
-                rows={4}
-                value={form.terms}
-                onChange={(e) => setForm({ ...form, terms: e.target.value })}
-              />
-            </label>
-            <label className="wide">
-              Internal notes
-              <textarea
-                rows={2}
-                value={form.internal_notes}
-                onChange={(e) =>
-                  setForm({ ...form, internal_notes: e.target.value })
-                }
-              />
-            </label>
-          </div>
-          <section className="agreement-schedule-builder">
+          <div className="ds-card-body ds-page" style={{ gap: 24 }}>
             <div>
-              <p className="eyebrow">FOUR-VISIT SERVICE SCHEDULE</p>
-              <h3>The start date becomes the Initial Visit</h3>
-              <small>
-                Later visits follow every three months. You can reschedule exact
-                dates in the Visit Manager.
-              </small>
-            </div>
-            <div className="quarter-months">
-              {[1, 2, 3, 4].map((q) => (
-                <label key={q}>
-                  {visitLabels[q - 1]}
+              <h3 className="ds-section-title">Customer and pricing</h3>
+              <div className="ds-form-grid">
+                <label className="ds-field">
+                  Find customer
                   <input
-                    readOnly
-                    value={cycleMonths(form.starts_on)[String(q)]}
+                    type="search"
+                    placeholder="Search name, email or address"
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
                   />
                 </label>
-              ))}
-            </div>
-            <div className="schedule-table">
-              <div className="schedule-row schedule-head">
-                <b>Service</b>
-                {[1, 2, 3, 4].map((q) => (
-                  <b key={q}>{visitLabels[q - 1]}</b>
-                ))}
-              </div>
-              {CARE_SERVICES.map(([service, copy]) => (
-                <div className="schedule-row" key={service}>
-                  <span>
-                    <b>{service}</b>
-                    {copy && <small>{copy}</small>}
-                  </span>
-                  {[1, 2, 3, 4].map((q) => (
-                    <label
-                      key={q}
-                      aria-label={`${service} for ${visitLabels[q - 1]}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={(
-                          form.service_schedule[service] || []
-                        ).includes(q)}
-                        onChange={() => toggleService(service, q)}
-                      />
-                      <i>✓</i>
-                    </label>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="agreement-benefits">
-              <b>Included monthly benefits</b>
-              {form.included_benefits.map((benefit: string, i: number) => (
-                <label key={i}>
-                  ✓
+                <label className="ds-field">
+                  Customer
+                  <select
+                    ref={customerRef}
+                    required
+                    value={form.member_id}
+                    onChange={(e) => chooseMember(e.target.value)}
+                  >
+                    <option value="">Choose a member…</option>
+                    {members
+                      .filter((m) =>
+                        `${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1 || ""}`
+                          .toLowerCase()
+                          .includes(memberSearch.toLowerCase()),
+                      )
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.first_name} {m.last_name} · {m.email}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="ds-field">
+                  Agreement title
                   <input
+                    required
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  />
+                </label>
+                <label className="ds-field">
+                  Start date <small>Becomes the Initial Visit</small>
+                  <input
+                    type="date"
+                    value={form.starts_on}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        starts_on: e.target.value,
+                        visit_months: cycleMonths(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <label className="ds-field">
+                  Billing frequency
+                  <select
+                    value={form.billing_frequency}
+                    onChange={(e) =>
+                      setForm({ ...form, billing_frequency: e.target.value })
+                    }
+                  >
+                    <option value="monthly">Monthly</option>
+                    <option value="quarterly">Quarterly</option>
+                    <option value="annual">Annual</option>
+                  </select>
+                </label>
+                <label className="ds-field">
+                  Recurring charge ($)
+                  <input
+                    type="number"
+                    min="0"
+                    step=".01"
+                    required
+                    value={form.recurring_amount}
+                    onChange={(e) =>
+                      setForm({ ...form, recurring_amount: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="ds-field">
+                  Setup charge ($) <small>Optional</small>
+                  <input
+                    type="number"
+                    min="0"
+                    step=".01"
+                    value={form.setup_amount}
+                    onChange={(e) =>
+                      setForm({ ...form, setup_amount: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+            <div>
+              <h3 className="ds-section-title">Visit schedule</h3>
+              <p className="ds-note" style={{ marginBottom: 12 }}>
+                Visits follow every three months from the start date. Exact dates can be changed later in Visits &amp; services.
+              </p>
+              <div className="ds-table-wrap ds-bordered">
+                <table className="ds-table ds-matrix">
+                  <thead>
+                    <tr>
+                      <th>Service</th>
+                      {[1, 2, 3, 4].map((q) => (
+                        <th key={q} className="ds-center">
+                          {visitLabels[q - 1]}
+                          <small>{cycleMonths(form.starts_on)[String(q)]}</small>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CARE_SERVICES.map(([service, copy]) => (
+                      <tr key={service}>
+                        <td>
+                          <b>{service}</b>
+                          {copy && <small className="ds-cell-sub">{copy}</small>}
+                        </td>
+                        {[1, 2, 3, 4].map((q) => (
+                          <td key={q} className="ds-center">
+                            <input
+                              type="checkbox"
+                              className="ds-box"
+                              aria-label={`${service} for ${visitLabels[q - 1]}`}
+                              checked={(form.service_schedule[service] || []).includes(q)}
+                              onChange={() => toggleService(service, q)}
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="ds-form-grid">
+              <div className="ds-field">
+                Included monthly benefits
+                {form.included_benefits.map((benefit: string, i: number) => (
+                  <input
+                    key={i}
+                    aria-label={`Benefit ${i + 1}`}
                     value={benefit}
                     onChange={(e) => {
                       const next = [...form.included_benefits];
@@ -671,52 +618,76 @@ export default function AgreementsAdmin({
                       setForm({ ...form, included_benefits: next });
                     }}
                   />
+                ))}
+              </div>
+              <div className="ds-field">
+                <label className="ds-field">
+                  Customer terms
+                  <textarea
+                    rows={4}
+                    value={form.terms}
+                    onChange={(e) => setForm({ ...form, terms: e.target.value })}
+                  />
                 </label>
-              ))}
+                <label className="ds-field">
+                  Internal notes <small>Only your team sees these</small>
+                  <textarea
+                    rows={2}
+                    value={form.internal_notes}
+                    onChange={(e) =>
+                      setForm({ ...form, internal_notes: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
             </div>
-          </section>
-          <div className="agreement-preview-total">
-            <span>
-              Customer MRR <b>{money(monthly(form))}</b>
-            </span>
-            <span>
-              Customer ARR <b>{money(monthly(form) * 12)}</b>
-            </span>
-            <span>
-              First invoice{" "}
-              <b>
-                {money(
-                  Number(form.recurring_amount || 0) +
-                    Number(form.setup_amount || 0),
-                )}
-              </b>
-            </span>
           </div>
-          <div className="agreement-actions">
-            <button type="button" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-            <button className="primary" disabled={saving}>
-              {saving ? "Creating…" : "Create draft"}
-            </button>
+          <div className="ds-card-foot">
+            <dl className="ds-totals">
+              <div>
+                <dt>Monthly</dt>
+                <dd>{money(monthly(form))}</dd>
+              </div>
+              <div>
+                <dt>Yearly</dt>
+                <dd>{money(monthly(form) * 12)}</dd>
+              </div>
+              <div>
+                <dt>First invoice</dt>
+                <dd>
+                  {money(
+                    Number(form.recurring_amount || 0) +
+                      Number(form.setup_amount || 0),
+                  )}
+                </dd>
+              </div>
+            </dl>
+            <div className="ds-form-actions">
+              <button type="button" className="ds-btn" onClick={() => setOpen(false)}>
+                Cancel
+              </button>
+              <button className="ds-btn ds-btn-primary" disabled={saving}>
+                {saving ? "Creating…" : "Create draft"}
+              </button>
+            </div>
           </div>
         </form>
       )}
-      <article className="agreement-list">
-        <div className="admin-section-head">
-          <div>
-            <p className="eyebrow">AGREEMENT PIPELINE</p>
-            <h2>Customer agreements</h2>
-          </div>
-          <span>{visible.length} shown</span>
-        </div>
-        <div className="agreement-tools">
+      <section className="ds-card">
+        <div className="ds-toolbar">
           <input
-            placeholder="Search name, email, address, or agreement…"
+            className="ds-search"
+            aria-label="Search agreements"
+            placeholder="Search name, email, address or agreement"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <select
+            aria-label="Status"
+            style={{ width: 150 }}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
             <option value="all">All statuses</option>
             {[
               "draft",
@@ -727,112 +698,133 @@ export default function AgreementsAdmin({
               "expired",
               "cancelled",
             ].map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>
+                {s === "accepted" ? "Signed" : humanize(s)}
+              </option>
             ))}
           </select>
           <select
+            aria-label="Plan"
+            style={{ width: 140 }}
             value={planFilter}
             onChange={(e) => setPlanFilter(e.target.value)}
           >
             <option value="all">All plans</option>
             <option value="roof">Roof only</option>
-            <option value="care">Full CARE</option>
+            <option value="care">Full plan</option>
           </select>
           <input
-            className="revenue-filter"
+            aria-label="Minimum yearly value"
+            style={{ width: 130 }}
             type="number"
             min="0"
-            placeholder="Minimum ARR"
+            placeholder="Min $/yr"
             value={minArr}
             onChange={(e) => setMinArr(e.target.value)}
           />
           <input
-            className="revenue-filter"
+            aria-label="Maximum yearly value"
+            style={{ width: 130 }}
             type="number"
             min="0"
-            placeholder="Maximum ARR"
+            placeholder="Max $/yr"
             value={maxArr}
             onChange={(e) => setMaxArr(e.target.value)}
           />
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
-              setFilter("all");
-              setPlanFilter("all");
-              setMinArr("");
-              setMaxArr("");
-            }}
-          >
-            Clear filters
-          </button>
+          {(search || filter !== "all" || planFilter !== "all" || minArr || maxArr) && (
+            <button
+              type="button"
+              className="ds-btn ds-btn-ghost ds-btn-sm"
+              onClick={() => {
+                setSearch("");
+                setFilter("all");
+                setPlanFilter("all");
+                setMinArr("");
+                setMaxArr("");
+              }}
+            >
+              Clear
+            </button>
+          )}
+          <span className="ds-card-meta">{visible.length} shown</span>
         </div>
         {visible.length ? (
-          visible.map((a) => (
-            <div className="agreement-row" key={a.id}>
-              <div className="agreement-customer">
-                <span>
-                  {a.members?.first_name?.[0]}
-                  {a.members?.last_name?.[0]}
-                </span>
-                <div>
-                  <b>
-                    {a.members?.first_name} {a.members?.last_name}
-                  </b>
-                  <small>
-                    {a.title} · {a.properties?.address_line1 || "Property"}
-                  </small>
-                </div>
-              </div>
-              <div>
-                <small>MRR</small>
-                <b>{money(monthly(a))}</b>
-              </div>
-              <div>
-                <small>ARR</small>
-                <b>{money(annual(a))}</b>
-              </div>
-              <em data-status={shownStatus(a)}>{status(a)}</em>
-              <div className="agreement-row-actions">
-                {a.status === "draft" && (
-                  <button
-                    className="primary agreement-send"
-                    disabled={Boolean(sendingId)}
-                    onClick={() => send(a)}
-                  >
-                    {sendingId === a.id ? "Sending…" : "Send agreement"}
-                  </button>
-                )}
-                {a.status === "sent" && (
-                  <button
-                    className="agreement-resend"
-                    disabled={Boolean(sendingId)}
-                    onClick={() => send(a)}
-                  >
-                    {sendingId === a.id ? "Resending…" : "Resend email"}
-                  </button>
-                )}
-                {a.status === "accepted" && (
-                  <span>
-                    Accepted{" "}
-                    {a.accepted_at
-                      ? new Date(a.accepted_at).toLocaleDateString()
-                      : ""}
-                  </span>
-                )}
-                <button
-                  className="agreement-delete"
-                  onClick={() => removeAgreement(a)}
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))
+          <div className="ds-table-wrap">
+            <table className="ds-table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th className="ds-num">Monthly</th>
+                  <th className="ds-num ds-hide-sm">Yearly</th>
+                  <th>Status</th>
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((a) => (
+                  <tr key={a.id}>
+                    <td>
+                      <div className="ds-who">
+                        <div className="ds-avatar">
+                          {initialsOf(a.members?.first_name, a.members?.last_name)}
+                        </div>
+                        <span>
+                          <b>
+                            {a.members?.first_name} {a.members?.last_name}
+                          </b>
+                          <small>
+                            {a.title} · {a.properties?.address_line1 || "Property"}
+                          </small>
+                        </span>
+                      </div>
+                    </td>
+                    <td className="ds-num">{money(monthly(a))}</td>
+                    <td className="ds-num ds-hide-sm">{money(annual(a))}</td>
+                    <td>
+                      <StatusPill status={shownStatus(a)} label={shownStatus(a) === "accepted" ? "Signed" : undefined} />
+                      {a.status === "accepted" && a.accepted_at && (
+                        <small className="ds-cell-sub">
+                          {new Date(a.accepted_at).toLocaleDateString()}
+                        </small>
+                      )}
+                    </td>
+                    <td>
+                      <div className="ds-item-actions">
+                        {a.status === "draft" && (
+                          <button
+                            className="ds-btn ds-btn-sm ds-btn-primary"
+                            disabled={Boolean(sendingId)}
+                            onClick={() => send(a)}
+                          >
+                            {sendingId === a.id ? "Sending…" : "Send"}
+                          </button>
+                        )}
+                        {a.status === "sent" && (
+                          <button
+                            className="ds-btn ds-btn-sm"
+                            disabled={Boolean(sendingId)}
+                            onClick={() => send(a)}
+                          >
+                            {sendingId === a.id ? "Resending…" : "Resend"}
+                          </button>
+                        )}
+                        <button
+                          className="ds-btn ds-btn-sm ds-btn-ghost ds-danger-text"
+                          onClick={() => removeAgreement(a)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
-          <div className="admin-empty">No agreements match this view.</div>
+          <Empty>No agreements match this view.</Empty>
         )}
-      </article>
+      </section>
     </section>
   );
 }

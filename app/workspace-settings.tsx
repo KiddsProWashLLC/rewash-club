@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import {supabase} from "./supabase";
 import {accessibleBrand} from "./tenant-brand";
+import {Icon} from "./theme/icons";
 type Workspace={id:string;name:string;slug:string;program_name:string;logo_url:string|null;primary_color:string;accent_color:string;support_email:string|null;custom_domain:string|null};
 
 export default function WorkspaceSettings({organizationId,showToast,onBrandChange}:{organizationId:string;showToast:(message:string)=>void;onBrandChange?:(workspace:Workspace)=>void}){
@@ -12,25 +13,44 @@ export default function WorkspaceSettings({organizationId,showToast,onBrandChang
  const uploadLogo=async(file?:File)=>{if(!file||!workspace)return;if(!file.type.startsWith("image/"))return setError("Choose an image file for your logo.");if(file.size>5*1024*1024)return setError("Logo files must be 5 MB or smaller.");setUploading(true);setError("");const extension=(file.name.split(".").pop()||"png").toLowerCase(),path=`${workspace.id}/logo-${Date.now()}.${extension}`;const{error:uploadError}=await supabase.storage.from("tenant-branding").upload(path,file,{contentType:file.type,cacheControl:"3600"});if(uploadError){setUploading(false);return setError("Logo could not be uploaded: "+uploadError.message)}const{data}=supabase.storage.from("tenant-branding").getPublicUrl(path);const palette=await extractPalette(file);setWorkspace(current=>current?{...current,logo_url:data.publicUrl,primary_color:palette[0]||current.primary_color,accent_color:palette[1]||current.accent_color}:current);setUploading(false);showToast("Logo uploaded. Review the suggested colors, then save workspace.")};
  const save=async(e:React.FormEvent)=>{e.preventDefault();if(!workspace)return;let domain:string|null=null;if(workspace.custom_domain?.trim()){const raw=workspace.custom_domain.trim().toLowerCase().replace(/^https?:\/\//,"").replace(/\/$/,"");if(raw.includes("/")||!raw.includes("."))return setError("Enter a hostname only, such as members.yourcompany.com.");domain=raw}setSaving(true);setError("");const{data,error}=await supabase.from("organizations").update({name:workspace.name,program_name:workspace.program_name,logo_url:workspace.logo_url||null,primary_color:workspace.primary_color,accent_color:workspace.accent_color,support_email:workspace.support_email||null,custom_domain:domain,updated_at:new Date().toISOString()}).eq("id",workspace.id).select().single();setSaving(false);if(error)return setError(error.message);setWorkspace(data as Workspace);onBrandChange?.(data as Workspace);showToast(domain?"Workspace saved. Your custom domain request is ready for DNS connection.":"Workspace branding saved")};
  const changePassword=async()=>{setError("");if(newPassword.length<8)return setError("Use at least 8 characters for your new password.");if(newPassword!==confirmPassword)return setError("Passwords do not match.");setPasswordSaving(true);const{error}=await supabase.auth.updateUser({password:newPassword});setPasswordSaving(false);if(error)return setError("Password could not be updated: "+error.message);setNewPassword("");setConfirmPassword("");showToast("Admin password updated. Use it the next time you sign in.")};
- if(!workspace)return <section className="workspace-settings"><p className="eyebrow">REWASH CLUB</p><h1>Workspace</h1><p>{error||"Loading your company workspace…"}</p></section>;
- return <section className="workspace-settings">
-  <div className="section-heading"><div><p className="eyebrow">REWASH CLUB · COMPANY SETTINGS</p><h1>Make the portal yours.</h1><p>Your customers see your company and program—not ReWash Club. Changes apply across the admin and member experience.</p></div><span className="saas-badge">PILOT WORKSPACE</span></div>
-  <div className="workspace-layout"><form className="workspace-form" onSubmit={save}>
-   <div className="settings-card"><h2>Company identity</h2><div className="field-grid">
-    <label>Company name<input value={workspace.name} onChange={e=>set("name",e.target.value)} required/></label>
-    <label>Service plan name<input value={workspace.program_name} onChange={e=>set("program_name",e.target.value)} required/></label>
-    <div className="wide logo-uploader"><span>Company logo</span><div><label className={uploading?"uploading":""}><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={uploading} onChange={e=>uploadLogo(e.target.files?.[0])}/><b>{uploading?"Uploading logo…":workspace.logo_url?"Choose a different logo":"Upload from files or photos"}</b><small>PNG, JPG, WebP, or GIF · up to 5 MB</small></label>{workspace.logo_url&&<img src={workspace.logo_url} alt={`${workspace.name} logo preview`}/>}</div></div>
-    <label>Support email<input type="email" value={workspace.support_email||""} onChange={e=>set("support_email",e.target.value)}/></label>
-    <label>Custom member domain <small>{workspace.custom_domain?"DNS connection required":"Optional"}</small><input value={workspace.custom_domain||""} onChange={e=>set("custom_domain",e.target.value)} placeholder="members.yourcompany.com"/><em className="domain-help">Use a subdomain you own. Save it here, then ReWash Club will provide the DNS record needed to activate it.</em></label>
-   </div></div>
-   <div className="settings-card"><h2>Brand colors</h2><p className="settings-help">Uploading a logo suggests a matching palette. You can adjust either color before saving.</p><div className="color-grid"><Color label="Primary" value={workspace.primary_color} change={value=>set("primary_color",value)}/><Color label="Accent" value={workspace.accent_color} change={value=>set("accent_color",value)}/></div>{accessibleBrand(workspace.primary_color).toLowerCase()!==(workspace.primary_color||"").toLowerCase()&&<p className="settings-help brand-contrast-note" style={{marginTop:18,clear:"both"}}><span style={{display:"inline-block",width:14,height:14,borderRadius:4,verticalAlign:"-2px",marginRight:6,background:accessibleBrand(workspace.primary_color)}}/>This color is light, so buttons and links use a slightly darker shade ({accessibleBrand(workspace.primary_color)}) to keep white text readable.</p>}</div>
-   <div className="settings-card account-password-card"><h2>Admin password</h2><p className="settings-help">Set or change the password for <strong>{accountEmail||"this admin account"}</strong>.</p><div className="field-grid"><label>New password<input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters"/></label><label>Confirm password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter it again"/></label></div><button className="save-workspace password-save" type="button" disabled={passwordSaving||!newPassword||!confirmPassword} onClick={changePassword}>{passwordSaving?"Updating…":"Update password"}</button></div>
-   {error&&<div className="auth-error">{error}</div>}<button className="save-workspace" disabled={saving||uploading}>{saving?"Saving…":"Save & apply branding"}</button>
+ if(!workspace)return <section className="ds-card"><div className="ds-empty-state">{error||"Loading your company settings…"}</div></section>;
+ const shown=accessibleBrand(workspace.primary_color),adjusted=shown.toLowerCase()!==(workspace.primary_color||"").toLowerCase();
+ return <div className="ds-settings-layout">
+  <form className="ds-stack" onSubmit={save}>
+   <section className="ds-card"><div className="ds-card-head"><h2>Company</h2><span className="ds-card-meta">Members see your name, never ReWash Club</span></div><div className="ds-card-body"><div className="ds-form-grid">
+    <label className="ds-field">Company name<input value={workspace.name} onChange={e=>set("name",e.target.value)} required/></label>
+    <label className="ds-field">Service plan name<input value={workspace.program_name} onChange={e=>set("program_name",e.target.value)} required/></label>
+    <label className="ds-field">Support email<input type="email" value={workspace.support_email||""} onChange={e=>set("support_email",e.target.value)}/></label>
+    <label className="ds-field">Custom member domain<input value={workspace.custom_domain||""} onChange={e=>set("custom_domain",e.target.value)} placeholder="members.yourcompany.com"/><small className="ds-help">{workspace.custom_domain?"Needs a DNS record before it goes live.":"Optional. Use a subdomain you own."}</small></label>
+   </div></div></section>
+   <section className="ds-card"><div className="ds-card-head"><h2>Logo and colors</h2><span className="ds-card-meta">Used across the admin and the member portal</span></div><div className="ds-card-body">
+    <div className="ds-logo-row">
+     <div className="ds-logo-box">{workspace.logo_url?<img src={workspace.logo_url} alt={`${workspace.name} logo`}/>:<Icon name="photo" size={24}/>}</div>
+     <div className="ds-item-body"><b>{workspace.logo_url?"Your logo":"Upload your logo"}</b><small>PNG, JPG, WebP or GIF, up to 5 MB. We suggest brand colors from it.</small></div>
+     <label className={`ds-btn ds-file-btn ${uploading?"is-disabled":""}`}><Icon name="photo" size={16}/>{uploading?"Uploading…":workspace.logo_url?"Replace":"Upload"}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={uploading} onChange={e=>uploadLogo(e.target.files?.[0])}/></label>
+    </div>
+    <div className="ds-form-grid" style={{marginTop:18}}><Color label="Primary color" value={workspace.primary_color} change={value=>set("primary_color",value)}/><Color label="Accent color" value={workspace.accent_color} change={value=>set("accent_color",value)}/></div>
+    {adjusted&&<p className="ds-note ds-contrast-note"><span style={{background:shown}}/>This color is light, so buttons and links use a slightly darker shade ({shown}) to keep white text readable.</p>}
+   </div></section>
+   {error&&<div className="ds-alert-bad">{error}</div>}
+   <div className="ds-card ds-card-foot ds-health-save"><span className="ds-note">Changes apply to your admin and every member portal.</span><button className="ds-btn ds-btn-primary" disabled={saving||uploading}>{saving?"Saving…":"Save changes"}</button></div>
+   <section className="ds-card"><div className="ds-card-head"><h2>Your password</h2><span className="ds-card-meta">{accountEmail||"This admin account"}</span></div><div className="ds-card-body"><div className="ds-form-grid">
+    <label className="ds-field">New password<input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+    <label className="ds-field">Confirm password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter it again"/></label>
+   </div><div className="ds-form-actions"><button className="ds-btn" type="button" disabled={passwordSaving||!newPassword||!confirmPassword} onClick={changePassword}>{passwordSaving?"Updating…":"Update password"}</button></div></div></section>
   </form>
-  <aside className="brand-preview" style={{"--preview-primary":workspace.primary_color,"--preview-accent":workspace.accent_color} as React.CSSProperties}><p>MEMBER PORTAL PREVIEW</p><div className="preview-shell"><header>{workspace.logo_url?<img src={workspace.logo_url} alt=""/>:<b>{workspace.name.slice(0,2).toUpperCase()}</b>}<span><strong>{workspace.program_name}</strong><small>MEMBER PORTAL</small></span></header><main><small>WELCOME HOME</small><h2>Your home,<br/>taken care of.</h2><div><i/><i/><i/></div><button>View next visit</button></main></div><p className="preview-note">Powered by <strong>ReWash Club</strong></p></aside></div>
- </section>
+  <aside className="ds-preview" style={{"--p":shown,"--a":workspace.accent_color} as React.CSSProperties}>
+   <p className="ds-preview-label">Member portal preview</p>
+   <div className="ds-preview-phone">
+    <header>{workspace.logo_url?<img src={workspace.logo_url} alt=""/>:<b>{workspace.name.split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase()}</b>}<span><strong>{workspace.name}</strong><small>{workspace.program_name}</small></span></header>
+    <div className="ds-preview-hero"><small>Next visit</small><h3>Tue, Mar 10</h3><p>House wash · Gutter brightening</p><button type="button">View visit</button></div>
+    <div className="ds-preview-rows"><div><i/><span>Home health</span><b>86</b></div><div><i/><span>Touch-ups</span><b>1 left</b></div><div><i/><span>Agreement</span><b>Signed</b></div></div>
+   </div>
+   <p className="ds-preview-foot">Powered by ReWash Club</p>
+  </aside>
+ </div>
 }
-function Color({label,value,change}:{label:string;value:string;change:(value:string)=>void}){return <label><span><i style={{background:value}}/>{label}</span><input type="color" value={value} onChange={e=>change(e.target.value)}/><input value={value} onChange={e=>change(e.target.value)}/></label>}
+function Color({label,value,change}:{label:string;value:string;change:(value:string)=>void}){return <label className="ds-field">{label}<span className="ds-color"><input type="color" aria-label={`${label} picker`} value={value} onChange={e=>change(e.target.value)}/><input aria-label={`${label} hex`} value={value} onChange={e=>change(e.target.value)}/></span></label>}
 // Picks the logo's two main brand colors. Pixels are grouped by hue; each group's
 // color is the average of its real pixels (not a rounded bucket), and
 // near-white, near-black and grey pixels are skipped so the background or

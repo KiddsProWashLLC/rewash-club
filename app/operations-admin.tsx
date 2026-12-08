@@ -1,7 +1,8 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
 import {supabase as db} from "./supabase";
-import "./operations-admin.css";
+import {Icon} from "./theme/icons";
+import {Empty,PageHead,Stat,StatusPill,initialsOf} from "./theme/ui";
 import TouchupAdminCard from "./touchup-admin-card";
 
 const fmt=(d:string)=>d?new Date(d).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"—";
@@ -16,5 +17,40 @@ export default function OperationsAdmin({organizationId,showToast,programName="S
  const send=async(e:React.FormEvent)=>{e.preventDefault();if(!active||!reply.trim())return;const body=reply.trim(),{error}=await db.from("messages").insert({member_id:active.member_id,organization_id:organizationId,sender_type:"staff",body});if(error)return showToast("Reply could not be sent.");await db.from("notifications").insert({member_id:active.member_id,title:`New message from your ${programName} team`,body,kind:"message",target_type:"message"});setReply("");showToast("Reply sent to the member portal.");void load()};
  const openTouches=touches.filter(t=>!["completed","declined"].includes(t.status));
  const unread=messages.filter(m=>m.sender_type==="member"&&!m.read_at).length;
- return <section className="admin-page operations-page"><div className="page-title-row"><div><p className="eyebrow">CARE CONCIERGE</p><h1>Operations</h1><p>Handle every member request and conversation from one live queue.</p></div></div><div className="operations-tabs"><button className={tab==="Touch-Ups"?"active":""} onClick={()=>setTab("Touch-Ups")}>Touch-Ups <b>{openTouches.length}</b></button><button className={tab==="Messages"?"active":""} onClick={()=>setTab("Messages")}>Messages <b>{unread}</b></button></div>{loading?<div className="admin-empty">Loading operations…</div>:tab==="Touch-Ups"?<div className="operations-list">{touches.length?touches.map(t=><article key={t.id}><div className="operations-person"><span>{t.members?.first_name?.[0]}{t.members?.last_name?.[0]}</span><div><h2>{t.members?.first_name} {t.members?.last_name}</h2><small>{t.properties?.address_line1||t.members?.email}</small></div></div><div className="operations-request"><b>{t.issue_type}</b><p>{t.description}</p><small>Requested {fmt(t.created_at)} · {t.preferred_day||"Any day"} · {t.preferred_time||"Anytime"}</small><small>{t.consumes_benefit===false?"Not counted toward the monthly benefit":"Included monthly touch-up"}{t.assigned_staff_name?` · Assigned to ${t.assigned_staff_name}`:""}</small></div><TouchupAdminCard key={`${t.id}:${t.updated_at}`} touchup={t} showToast={showToast} onSaved={()=>void load()}/></article>):<div className="admin-empty">No touch-up requests yet.</div>}</div>:<div className="operations-messages"><aside>{conversations.length?conversations.map(c=><button key={c.member_id} className={selectedMember===c.member_id?"active":""} onClick={()=>openConversation(c.member_id)}><span>{c.member?.first_name?.[0]}{c.member?.last_name?.[0]}</span><div><b>{c.member?.first_name} {c.member?.last_name}</b><small>{c.last.body}</small></div>{c.unread>0&&<em>{c.unread}</em>}</button>):<div className="admin-empty">No conversations yet.</div>}</aside><section>{active?<><header><div><h2>{active.member?.first_name} {active.member?.last_name}</h2><small>{active.member?.email}</small></div></header><div className="operations-thread">{active.items.map((m:any)=><article key={m.id} className={m.sender_type==="staff"?"staff":"member"}><p>{m.body}</p><small>{m.sender_type==="staff"?companyName:"Member"} · {fmt(m.created_at)}</small></article>)}</div><form onSubmit={send}><textarea required rows={3} placeholder="Reply to this member…" value={reply} onChange={e=>setReply(e.target.value)}/><button className="primary">Send reply</button></form></>:<div className="admin-empty">Choose a conversation.</div>}</section></div>}</section>
+ const name=(m:any)=>`${m?.first_name||""} ${m?.last_name||""}`.trim()||"Member";
+ return <section className="ds-page operations-page">
+  <PageHead title="Touch-ups" subtitle="Every member request and portal conversation in one live queue."/>
+  <div className="ds-stats">
+   <Stat label="Open touch-ups" value={openTouches.length} tone={openTouches.length?"warn":undefined} onClick={()=>setTab("Touch-Ups")}/>
+   <Stat label="Completed" value={touches.filter(t=>t.status==="completed").length} tone="ok"/>
+   <Stat label="Unread messages" value={unread} tone={unread?"info":undefined} onClick={()=>setTab("Messages")}/>
+   <Stat label="Conversations" value={conversations.length}/>
+  </div>
+  <div className="ds-tabs" role="tablist">
+   <button role="tab" aria-selected={tab==="Touch-Ups"} className={tab==="Touch-Ups"?"active":""} onClick={()=>setTab("Touch-Ups")}>Touch-up requests <span className="ds-count">{openTouches.length}</span></button>
+   <button role="tab" aria-selected={tab==="Messages"} className={tab==="Messages"?"active":""} onClick={()=>setTab("Messages")}>Portal messages <span className="ds-count">{unread}</span></button>
+  </div>
+  {loading?<section className="ds-card"><Empty>Loading…</Empty></section>:tab==="Touch-Ups"?<div className="ds-stack">{touches.length?touches.map(t=><section className="ds-card ds-touch" key={t.id}>
+   <div className="ds-touch-main">
+    <div className="ds-who"><span className="ds-avatar">{initialsOf(t.members?.first_name,t.members?.last_name)}</span><span className="ds-item-body"><b>{name(t.members)}</b><small>{t.properties?.address_line1||t.members?.email}</small></span></div>
+    <div className="ds-touch-req">
+     <div className="ds-touch-title"><b>{t.issue_type}</b><StatusPill status={t.status}/></div>
+     {t.description&&<p>{t.description}</p>}
+     <div className="ds-chips"><span className="ds-chip">Requested {fmt(t.created_at)}</span><span className="ds-chip">{t.preferred_day||"Any day"} · {t.preferred_time||"Anytime"}</span><span className="ds-chip">{t.consumes_benefit===false?"Not counted toward monthly benefit":"Included monthly touch-up"}</span>{t.assigned_staff_name&&<span className="ds-chip">Assigned to {t.assigned_staff_name}</span>}</div>
+    </div>
+   </div>
+   <div className="ds-touch-side"><TouchupAdminCard key={`${t.id}:${t.updated_at}`} touchup={t} showToast={showToast} onSaved={()=>void load()}/></div>
+  </section>):<section className="ds-card"><div className="ds-empty-state"><b>No touch-up requests yet</b><br/>Requests members send from their portal show up here.</div></section>}</div>
+  :<div className="ds-split ds-inbox">
+   <section className="ds-card ds-split-list" aria-label="Conversations">
+    <div className="ds-card-head"><h2>Conversations</h2></div>
+    <div className="ds-list">{conversations.length?conversations.map(c=><button key={c.member_id} className={`ds-route-pick ${selectedMember===c.member_id?"active":""}`} onClick={()=>openConversation(c.member_id)}><span className="ds-avatar">{initialsOf(c.member?.first_name,c.member?.last_name)}</span><span className="ds-item-body"><b>{name(c.member)}</b><small className="ds-ellipsis">{c.last.body}</small></span>{c.unread>0&&<span className="ds-unread">{c.unread}</span>}</button>):<Empty>No conversations yet.</Empty>}</div>
+   </section>
+   <section className="ds-card ds-split-detail">{active?<>
+    <div className="ds-card-head"><h2>{name(active.member)}</h2><span className="ds-card-meta">{active.member?.email}</span></div>
+    <div className="ds-thread">{active.items.map((m:any)=><div key={m.id} className={m.sender_type==="staff"?"ds-bubble ds-bubble-out":"ds-bubble"}>{m.body}<small>{m.sender_type==="staff"?companyName:"Member"} · {fmt(m.created_at)}</small></div>)}</div>
+    <form className="ds-composer" onSubmit={send}><textarea required rows={2} aria-label="Reply" placeholder="Reply to this member…" value={reply} onChange={e=>setReply(e.target.value)}/><button className="ds-btn ds-btn-primary"><Icon name="inbox" size={16}/>Send</button></form>
+   </>:<Empty>Choose a conversation.</Empty>}</section>
+  </div>}
+ </section>
 }

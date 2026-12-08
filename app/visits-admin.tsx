@@ -1,9 +1,4 @@
 "use client";
-import "./visits-admin.css";
-import "./visits-dropdown-fix.css";
-import "./visit-reschedule.css";
-import "./service-plan-custom.css";
-import "./priced-service-add.css";
 import { useEffect, useMemo, useState } from "react";
 import { publishVisitReport, unfinishedServices } from "./visit-report";
 import { supabase as db } from "./supabase";
@@ -13,6 +8,8 @@ import LocalDateTimeInput, {
 import DeferServiceDialog from "./defer-service-dialog";
 import { type CatalogService } from "./service-library";
 import ServiceMovementHistory from "./service-movement-history";
+import { Icon } from "./theme/icons";
+import { Card, PageHead, StatusPill } from "./theme/ui";
 const STATUSES = [
   "unscheduled",
   "scheduled",
@@ -370,17 +367,11 @@ export default function VisitsAdmin({
     await loadPhotos(draft.id);
   };
   return (
-    <section className="admin-page visit-manager">
-      <div className="page-title-row">
-        <div>
-          <p className="eyebrow">QUARTERLY SERVICE OPERATIONS</p>
-          <h1>Visit Manager</h1>
-          <p>
-            Choose a member, select a quarter, then schedule, complete, and
-            publish the visit.
-          </p>
-        </div>
-      </div>
+    <section className="ds-page visit-manager">
+      <PageHead
+        title="Visits & services"
+        subtitle="Pick a member and a visit, then schedule it, check off the work, add photos and publish the report."
+      />
       <VisitPicker
         members={members}
         visits={visits}
@@ -391,70 +382,79 @@ export default function VisitsAdmin({
         setSearch={setSearch}
       />
       {draft ? (
-        <div className="visit-manager-grid">
-          <VisitDetails
-            draft={draft}
-            setDraft={setDraft}
-            saving={saving}
-            save={save}
-            resetVisit={resetVisit}
-            deleteVisit={deleteVisit}
-          />
-          <Checklist
-            draft={draft}
-            catalog={catalog}
-            setDraft={setDraft}
-            updateService={updateService}
-            requestMove={setDeferService}
-            removeService={removeService}
-            newService={newService}
-            setNewService={setNewService}
-            newServiceDescription={newServiceDescription}
-            setNewServiceDescription={setNewServiceDescription}
-            newServicePrice={newServicePrice}
-            setNewServicePrice={setNewServicePrice}
-            addService={addService}
-          />
+        <>
+          <div className="ds-grid-2 ds-visit-grid">
+            <VisitDetails
+              draft={draft}
+              setDraft={setDraft}
+              saving={saving}
+              save={save}
+              resetVisit={resetVisit}
+              deleteVisit={deleteVisit}
+            />
+            <div className="ds-stack">
+              <Checklist
+                draft={draft}
+                catalog={catalog}
+                setDraft={setDraft}
+                updateService={updateService}
+                requestMove={setDeferService}
+                removeService={removeService}
+                newService={newService}
+                setNewService={setNewService}
+                newServiceDescription={newServiceDescription}
+                setNewServiceDescription={setNewServiceDescription}
+                newServicePrice={newServicePrice}
+                setNewServicePrice={setNewServicePrice}
+                addService={addService}
+              />
+              <PhotoManager
+                photos={photos}
+                stage={stage}
+                setStage={setStage}
+                category={category}
+                setCategory={setCategory}
+                description={description}
+                setDescription={setDescription}
+                uploading={uploading}
+                upload={upload}
+              />
+              <Card
+                title="Member report"
+                meta={
+                  draft.report_published_at
+                    ? `Published ${new Date(draft.report_published_at).toLocaleString()}`
+                    : "Not published yet"
+                }
+              >
+                <div className="ds-card-body">
+                  <p className="ds-note">
+                    Publishing shares the completed checklist, technician note,
+                    recommendation and photos with the member.
+                  </p>
+                  <div className="ds-form-actions">
+                    <button className="ds-btn ds-btn-primary" onClick={publish}>
+                      {draft.report_published_at
+                        ? "Republish updated report"
+                        : "Publish report to member"}
+                    </button>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          </div>
           <ServiceMovementHistory
             memberId={draft.member_id}
             visits={visits.filter((v) => v.member_id === draft.member_id)}
           />
-          <PhotoManager
-            photos={photos}
-            stage={stage}
-            setStage={setStage}
-            category={category}
-            setCategory={setCategory}
-            description={description}
-            setDescription={setDescription}
-            uploading={uploading}
-            upload={upload}
-          />
-          <article className="visit-editor-card publish-card">
-            <Head
-              label="MEMBER REPORT"
-              title={
-                draft.report_published_at
-                  ? "Report published"
-                  : "Ready to publish?"
-              }
-            />
-            <p>
-              {draft.report_published_at
-                ? `Published ${new Date(draft.report_published_at).toLocaleString()}`
-                : "Publishing makes the completed checklist, technician note, recommendation, and service photos available to the member."}
-            </p>
-            <button className="primary" onClick={publish}>
-              {draft.report_published_at
-                ? "Republish updated report"
-                : "Publish report to member"}
-            </button>
-          </article>
-        </div>
+        </>
       ) : (
-        <div className="admin-empty">
-          No {programName} visits are available.
-        </div>
+        <section className="ds-card">
+          <div className="ds-empty-state">
+            No {programName} visits yet. Visits appear here once a member has
+            a signed agreement.
+          </div>
+        </section>
       )}
       {deferService && draft && (
         <DeferServiceDialog
@@ -486,20 +486,21 @@ function VisitPicker({
         (a.service_year || 1) - (b.service_year || 1) || a.quarter - b.quarter,
     );
   return (
-    <section className="organized-visit-picker">
-      <div className="picker-member">
-        <label>
-          1. Find member
-          <input
-            className="visit-member-search"
-            type="search"
-            placeholder="Search name, email, or address"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+    <section className="ds-card ds-visit-picker">
+      <div className="ds-visit-picker-row">
+        <label className="ds-field ds-search-field">
+          Find member
+          <span className="ds-search">
+            <input
+              type="search"
+              placeholder="Search name, email or address"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </span>
         </label>
-        <label>
-          Choose member
+        <label className="ds-field">
+          Member
           <select
             value={draft?.member_id || ""}
             disabled={!members.length}
@@ -513,40 +514,35 @@ function VisitPicker({
             ))}
           </select>
         </label>
-        {draft && (
-          <span>
-            <b>
-              {draft.members?.first_name} {draft.members?.last_name}
-            </b>
-            <small>{draft.properties?.address_line1}</small>
-          </span>
-        )}
       </div>
-      <div className="picker-quarters">
-        <p>2. Choose membership visit</p>
-        <div>
+      {draft && (
+        <div className="ds-visit-tabs" role="tablist" aria-label="Visits">
           {memberVisits.map((v: any) => (
             <button
               key={v.id}
-              className={draft?.id === v.id ? "active" : ""}
+              role="tab"
+              aria-selected={draft?.id === v.id}
+              className={`ds-visit-tab ${draft?.id === v.id ? "active" : ""}`}
               onClick={() => selectVisit(v.id)}
             >
-              <b>Visit {v.quarter}</b>
-              <span>{v.title}</span>
+              <span className="ds-visit-tab-top">
+                <b>Visit {v.quarter}</b>
+                {v.scheduled_start ? (
+                  <StatusPill status={v.status} />
+                ) : (
+                  <StatusPill status="unscheduled" label="Needs date" tone="warn" />
+                )}
+              </span>
+              <small>{v.title}</small>
               <small>{fmt(v.scheduled_start)}</small>
-              <em>
-                {v.scheduled_start
-                  ? v.status.replaceAll("_", " ")
-                  : "Needs scheduling"}
-              </em>
             </button>
           ))}
         </div>
-      </div>
+      )}
       {draft && memberVisits.every((visit: any) => !visit.scheduled_start) && (
-        <p className="schedule-help">
-          The agreement start date is always the Initial Visit. The Second,
-          Third, and Fourth Visits follow three months apart.
+        <p className="ds-note ds-picker-help">
+          The agreement start date is the initial visit. The second, third and
+          fourth visits follow three months apart.
         </p>
       )}
     </section>
@@ -561,98 +557,101 @@ function VisitDetails({
   deleteVisit,
 }: any) {
   return (
-    <article className="visit-editor-card">
-      <Head
-        label="VISIT DETAILS"
-        title={`${draft.members?.first_name} ${draft.members?.last_name} · Year ${draft.service_year || 1}, Visit ${draft.quarter}`}
-      />
-      <div className="visit-form-grid">
-        <Field label="Visit title">
-          <input
-            value={draft.title || ""}
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-          />
-        </Field>
-        <Field label="Status">
-          <select
-            value={draft.status}
-            onChange={(e) => setDraft({ ...draft, status: e.target.value })}
-          >
-            {STATUSES.map((x) => (
-              <option key={x} value={x}>
-                {x.replaceAll("_", " ")}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Arrival start">
-          <LocalDateTimeInput
-            value={draft.scheduled_start}
-            onChange={(value) => setDraft({ ...draft, scheduled_start: value })}
-          />
-        </Field>
-        <Field label="Arrival end">
-          <LocalDateTimeInput
-            value={draft.scheduled_end}
-            onChange={(value) => setDraft({ ...draft, scheduled_end: value })}
-          />
-        </Field>
-        <Field label="Technician">
-          <input
-            value={draft.technician_name || ""}
-            onChange={(e) =>
-              setDraft({ ...draft, technician_name: e.target.value })
-            }
-          />
-        </Field>
-        <Field wide label="Member preparation instructions">
-          <textarea
-            rows={3}
-            value={draft.preparation_instructions || ""}
-            onChange={(e) =>
-              setDraft({ ...draft, preparation_instructions: e.target.value })
-            }
-          />
-        </Field>
-        <Field wide label="Technician completion note">
-          <textarea
-            rows={4}
-            value={draft.technician_note || ""}
-            onChange={(e) =>
-              setDraft({ ...draft, technician_note: e.target.value })
-            }
-          />
-        </Field>
-        <Field label="Recommendation title">
-          <input
-            value={draft.recommendation_title || ""}
-            onChange={(e) =>
-              setDraft({ ...draft, recommendation_title: e.target.value })
-            }
-          />
-        </Field>
-        <Field wide label="Recommendation details">
-          <textarea
-            rows={3}
-            value={draft.recommendation_note || ""}
-            onChange={(e) =>
-              setDraft({ ...draft, recommendation_note: e.target.value })
-            }
-          />
-        </Field>
+    <Card
+      title="Visit details"
+      meta={`${draft.members?.first_name || ""} ${draft.members?.last_name || ""} · Year ${draft.service_year || 1}, visit ${draft.quarter}`}
+    >
+      <div className="ds-card-body">
+        <div className="ds-form-grid">
+          <Field label="Visit title">
+            <input
+              value={draft.title || ""}
+              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+            />
+          </Field>
+          <Field label="Status">
+            <select
+              value={draft.status}
+              onChange={(e) => setDraft({ ...draft, status: e.target.value })}
+            >
+              {STATUSES.map((x) => (
+                <option key={x} value={x}>
+                  {x.replaceAll("_", " ")}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Arrival starts">
+            <LocalDateTimeInput
+              value={draft.scheduled_start}
+              onChange={(value) => setDraft({ ...draft, scheduled_start: value })}
+            />
+          </Field>
+          <Field label="Arrival window ends">
+            <LocalDateTimeInput
+              value={draft.scheduled_end}
+              onChange={(value) => setDraft({ ...draft, scheduled_end: value })}
+            />
+          </Field>
+          <Field wide label="Technician">
+            <input
+              value={draft.technician_name || ""}
+              onChange={(e) =>
+                setDraft({ ...draft, technician_name: e.target.value })
+              }
+            />
+          </Field>
+          <Field wide label="Preparation instructions for the member">
+            <textarea
+              rows={3}
+              value={draft.preparation_instructions || ""}
+              onChange={(e) =>
+                setDraft({ ...draft, preparation_instructions: e.target.value })
+              }
+            />
+          </Field>
+          <Field wide label="Technician completion note">
+            <textarea
+              rows={4}
+              value={draft.technician_note || ""}
+              onChange={(e) =>
+                setDraft({ ...draft, technician_note: e.target.value })
+              }
+            />
+          </Field>
+          <Field wide label="Recommendation title">
+            <input
+              value={draft.recommendation_title || ""}
+              onChange={(e) =>
+                setDraft({ ...draft, recommendation_title: e.target.value })
+              }
+            />
+          </Field>
+          <Field wide label="Recommendation details">
+            <textarea
+              rows={3}
+              value={draft.recommendation_note || ""}
+              onChange={(e) =>
+                setDraft({ ...draft, recommendation_note: e.target.value })
+              }
+            />
+          </Field>
+        </div>
       </div>
-      <button className="primary" disabled={saving} onClick={save}>
-        {saving ? "Saving…" : "Save visit & notify member"}
-      </button>
-      <div className="visit-record-actions">
-        <button type="button" onClick={resetVisit}>
-          Set to Needs scheduling
-        </button>
-        <button type="button" className="danger" onClick={deleteVisit}>
-          Delete visit
+      <div className="ds-card-foot">
+        <div className="ds-item-actions">
+          <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={resetVisit}>
+            Mark as needs a date
+          </button>
+          <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost ds-danger-text" onClick={deleteVisit}>
+            Delete visit
+          </button>
+        </div>
+        <button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>
+          {saving ? "Saving…" : "Save and notify member"}
         </button>
       </div>
-    </article>
+    </Card>
   );
 }
 function Checklist({
@@ -679,104 +678,116 @@ function Checklist({
       item.base_price_cents ? (item.base_price_cents / 100).toFixed(2) : "",
     );
   };
+  const services = draft.visit_services || [];
   return (
-    <article className="visit-editor-card">
-      <Head label="CUSTOM PLAN SERVICES" title="Add, edit, or defer services" />
-      <p className="service-move-help">
-        Customize this member’s plan with any service you offer. If work cannot
-        be completed, defer it with a reason so the customer knows it moved to
-        another visit.
-      </p>
-      <div className="visit-service-list">
-        {draft.visit_services?.map((s: any) => (
-          <div key={s.id} className="movable-service">
+    <Card
+      title="Services on this visit"
+      meta={`${services.filter((s: any) => s.completed).length} of ${services.length} done`}
+    >
+      <div className="ds-card-body">
+        <div className="ds-task-list">
+          {services.map((s: any) => (
+            <div key={s.id} className={`ds-task ds-task-edit ${s.completed ? "done" : ""}`}>
+              <label className="ds-tick-label">
+                <input
+                  className="ds-box"
+                  aria-label={`Complete ${s.service_name}`}
+                  type="checkbox"
+                  checked={s.completed}
+                  onChange={(e) =>
+                    updateService(s, { completed: e.target.checked })
+                  }
+                />
+              </label>
+              <span className="ds-task-name">
+                <input
+                  aria-label="Service name"
+                  value={s.service_name}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      visit_services: draft.visit_services.map((x: any) =>
+                        x.id === s.id ? { ...x, service_name: e.target.value } : x,
+                      ),
+                    })
+                  }
+                  onBlur={(e) => updateService(s, { service_name: e.target.value })}
+                />
+                {s.deferred_reason && (
+                  <small>Moved here from another visit · {s.deferred_reason}</small>
+                )}
+              </span>
+              {!s.completed && (
+                <button className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => requestMove(s)}>
+                  Move
+                </button>
+              )}
+              <button
+                className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn"
+                aria-label={`Remove ${s.service_name}`}
+                onClick={() =>
+                  window.confirm(`Remove ${s.service_name} from this visit?`) &&
+                  removeService(s.id)
+                }
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+          ))}
+          {!services.length && <p className="ds-note">No services on this visit yet.</p>}
+        </div>
+        <h3 className="ds-section-title" style={{ marginTop: 20 }}>Add a service</h3>
+        <div className="ds-form-grid">
+          <Field wide label="From your service library">
+            <select defaultValue="" onChange={(e) => choose(e.target.value)}>
+              <option value="">Choose a service…</option>
+              {catalog
+                .filter((x: any) => x.active)
+                .map((x: any) => (
+                  <option value={x.id} key={x.id}>
+                    {x.name}
+                    {x.base_price_cents
+                      ? ` · $${(x.base_price_cents / 100).toFixed(2)}`
+                      : ""}
+                  </option>
+                ))}
+            </select>
+          </Field>
+          <Field label="Service name">
             <input
-              aria-label={`Complete ${s.service_name}`}
-              type="checkbox"
-              checked={s.completed}
-              onChange={(e) =>
-                updateService(s, { completed: e.target.checked })
-              }
+              placeholder="e.g. Window cleaning"
+              value={newService}
+              onChange={(e) => setNewService(e.target.value)}
             />
+          </Field>
+          <Field label="Price change ($)">
             <input
-              aria-label="Service name"
-              value={s.service_name}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  visit_services: draft.visit_services.map((x: any) =>
-                    x.id === s.id ? { ...x, service_name: e.target.value } : x,
-                  ),
-                })
-              }
-              onBlur={(e) => updateService(s, { service_name: e.target.value })}
+              type="number"
+              step="0.01"
+              placeholder="0.00"
+              value={newServicePrice}
+              onChange={(e) => setNewServicePrice(e.target.value)}
             />
-            <button
-              className="defer-service-button"
-              disabled={s.completed}
-              onClick={() => requestMove(s)}
-            >
-              {s.completed ? "Completed" : "Move service"}
-            </button>
-            <button
-              aria-label={`Remove ${s.service_name}`}
-              onClick={() =>
-                window.confirm(`Remove ${s.service_name} from this visit?`) &&
-                removeService(s.id)
-              }
-            >
-              ×
-            </button>
-            {s.deferred_reason && (
-              <small className="deferred-service-note">
-                Moved here from another visit · {s.deferred_reason}
-              </small>
-            )}
-          </div>
-        ))}
+          </Field>
+          <Field wide label="Description the member sees">
+            <input
+              placeholder="Optional"
+              value={newServiceDescription}
+              onChange={(e) => setNewServiceDescription(e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="ds-form-actions">
+          <span className="ds-note" style={{ marginRight: "auto" }}>
+            Any price change needs the member&apos;s approval.
+          </span>
+          <button className="ds-btn" disabled={!newService.trim()} onClick={addService}>
+            <Icon name="plus" size={16} />
+            {Number(newServicePrice) ? "Send for approval" : "Add service"}
+          </button>
+        </div>
       </div>
-      <div className="priced-service-add">
-        <select defaultValue="" onChange={(e) => choose(e.target.value)}>
-          <option value="">Choose from service library…</option>
-          {catalog
-            .filter((x: any) => x.active)
-            .map((x: any) => (
-              <option value={x.id} key={x.id}>
-                {x.name}
-                {x.base_price_cents
-                  ? ` · $${(x.base_price_cents / 100).toFixed(2)}`
-                  : ""}
-              </option>
-            ))}
-        </select>
-        <input
-          placeholder="Service name"
-          value={newService}
-          onChange={(e) => setNewService(e.target.value)}
-        />
-        <input
-          placeholder="Customer-facing description"
-          value={newServiceDescription}
-          onChange={(e) => setNewServiceDescription(e.target.value)}
-        />
-        <label>
-          Price change $
-          <input
-            type="number"
-            step="0.01"
-            placeholder="0.00"
-            value={newServicePrice}
-            onChange={(e) => setNewServicePrice(e.target.value)}
-          />
-          <small>Any non-zero amount requires member approval.</small>
-        </label>
-        <button disabled={!newService.trim()} onClick={addService}>
-          {Number(newServicePrice)
-            ? "Send for approval"
-            : "Add included service"}
-        </button>
-      </div>
-    </article>
+    </Card>
   );
 }
 function PhotoManager({
@@ -791,68 +802,61 @@ function PhotoManager({
   upload,
 }: any) {
   return (
-    <article className="visit-editor-card visit-photo-manager">
-      <Head label="SERVICE PHOTOS" title="Before, after & other" />
-      <div className="visit-photo-controls">
-        <select value={stage} onChange={(e) => setStage(e.target.value)}>
-          <option>before</option>
-          <option>after</option>
-          <option>other</option>
-        </select>
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          {[
-            "House",
-            "Roof",
-            "Gutters",
-            "Windows",
-            "Concrete",
-            "Patio",
-            "Fence",
-            "Other",
-          ].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-        <textarea
-          rows={2}
-          placeholder="Optional note for these photos…"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-        <label className="primary">
-          {uploading ? "Uploading…" : "Choose photos"}
-          <input
-            type="file"
-            accept="image/*,.heic,.heif"
-            multiple
-            disabled={uploading}
-            onChange={upload}
-          />
-        </label>
+    <Card title="Photos" meta={`${photos.length} on this visit`}>
+      <div className="ds-card-body">
+        <div className="ds-form-grid">
+          <Field label="Type">
+            <select value={stage} onChange={(e) => setStage(e.target.value)}>
+              <option value="before">Before</option>
+              <option value="after">After</option>
+              <option value="other">Other</option>
+            </select>
+          </Field>
+          <Field label="Area">
+            <select value={category} onChange={(e) => setCategory(e.target.value)}>
+              {["House", "Roof", "Gutters", "Windows", "Concrete", "Patio", "Fence", "Other"].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </Field>
+          <Field wide label="Note">
+            <input
+              placeholder="Optional note for these photos"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="ds-form-actions">
+          <label className={`ds-btn ds-btn-primary ds-file-btn ${uploading ? "is-disabled" : ""}`}>
+            <Icon name="photo" size={16} />
+            {uploading ? "Uploading…" : "Add photos"}
+            <input
+              type="file"
+              accept="image/*,.heic,.heif"
+              multiple
+              disabled={uploading}
+              onChange={upload}
+            />
+          </label>
+        </div>
+        {photos.length > 0 && (
+          <div className="ds-chips">
+            {photos.map((p: any) => (
+              <span className="ds-chip" key={p.id}>
+                <b style={{ textTransform: "capitalize" }}>{p.stage}</b> · {p.category}
+                {p.caption ? ` · ${p.caption}` : ""}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
-      <div className="visit-photo-list">
-        {photos.map((p: any) => (
-          <span key={p.id}>
-            <b>{p.stage}</b>
-            {p.category}
-            <small>{p.caption}</small>
-          </span>
-        ))}
-      </div>
-    </article>
-  );
-}
-function Head({ label, title }: any) {
-  return (
-    <div className="visit-editor-head">
-      <p>{label}</p>
-      <h2>{title}</h2>
-    </div>
+    </Card>
   );
 }
 function Field({ label, wide, children }: any) {
   return (
-    <label className={wide ? "wide" : ""}>
+    <label className={`ds-field ${wide ? "wide" : ""}`}>
       {label}
       {children}
     </label>

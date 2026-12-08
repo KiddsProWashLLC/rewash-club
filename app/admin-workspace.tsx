@@ -1,6 +1,4 @@
 "use client";
-import "./admin-workspace.css";
-import "./admin-complete.css";
 import "./rewards-polish.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
@@ -8,6 +6,8 @@ import LocalDateTimeInput from "./local-date-time-input";
 import RewardsAdmin from "./rewards-admin";
 import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
+import { Icon } from "./theme/icons";
+import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 const SERVICES = [
   "House washing",
   "Inside gutter cleaning",
@@ -205,133 +205,151 @@ export default function AdminWorkspace({
         templateRewards={templateRewards}
       />
     );
+  const active = members.filter((m) => m.status === "active").length;
   return (
-    <section className="admin-page">
-      <div className="page-title-row">
-        <div>
-          <p className="eyebrow">{companyName.toUpperCase()} OPERATIONS</p>
-          <h1>{programName} Admin</h1>
-          <p>Everything that needs attention, in one place.</p>
-        </div>
-        <button className="primary" onClick={() => setAdding(true)}>
-          + Add member
-        </button>
-      </div>
-      <div className="admin-stats">
-        <article>
-          <small>{programName.toUpperCase()} MEMBERS</small>
-          <b>{members.length}</b>
-          <span>
-            {members.filter((m) => m.status === "active").length} active
-          </span>
-        </article>
-        <article>
-          <small>OPEN TOUCH-UPS</small>
-          <b>{queue.touchups}</b>
-          <span>Need attention</span>
-        </article>
-        <article>
-          <small>UPCOMING VISITS</small>
-          <b>{queue.visits}</b>
-          <span>Scheduled or confirmed</span>
-        </article>
-        <article>
-          <small>UNREAD MESSAGES</small>
-          <b>{queue.messages}</b>
-          <span>From members</span>
-        </article>
+    <section className="admin-page ds-page">
+      <PageHead
+        title="Members"
+        subtitle={`${members.length} ${members.length === 1 ? "household" : "households"} · ${active} active`}
+        actions={
+          <button className="ds-btn ds-btn-primary" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={16} /> Add member
+          </button>
+        }
+      />
+      <div className="ds-stats">
+        <Stat label="Members" value={members.length} sub={`${active} active`} />
+        <Stat label="Open touch-ups" value={queue.touchups} sub="Need attention" onClick={() => navigate?.("Operations")} />
+        <Stat label="Upcoming visits" value={queue.visits} sub="Scheduled or confirmed" onClick={() => navigate?.("Schedule")} />
+        <Stat label="Unread messages" value={queue.messages} sub="From members" onClick={() => navigate?.("Inbox")} />
       </div>
       {adding && (
-        <form className="admin-member-form" onSubmit={createMember}>
-          <p className="eyebrow">NEW {programName.toUpperCase()} MEMBER</p>
-          <h2>Create member and property</h2>
-          <div className="admin-form-grid">
-            {(
-              [
-                ["first_name", "First name"],
-                ["last_name", "Last name"],
-                ["email", "Email address"],
-                ["phone", "Phone"],
-                ["address", "Property address"],
-                ["city", "City"],
-                ["state", "State"],
-                ["zip", "ZIP"],
-              ] as const
-            ).map(([k, p]) => (
-              <input
-                key={k}
-                required={k !== "phone"}
-                className={k === "address" ? "wide" : ""}
-                type={k === "email" ? "email" : "text"}
-                placeholder={p}
-                value={form[k]}
-                onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-              />
-            ))}
+        <form className="ds-card" onSubmit={createMember}>
+          <div className="ds-card-head">
+            <h2>New member and property</h2>
           </div>
-          <div>
-            <button
-              type="button"
-              onClick={() => {
-                setAdding(false);
-                setForm(defaultForm);
-                sessionStorage.removeItem(draftKey);
-              }}
-            >
-              Cancel
-            </button>
-            <button className="primary">Create member</button>
+          <div className="ds-card-body">
+            <div className="ds-form-grid">
+              {(
+                [
+                  ["first_name", "First name"],
+                  ["last_name", "Last name"],
+                  ["email", "Email address"],
+                  ["phone", "Mobile phone"],
+                  ["address", "Property address"],
+                  ["city", "City"],
+                  ["state", "State"],
+                  ["zip", "ZIP"],
+                ] as const
+              ).map(([k, p]) => (
+                <label key={k} className={`ds-field ${k === "address" ? "wide" : ""}`}>
+                  {p}
+                  {k === "phone" && <small>Optional</small>}
+                  <input
+                    required={k !== "phone"}
+                    type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
+                    value={form[k]}
+                    onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="ds-form-actions" style={{ marginTop: 16 }}>
+              <button
+                type="button"
+                className="ds-btn"
+                onClick={() => {
+                  setAdding(false);
+                  setForm(defaultForm);
+                  sessionStorage.removeItem(draftKey);
+                }}
+              >
+                Cancel
+              </button>
+              <button className="ds-btn ds-btn-primary">Create member</button>
+            </div>
           </div>
         </form>
       )}
-      <article className="admin-table admin-member-list">
-        <div className="admin-section-head">
-          <div>
-            <p className="eyebrow">MEMBER DIRECTORY</p>
-            <h2>{programName} households</h2>
-          </div>
-          <span>{visible.length} shown</span>
-        </div>
-        <div className="admin-directory-tools">
+      <section className="ds-card">
+        <div className="ds-toolbar">
           <input
-            placeholder="Search name, email, or address…"
+            className="ds-search"
+            aria-label="Search members"
+            placeholder="Search name, email or address"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="all">All statuses</option>
-            {["active", "invited", "paused", "cancelled"].map((x) => (
-              <option key={x}>{x}</option>
+          <div className="ds-seg" role="group" aria-label="Filter by status">
+            {["all", "active", "invited", "paused", "cancelled"].map((x) => (
+              <button
+                type="button"
+                key={x}
+                aria-pressed={filter === x}
+                onClick={() => setFilter(x)}
+              >
+                {x === "all" ? "All" : humanize(x)}
+              </button>
             ))}
-          </select>
+          </div>
+          <span className="ds-card-meta">{visible.length} shown</span>
         </div>
         {loading ? (
-          <p>Loading members…</p>
+          <Empty>Loading members…</Empty>
         ) : visible.length ? (
-          visible.map((m) => (
-            <div className="admin-row" key={m.id}>
-              <div className="avatar">
-                {m.first_name[0]}
-                {m.last_name[0]}
-              </div>
-              <span>
-                <b>
-                  {m.first_name} {m.last_name}
-                </b>
-                <small>
-                  {m.email} ·{" "}
-                  {m.properties?.[0]?.address_line1 || "Property pending"} · #
-                  {m.member_number}
-                </small>
-              </span>
-              <em>{m.status}</em>
-              <button onClick={() => setSelected(m)}>Manage →</button>
-            </div>
-          ))
+          <div className="ds-table-wrap">
+            <table className="ds-table">
+              <thead>
+                <tr>
+                  <th>Member</th>
+                  <th className="ds-hide-sm">Property</th>
+                  <th className="ds-hide-sm">Member #</th>
+                  <th>Status</th>
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((m) => (
+                  <tr className="ds-clickable" key={m.id} onClick={() => setSelected(m)}>
+                    <td>
+                      <div className="ds-who">
+                        <div className="ds-avatar">{initialsOf(m.first_name, m.last_name)}</div>
+                        <span>
+                          <b>
+                            {m.first_name} {m.last_name}
+                          </b>
+                          <small>{m.email}</small>
+                        </span>
+                      </div>
+                    </td>
+                    <td className="ds-hide-sm">
+                      {m.properties?.[0]?.address_line1 || "Property pending"}
+                      {m.properties?.[0]?.city ? `, ${m.properties[0].city}` : ""}
+                    </td>
+                    <td className="ds-hide-sm">{m.member_number ? `#${m.member_number}` : "—"}</td>
+                    <td>
+                      <StatusPill status={m.status} />
+                    </td>
+                    <td className="ds-num">
+                      <button
+                        className="ds-btn ds-btn-sm"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSelected(m);
+                        }}
+                      >
+                        Open
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
-          <div className="admin-empty">No members match this search.</div>
+          <Empty>No members match this search.</Empty>
         )}
-      </article>
+      </section>
     </section>
   );
 }
@@ -774,28 +792,49 @@ function MemberWorkspace({
       );
     showToast(`Password setup sent by email${data?.sms?.sent ? " and text" : ""} to ${member.email}.`);
   };
+  const visitStatuses = [
+    "unscheduled",
+    "scheduled",
+    "confirmed",
+    "on_the_way",
+    "in_progress",
+    "completed",
+    "cancelled",
+  ];
+  const touchupStatuses = [
+    "received",
+    "reviewing",
+    "approved",
+    "scheduled",
+    "completed",
+    "declined",
+  ];
+  const agreementStatus = (a: any) =>
+    ["sent", "viewed"].includes(a.status) &&
+    a.public_token_expires_at &&
+    new Date(a.public_token_expires_at) < new Date()
+      ? "expired"
+      : a.status;
   return (
-    <section className="admin-page member-workspace">
-      <button className="back-link" onClick={back}>
-        ← All members
+    <section className="admin-page member-workspace ds-page">
+      <button className="ds-back ds-back-inline" onClick={back}>
+        <Icon name="back" size={16} /> All members
       </button>
-      <div className="member-admin-hero">
-        <div className="avatar">
-          {member.first_name[0]}
-          {member.last_name[0]}
-        </div>
-        <div>
-          <span>MEMBER #{member.member_number}</span>
+      <header className="ds-profile-head">
+        <div className="ds-avatar ds-avatar-lg">{initialsOf(member.first_name, member.last_name)}</div>
+        <div className="ds-profile-title">
           <h1>
             {member.first_name} {member.last_name}
           </h1>
           <p>
-            {property?.address_line1}, {property?.city}, {property?.state}
+            {[property?.address_line1, property?.city, property?.state].filter(Boolean).join(", ") ||
+              "No property yet"}
+            {member.member_number ? ` · #${member.member_number}` : ""}
           </p>
         </div>
-        <em>{member.status}</em>
-      </div>
-      <div className="admin-tabs">
+        <StatusPill status={member.status} />
+      </header>
+      <nav className="ds-tabs" aria-label="Member sections">
         {[
           "Overview",
           "Visits",
@@ -808,100 +847,101 @@ function MemberWorkspace({
         ].map((x) => (
           <button
             className={tab === x ? "active" : ""}
+            aria-current={tab === x ? "page" : undefined}
             key={x}
             onClick={() => setTab(x)}
           >
-            {x}
+            {x === "Touch-Ups" ? "Touch-ups" : x === "Health" ? "Home health" : x}
           </button>
         ))}
-      </div>
+      </nav>
       {tab === "Overview" &&
         (editing ? (
-          <form
-            className="workspace-card admin-profile-edit"
-            onSubmit={saveProfile}
-          >
-            <div className="workspace-heading">
-              <div>
-                <p className="eyebrow">EDIT MEMBER</p>
-                <h2>Profile, property & access</h2>
-              </div>
+          <form className="ds-card" onSubmit={saveProfile}>
+            <div className="ds-card-head">
+              <h2>Edit profile, property and access</h2>
             </div>
-            <div className="admin-form-grid">
-              {(
-                [
-                  ["first_name", "First name"],
-                  ["last_name", "Last name"],
-                  ["email", "Email address"],
-                  ["phone", "Phone"],
-                  ["address", "Property address"],
-                  ["city", "City"],
-                  ["state", "State"],
-                  ["zip", "ZIP"],
-                  ["square_feet", "Square footage"],
-                  ["health", "Home health (0–100)"],
-                ] as const
-              ).map(([k, p]) => (
-                <label key={k}>
-                  {p}
-                  <input
-                    type={
-                      k === "square_feet"
-                        ? "number"
-                        : k === "email"
-                          ? "email"
-                          : "text"
-                    }
-                    min={k === "square_feet" ? 1 : undefined}
-                    step={k === "square_feet" ? 1 : undefined}
-                    value={profile[k]}
+            <div className="ds-card-body">
+              <div className="ds-form-grid">
+                {(
+                  [
+                    ["first_name", "First name"],
+                    ["last_name", "Last name"],
+                    ["email", "Email address"],
+                    ["phone", "Mobile phone"],
+                    ["address", "Property address"],
+                    ["city", "City"],
+                    ["state", "State"],
+                    ["zip", "ZIP"],
+                    ["square_feet", "Square footage"],
+                    ["health", "Home health (0–100)"],
+                  ] as const
+                ).map(([k, p]) => (
+                  <label className="ds-field" key={k}>
+                    {p}
+                    <input
+                      type={
+                        k === "square_feet"
+                          ? "number"
+                          : k === "email"
+                            ? "email"
+                            : k === "phone"
+                              ? "tel"
+                              : "text"
+                      }
+                      min={k === "square_feet" ? 1 : undefined}
+                      step={k === "square_feet" ? 1 : undefined}
+                      value={profile[k]}
+                      onChange={(e) =>
+                        setProfile({ ...profile, [k]: e.target.value })
+                      }
+                    />
+                  </label>
+                ))}
+                <label className="ds-field">
+                  Status
+                  <select
+                    value={profile.status}
                     onChange={(e) =>
-                      setProfile({ ...profile, [k]: e.target.value })
+                      setProfile({ ...profile, status: e.target.value })
+                    }
+                  >
+                    {["active", "invited", "paused", "cancelled"].map((x) => (
+                      <option key={x} value={x}>
+                        {humanize(x)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="ds-field wide">
+                  Property access notes
+                  <textarea
+                    rows={3}
+                    value={profile.access}
+                    onChange={(e) =>
+                      setProfile({ ...profile, access: e.target.value })
                     }
                   />
                 </label>
-              ))}
-              <label>
-                Status
-                <select
-                  value={profile.status}
-                  onChange={(e) =>
-                    setProfile({ ...profile, status: e.target.value })
-                  }
-                >
-                  {["active", "invited", "paused", "cancelled"].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="wide">
-                Property access notes
-                <textarea
-                  rows={3}
-                  value={profile.access}
-                  onChange={(e) =>
-                    setProfile({ ...profile, access: e.target.value })
-                  }
-                />
-              </label>
-            </div>
-            <div className="form-actions">
-              <button type="button" onClick={() => setEditing(false)}>
-                Cancel
-              </button>
-              <button className="primary">Save changes</button>
+              </div>
+              <div className="ds-form-actions" style={{ marginTop: 16 }}>
+                <button type="button" className="ds-btn" onClick={() => setEditing(false)}>
+                  Cancel
+                </button>
+                <button className="ds-btn ds-btn-primary">Save changes</button>
+              </div>
             </div>
           </form>
         ) : (
           <>
-            <div className="workspace-grid">
-              <article className="workspace-card">
-                <p className="eyebrow">MEMBER PROFILE</p>
-                <div className="workspace-heading">
-                  <h2>Contact & plan</h2>
-                  <div className="member-profile-actions">
+            <div className="ds-grid-2">
+              <Card
+                title="Contact and plan"
+                actions={
+                  <>
                     <button
                       type="button"
+                      className="ds-btn ds-btn-sm"
                       disabled={sendingInvite || member.status !== "active"}
                       title={
                         member.status !== "active"
@@ -912,12 +952,13 @@ function MemberWorkspace({
                     >
                       {sendingInvite ? "Sending…" : "Send password setup"}
                     </button>
-                    <button type="button" onClick={() => setEditing(true)}>
+                    <button type="button" className="ds-btn ds-btn-sm" onClick={() => setEditing(true)}>
                       Edit
                     </button>
-                  </div>
-                </div>
-                <dl>
+                  </>
+                }
+              >
+                <dl className="ds-kv ds-card-body">
                   <div>
                     <dt>Email</dt>
                     <dd>{member.email}</dd>
@@ -935,240 +976,252 @@ function MemberWorkspace({
                     <dd>{membership?.started_on || "—"}</dd>
                   </div>
                 </dl>
-              </article>
-              <article className="workspace-card">
-                <p className="eyebrow">PROPERTY</p>
-                <h2>{property?.address_line1}</h2>
-                <p>
-                  {property?.city}, {property?.state} {property?.postal_code}
-                </p>
-                <p>
-                  <b>Square footage:</b>{" "}
-                  {property?.square_feet
-                    ? `${Number(property.square_feet).toLocaleString()} sq. ft.`
-                    : "Not recorded"}
-                </p>
-                <div className="admin-health">
-                  <b>{property?.home_health || "—"}</b>
-                  <span>HOME HEALTH</span>
-                </div>
-                <p>
-                  <b>Access:</b> {property?.access_notes || "No access notes"}
-                </p>
-              </article>
+              </Card>
+              <Card title="Property">
+                <dl className="ds-kv ds-card-body">
+                  <div className="ds-wide" style={{ gridColumn: "1 / -1" }}>
+                    <dt>Address</dt>
+                    <dd>
+                      {property?.address_line1 || "—"}
+                      {property?.city ? `, ${property.city}, ${property.state || ""} ${property.postal_code || ""}` : ""}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Square footage</dt>
+                    <dd>
+                      {property?.square_feet
+                        ? `${Number(property.square_feet).toLocaleString()} sq ft`
+                        : "Not recorded"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Home health</dt>
+                    <dd>{property?.home_health != null ? `${property.home_health} / 100` : "Not assessed"}</dd>
+                  </div>
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <dt>Access notes</dt>
+                    <dd>{property?.access_notes || "No access notes"}</dd>
+                  </div>
+                </dl>
+              </Card>
             </div>
-            <article className="workspace-card member-danger-zone">
-              <div>
-                <p className="eyebrow">MEMBER LIFECYCLE</p>
-                <h2>Delete member</h2>
-                <p>
-                  Permanently remove this member and every Member record connected
-                  to their property.
-                </p>
+            <section className="ds-card ds-danger-card">
+              <div className="ds-item">
+                <div className="ds-item-body">
+                  <b>Delete member</b>
+                  <small>
+                    Permanently removes this member and every record connected to their property.
+                  </small>
+                </div>
+                <button type="button" className="ds-btn ds-btn-danger" disabled={deleting} onClick={deleteMember}>
+                  {deleting ? "Deleting…" : "Delete member"}
+                </button>
               </div>
-              <button type="button" disabled={deleting} onClick={deleteMember}>
-                {deleting ? "Deleting…" : "Delete member"}
-              </button>
-            </article>
+            </section>
           </>
         ))}
       {tab === "Visits" && (
-        <article className="workspace-card">
-          <p className="eyebrow">QUARTERLY SERVICE PLAN</p>
-          <h2>Visits, schedules & checklists</h2>
-          {[1, 2, 3, 4].map((q) => {
-            const v = visits.find((x) => x.quarter === q);
-            return (
-              <div className="admin-visit" key={q}>
-                <div>
-                  <b>Q{q}</b>
-                  <span>{v?.title || QUARTERS[q - 1]}</span>
-                </div>
-                {!v ? (
-                  <button onClick={() => addVisit(q)}>Create visit</button>
-                ) : (
-                  <>
-                    <div className="visit-admin-fields">
-                      <label>
-                        Date & time
-                        <LocalDateTimeInput
-                          value={v.scheduled_start}
-                          onChange={(value) =>
-                            updateVisit(v.id, { scheduled_start: value })
-                          }
-                        />
-                      </label>
-                      <label>
-                        Technician
-                        <input
-                          value={v.technician_name || ""}
-                          onChange={(e) =>
-                            setVisits((xs) =>
-                              xs.map((x) =>
-                                x.id === v.id
-                                  ? { ...x, technician_name: e.target.value }
-                                  : x,
-                              ),
-                            )
-                          }
-                          onBlur={(e) =>
-                            updateVisit(v.id, {
-                              technician_name: e.target.value || null,
-                            })
-                          }
-                        />
-                      </label>
-                      <label>
-                        Status
-                        <select
-                          value={v.status}
-                          onChange={(e) =>
-                            updateVisit(v.id, { status: e.target.value })
-                          }
-                        >
-                          {[
-                            "unscheduled",
-                            "scheduled",
-                            "confirmed",
-                            "on_the_way",
-                            "in_progress",
-                            "completed",
-                            "cancelled",
-                          ].map((s) => (
-                            <option key={s}>{s}</option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                    <div className="admin-checklist">
-                      {v.visit_services?.map((s: any) => (
-                        <label key={s.id}>
-                          <input
-                            type="checkbox"
-                            checked={s.completed}
-                            onChange={() => toggleService(s.id, s.completed)}
+        <Card title="Visits this plan year" meta="Dates, technician, status and checklist">
+          <div className="ds-list">
+            {[1, 2, 3, 4].map((q) => {
+              const v = visits.find((x) => x.quarter === q);
+              return (
+                <div className="ds-visit-edit" key={q}>
+                  <div className="ds-visit-edit-head">
+                    <span className="ds-visit-num">{q}</span>
+                    <b>{v?.title || QUARTERS[q - 1]}</b>
+                    {v ? <StatusPill status={v.status} /> : <StatusPill status="unscheduled" label="Not created" />}
+                    {!v && (
+                      <button className="ds-btn ds-btn-sm" style={{ marginLeft: "auto" }} onClick={() => addVisit(q)}>
+                        <Icon name="plus" size={14} /> Create visit
+                      </button>
+                    )}
+                  </div>
+                  {v && (
+                    <>
+                      <div className="ds-form-grid ds-form-grid-3">
+                        <label className="ds-field">
+                          Date and time
+                          <LocalDateTimeInput
+                            value={v.scheduled_start}
+                            onChange={(value) =>
+                              updateVisit(v.id, { scheduled_start: value })
+                            }
                           />
-                          {s.service_name}
                         </label>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </article>
+                        <label className="ds-field">
+                          Technician
+                          <input
+                            value={v.technician_name || ""}
+                            onChange={(e) =>
+                              setVisits((xs) =>
+                                xs.map((x) =>
+                                  x.id === v.id
+                                    ? { ...x, technician_name: e.target.value }
+                                    : x,
+                                ),
+                              )
+                            }
+                            onBlur={(e) =>
+                              updateVisit(v.id, {
+                                technician_name: e.target.value || null,
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="ds-field">
+                          Status
+                          <select
+                            value={v.status}
+                            onChange={(e) =>
+                              updateVisit(v.id, { status: e.target.value })
+                            }
+                          >
+                            {visitStatuses.map((s) => (
+                              <option key={s} value={s}>
+                                {humanize(s)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      {!!v.visit_services?.length && (
+                        <div className="ds-checklist">
+                          {v.visit_services.map((s: any) => (
+                            <label className="ds-check" key={s.id}>
+                              <input
+                                type="checkbox"
+                                checked={s.completed}
+                                onChange={() => toggleService(s.id, s.completed)}
+                              />
+                              {s.service_name}
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
       )}
       {tab === "Agreements" && (
-        <article className="workspace-card">
-          <p className="eyebrow">SERVICE AGREEMENTS</p>
-          <h2>Agreements</h2>
+        <Card
+          title="Agreements"
+          actions={
+            <button className="ds-btn ds-btn-sm" onClick={() => navigate("Agreements")}>
+              Open Agreements
+            </button>
+          }
+        >
           {memberAgreements.length ? (
-            memberAgreements.map((a) => (
-              <div className="workspace-row" key={a.id}>
-                <span>
-                  <b>{a.title}</b>
-                  <small>
-                    {a.recurring_amount != null
-                      ? `$${Number(a.recurring_amount).toFixed(2)} ${a.billing_frequency || "monthly"}`
-                      : "No price set"}
-                    {a.starts_on ? ` · starts ${a.starts_on}` : ""}
-                    {a.accepted_at
-                      ? ` · accepted ${new Date(a.accepted_at).toLocaleDateString()}${a.accepted_by_name ? ` by ${a.accepted_by_name}` : ""}`
-                      : a.viewed_at
-                        ? ` · viewed ${new Date(a.viewed_at).toLocaleDateString()}`
-                        : a.sent_at
-                          ? ` · sent ${new Date(a.sent_at).toLocaleDateString()}`
-                          : ""}
-                  </small>
-                </span>
-                <em>
-                  {["sent", "viewed"].includes(a.status) &&
-                  a.public_token_expires_at &&
-                  new Date(a.public_token_expires_at) < new Date()
-                    ? "expired"
-                    : a.status}
-                </em>
-              </div>
-            ))
+            <div className="ds-list">
+              {memberAgreements.map((a) => (
+                <div className="ds-item" key={a.id}>
+                  <div className="ds-item-body">
+                    <b>{a.title}</b>
+                    <small>
+                      {a.recurring_amount != null
+                        ? `$${Number(a.recurring_amount).toFixed(2)} ${a.billing_frequency || "monthly"}`
+                        : "No price set"}
+                      {a.starts_on ? ` · starts ${a.starts_on}` : ""}
+                      {a.accepted_at
+                        ? ` · signed ${new Date(a.accepted_at).toLocaleDateString()}${a.accepted_by_name ? ` by ${a.accepted_by_name}` : ""}`
+                        : a.viewed_at
+                          ? ` · viewed ${new Date(a.viewed_at).toLocaleDateString()}`
+                          : a.sent_at
+                            ? ` · sent ${new Date(a.sent_at).toLocaleDateString()}`
+                            : ""}
+                    </small>
+                  </div>
+                  <StatusPill status={agreementStatus(a)} />
+                </div>
+              ))}
+            </div>
           ) : (
-            <p>No agreements yet.</p>
+            <Empty>No agreements yet.</Empty>
           )}
-          <button className="primary" onClick={() => navigate("Agreements")}>
-            Open Agreements →
-          </button>
-        </article>
+        </Card>
       )}
       {tab === "Health" && (
-        <article className="workspace-card">
-          <p className="eyebrow">HOME HEALTH</p>
-          <h2>
-            Overall score {property?.home_health ?? "not assessed"}
-            {property?.home_health != null ? " / 100" : ""}
-          </h2>
-          {property?.health_summary && <p>{property.health_summary}</p>}
+        <Card
+          title={
+            property?.home_health != null
+              ? `Home health ${property.home_health} / 100`
+              : "Home health not assessed"
+          }
+          actions={
+            <button className="ds-btn ds-btn-sm" onClick={() => navigate("Home Health")}>
+              Edit in Home health
+            </button>
+          }
+        >
+          {property?.health_summary && (
+            <p className="ds-note ds-card-body" style={{ paddingBottom: 0 }}>
+              {property.health_summary}
+            </p>
+          )}
           {healthItems.length ? (
-            healthItems.map((item: any) => (
-              <div className="workspace-row" key={item.id || item.label}>
-                <span>
-                  <b>{item.label}</b>
-                  <small>{item.note || "No note"}</small>
-                </span>
-                <em>{item.score}</em>
-              </div>
-            ))
+            <div className="ds-list">
+              {healthItems.map((item: any) => (
+                <div className="ds-item" key={item.id || item.label}>
+                  <div className="ds-item-body">
+                    <b>{item.label}</b>
+                    <small>{item.note || "No note"}</small>
+                  </div>
+                  <span className="ds-score">{item.score}</span>
+                </div>
+              ))}
+            </div>
           ) : (
-            <p>No area scores recorded yet.</p>
+            <Empty>No area scores recorded yet.</Empty>
           )}
           {property?.watch_title && (
-            <div className="workspace-row">
-              <span>
-                <b>Watch: {property.watch_title}</b>
+            <div className="ds-item" style={{ borderTop: "1px solid var(--ds-line-soft)" }}>
+              <StatusPill status="watch" label="Watch" tone="warn" />
+              <div className="ds-item-body">
+                <b>{property.watch_title}</b>
                 <small>{property.watch_note}</small>
-              </span>
+              </div>
             </div>
           )}
-          <button className="primary" onClick={() => navigate("Home Health")}>
-            Edit in Home Health →
-          </button>
-        </article>
+        </Card>
       )}
       {tab === "Touch-Ups" && (
-        <article className="workspace-card">
-          <p className="eyebrow">PRIORITY REQUESTS</p>
-          <h2>Touch-up queue</h2>
+        <Card title="Touch-up requests">
           {touchups.length ? (
-            touchups.map((t) => (
-              <div className="workspace-row" key={t.id}>
-                <span>
-                  <b>{t.issue_type}</b>
-                  <small>
-                    {t.description} · {t.preferred_day || "Any day"}{" "}
-                    {t.preferred_time || ""}
-                  </small>
-                </span>
-                <em>{t.status}</em>
-                <select
-                  value={t.status}
-                  onChange={(e) => setTouchup(t.id, e.target.value)}
-                >
-                  {[
-                    "received",
-                    "reviewing",
-                    "approved",
-                    "scheduled",
-                    "completed",
-                    "declined",
-                  ].map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-            ))
+            <div className="ds-list">
+              {touchups.map((t) => (
+                <div className="ds-item" key={t.id}>
+                  <div className="ds-item-body">
+                    <b>{t.issue_type}</b>
+                    <small>
+                      {t.description} · {t.preferred_day || "Any day"}{" "}
+                      {t.preferred_time || ""}
+                    </small>
+                  </div>
+                  <StatusPill status={t.status} />
+                  <select
+                    aria-label="Touch-up status"
+                    style={{ width: 150 }}
+                    value={t.status}
+                    onChange={(e) => setTouchup(t.id, e.target.value)}
+                  >
+                    {touchupStatuses.map((s) => (
+                      <option key={s} value={s}>
+                        {humanize(s)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
           ) : (
-            <p>No touch-up requests.</p>
+            <Empty>No touch-up requests.</Empty>
           )}
-        </article>
+        </Card>
       )}
       {tab === "Photos" && (
         <MemberPhotoAdmin
@@ -1182,41 +1235,40 @@ function MemberWorkspace({
         />
       )}
       {tab === "Messages" && (
-        <div className="workspace-grid">
-          <article className="workspace-card admin-thread">
-            <p className="eyebrow">CONCIERGE</p>
-            <h2>Conversation</h2>
-            {messages.length ? (
-              messages.map((m) => (
-                <div
-                  className={
-                    m.sender_type === "staff"
-                      ? "staff-bubble"
-                      : "customer-bubble"
-                  }
-                  key={m.id}
-                >
-                  {m.body}
-                  <small>{new Date(m.created_at).toLocaleString()}</small>
-                </div>
-              ))
-            ) : (
-              <p>No messages yet.</p>
-            )}
-          </article>
-          <article className="workspace-card">
-            <p className="eyebrow">NEW MESSAGE</p>
-            <h2>Send an update</h2>
-            <textarea
-              rows={6}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Write a message to this member…"
-            />
-            <button className="primary" onClick={send}>
-              Send message + notification
-            </button>
-          </article>
+        <div className="ds-grid-2">
+          <Card title="Conversation">
+            <div className="ds-thread">
+              {messages.length ? (
+                messages.map((m) => (
+                  <div
+                    className={m.sender_type === "staff" ? "ds-bubble ds-bubble-out" : "ds-bubble"}
+                    key={m.id}
+                  >
+                    {m.body}
+                    <small>{new Date(m.created_at).toLocaleString()}</small>
+                  </div>
+                ))
+              ) : (
+                <Empty>No messages yet.</Empty>
+              )}
+            </div>
+          </Card>
+          <Card title="Send an update">
+            <div className="ds-card-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <textarea
+                aria-label="Message"
+                rows={6}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Write a message to this member…"
+              />
+              <div className="ds-form-actions">
+                <button className="ds-btn ds-btn-primary" onClick={send}>
+                  Send message and notify
+                </button>
+              </div>
+            </div>
+          </Card>
         </div>
       )}
       {tab === "Rewards" && (

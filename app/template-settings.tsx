@@ -1,14 +1,8 @@
 "use client";
-import "./template-service-editor.css";
-import "./template-schedule-labels.css";
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
+import { Icon } from "./theme/icons";
 
-const lines = (value: string) =>
-  value
-    .split("\n")
-    .map((item) => item.trim())
-    .filter(Boolean);
 
 function QuarterServices({
   quarter,
@@ -19,64 +13,18 @@ function QuarterServices({
   services: string[];
   onChange: (services: string[]) => void;
 }) {
-  const [value, setValue] = useState("");
-  const add = () => {
-    const name = value.trim();
-    if (
-      !name ||
-      services.some((item) => item.toLowerCase() === name.toLowerCase())
-    )
-      return;
-    onChange([...services, name]);
-    setValue("");
-  };
-  return (
-    <div className="template-service-editor">
-      <div className="template-service-list">
-        {services.map((service, index) => (
-          <div key={index} className="editable-template-item">
-            <input
-              aria-label={`Edit ${service}`}
-              value={service}
-              onChange={(e) => onChange(services.map((item, i) => i === index ? e.target.value : item))}
-              onBlur={(e) => onChange(services.map((item, i) => i === index ? e.target.value.trim() : item).filter(Boolean))}
-            />
-            <button
-              type="button"
-              aria-label={`Remove ${service} from quarter ${quarter}`}
-              onClick={() => onChange(services.filter((_, i) => i !== index))}
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        {!services.length && <small>No services added to this visit.</small>}
-      </div>
-      <div className="template-service-add">
-        <input
-          value={value}
-          placeholder="New service name"
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              add();
-            }
-          }}
-        />
-        <button type="button" onClick={add} disabled={!value.trim()}>
-          + Add service
-        </button>
-      </div>
-    </div>
-  );
+  return <EditableList items={services} onChange={onChange} placeholder="Add a service" label={`visit ${quarter}`} />;
 }
 
-function EditableList({items,onChange,placeholder}:{items:string[];onChange:(items:string[])=>void;placeholder:string}) {
+function EditableList({items,onChange,placeholder,label=""}:{items:string[];onChange:(items:string[])=>void;placeholder:string;label?:string}) {
   const [value,setValue]=useState("");
   const add=()=>{const next=value.trim();if(!next||items.some(item=>item.toLowerCase()===next.toLowerCase()))return;onChange([...items,next]);setValue("")};
   const edit=(index:number,next:string)=>onChange(items.map((item,i)=>i===index?next:item));
-  return <div className="template-service-editor"><div className="template-service-list editable-template-list">{items.map((item,index)=><div key={index}><input aria-label={`Edit ${item}`} value={item} onChange={e=>edit(index,e.target.value)} onBlur={e=>edit(index,e.target.value.trim())}/><button type="button" onClick={()=>onChange(items.filter((_,i)=>i!==index))}>Remove</button></div>)}{!items.length&&<small>Nothing added yet.</small>}</div><div className="template-service-add"><input value={value} placeholder={placeholder} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add()}}}/><button type="button" disabled={!value.trim()} onClick={add}>+ Add</button></div></div>
+  return <div className="ds-edit-list">
+    {items.map((item,index)=><div className="ds-edit-row" key={index}><input aria-label={`Edit ${item}`} value={item} onChange={e=>edit(index,e.target.value)} onBlur={e=>onChange(items.map((x,i)=>i===index?e.target.value.trim():x).filter(Boolean))}/><button type="button" className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label={`Remove ${item}${label?` from ${label}`:""}`} onClick={()=>onChange(items.filter((_,i)=>i!==index))}><Icon name="close" size={14}/></button></div>)}
+    {!items.length&&<p className="ds-note" style={{padding:"6px 2px"}}>Nothing added yet.</p>}
+    <div className="ds-edit-add"><input value={value} placeholder={placeholder} aria-label={placeholder} onChange={e=>setValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add()}}}/><button type="button" className="ds-btn ds-btn-sm" disabled={!value.trim()} onClick={add}><Icon name="plus" size={14}/>Add</button></div>
+  </div>
 }
 
 export default function TemplateSettings({
@@ -160,180 +108,68 @@ export default function TemplateSettings({
   };
   if (!form)
     return (
-      <section className="template-settings">
-        <p className="eyebrow">COMPANY TEMPLATE</p>
-        <h1>{error || "Loading starter template…"}</h1>
-      </section>
+      <section className="ds-card"><div className="ds-empty-state">{error || "Loading your template…"}</div></section>
     );
+  const labels = form.visit_services?._labels || ["Q1", "Q2", "Q3", "Q4"];
   return (
-    <section className="template-settings">
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">REWASH CLUB · COMPANY TEMPLATE</p>
-          <h1>Build your service-plan playbook.</h1>
-          <p>
-            Changes update future agreements and every open member visit.
-            Completed visit history stays intact.
-          </p>
+    <form className="ds-stack" onSubmit={save}>
+      <p className="ds-note">This is the starting point for every new {programName} agreement. Saving updates open member visits too. Completed visits stay as they were.</p>
+      <section className="ds-card">
+        <div className="ds-card-head"><h2>Visits</h2><span className="ds-card-meta">Four visits a year, with the services done on each</span>
+          <div className="ds-card-actions"><button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => set("visit_services", { ...form.visit_services, _labels: ["Q1", "Q2", "Q3", "Q4"] })}>Reset labels to Q1–Q4</button></div>
         </div>
-        <span className="saas-badge">{programName.toUpperCase()}</span>
-      </div>
-      <form onSubmit={save}>
-        <div className="template-grid">
-          <article>
-            <p>01 · QUARTERLY VISITS</p>
-            <h2>Visit names and services</h2>
-            <div className="template-schedule-labels">
-              <div>
-                <b>Schedule labels</b>
-                <small>
-                  Optional: keep Q1–Q4 or use names such as Spring, Summer,
-                  Fall, and Winter.
-                </small>
-              </div>
-              {[0, 1, 2, 3].map((index) => (
-                <label key={index}>
-                  Visit {index + 1}
-                  <input
-                    value={
-                      form.visit_services?._labels?.[index] || `Q${index + 1}`
-                    }
-                    onChange={(e) => {
-                      const labels = [
-                        ...(form.visit_services?._labels || [
-                          "Q1",
-                          "Q2",
-                          "Q3",
-                          "Q4",
-                        ]),
-                      ];
-                      labels[index] = e.target.value;
-                      set("visit_services", {
-                        ...form.visit_services,
-                        _labels: labels,
-                      });
-                    }}
-                  />
-                </label>
-              ))}
-              <button
-                type="button"
-                onClick={() =>
-                  set("visit_services", {
-                    ...form.visit_services,
-                    _labels: ["Q1", "Q2", "Q3", "Q4"],
-                  })
-                }
-              >
-                Reset to Q1–Q4
-              </button>
-            </div>
-            {[0, 1, 2, 3].map((index) => {
-              const quarter = String(index + 1),
-                label = form.visit_services?._labels?.[index] || `Q${quarter}`;
-              return (
-                <div className="template-visit" key={quarter}>
-                  <label>
-                    {label} visit title
-                    <input
-                      value={form.visit_titles?.[index] || ""}
-                      onChange={(e) => {
-                        const next = [...(form.visit_titles || [])];
-                        next[index] = e.target.value;
-                        set("visit_titles", next);
-                      }}
-                    />
+        <div className="ds-card-body ds-visit-cols">
+          {[0, 1, 2, 3].map((index) => {
+            const quarter = String(index + 1);
+            return (
+              <div className="ds-visit-col" key={quarter}>
+                <div className="ds-form-grid" style={{ gridTemplateColumns: "88px 1fr" }}>
+                  <label className="ds-field">Label
+                    <input value={labels[index] || `Q${quarter}`} onChange={(e) => { const next = [...labels]; next[index] = e.target.value; set("visit_services", { ...form.visit_services, _labels: next }); }} />
                   </label>
-                  <label>
-                    Included services{" "}
-                    <small>Add or remove services for {label}</small>
-                    <QuarterServices
-                      quarter={index + 1}
-                      services={form.visit_services?.[quarter] || []}
-                      onChange={(services) =>
-                        set("visit_services", {
-                          ...form.visit_services,
-                          [quarter]: services,
-                        })
-                      }
-                    />
+                  <label className="ds-field">Visit title
+                    <input value={form.visit_titles?.[index] || ""} onChange={(e) => { const next = [...(form.visit_titles || [])]; next[index] = e.target.value; set("visit_titles", next); }} />
                   </label>
                 </div>
-              );
-            })}
-          </article>
-          <article>
-            <p>02 · MEMBER BENEFITS</p>
-            <h2>Touch-ups and rewards</h2>
-            <div className="template-pair">
-              <label>
-                Touch-ups per month
-                <input
-                  type="number"
-                  min="0"
-                  max="12"
-                  value={form.touchup_limit_per_month}
-                  onChange={(e) =>
-                    set("touchup_limit_per_month", Number(e.target.value))
-                  }
-                />
-              </label>
-              <label>
-                Time allowance (minutes)
-                <input
-                  type="number"
-                  min="15"
-                  max="480"
-                  step="15"
-                  value={form.touchup_duration_minutes}
-                  onChange={(e) =>
-                    set("touchup_duration_minutes", Number(e.target.value))
-                  }
-                />
-              </label>
-            </div>
-            <label>
-              Included benefits
-              <EditableList items={form.included_benefits || []} onChange={items=>set("included_benefits",items)} placeholder="New member benefit" />
-            </label>
-            <label>
-              Rewards
-              <EditableList items={form.rewards || []} onChange={items=>set("rewards",items)} placeholder="New member reward" />
-            </label>
-          </article>
-          <article>
-            <p>03 · AGREEMENT</p>
-            <h2>Default customer terms</h2>
-            <label>
-              Agreement terms
-              <textarea
-                rows={16}
-                value={form.agreement_terms || ""}
-                onChange={(e) => set("agreement_terms", e.target.value)}
-              />
-            </label>
-          </article>
-          <article>
-            <p>04 · PROPERTY HEALTH</p>
-            <h2>Assessment categories</h2>
-            <label>
-              Six member-facing areas <small>{(form.health_categories || []).length} of 6 added</small>
-              <EditableList items={form.health_categories || []} onChange={items=>set("health_categories",items.slice(0,6))} placeholder={(form.health_categories || []).length>=6?"Remove an area before adding another":"New assessment area"} />
-            </label>
-            <div className="template-note">
-              Keep six categories so the overall property score remains an even
-              average.
-            </div>
-          </article>
+                <div className="ds-field" style={{ marginTop: 12 }}>Services
+                  <QuarterServices quarter={index + 1} services={form.visit_services?.[quarter] || []} onChange={(services) => set("visit_services", { ...form.visit_services, [quarter]: services })} />
+                </div>
+              </div>
+            );
+          })}
         </div>
-        {error && <div className="auth-error">{error}</div>}
-        <div className="template-save">
-          <span>Changes update open visits and member-facing profiles.</span>
-          <button className="primary" disabled={saving}>
-            {saving ? "Saving template…" : "Save company template"}
-          </button>
+      </section>
+      <div className="ds-grid-2">
+        <section className="ds-card">
+          <div className="ds-card-head"><h2>Member benefits</h2></div>
+          <div className="ds-card-body">
+            <div className="ds-form-grid">
+              <label className="ds-field">Touch-ups per month<input type="number" min="0" max="12" value={form.touchup_limit_per_month} onChange={(e) => set("touchup_limit_per_month", Number(e.target.value))} /></label>
+              <label className="ds-field">Time per touch-up (minutes)<input type="number" min="15" max="480" step="15" value={form.touchup_duration_minutes} onChange={(e) => set("touchup_duration_minutes", Number(e.target.value))} /></label>
+            </div>
+            <div className="ds-field" style={{ marginTop: 16 }}>Included benefits<EditableList items={form.included_benefits || []} onChange={(items) => set("included_benefits", items)} placeholder="Add a benefit" /></div>
+            <div className="ds-field" style={{ marginTop: 16 }}>Rewards<EditableList items={form.rewards || []} onChange={(items) => set("rewards", items)} placeholder="Add a reward" /></div>
+          </div>
+        </section>
+        <div className="ds-stack">
+          <section className="ds-card">
+            <div className="ds-card-head"><h2>Home health areas</h2><span className="ds-card-meta">{(form.health_categories || []).length} of 6</span></div>
+            <div className="ds-card-body">
+              <EditableList items={form.health_categories || []} onChange={(items) => set("health_categories", items.slice(0, 6))} placeholder={(form.health_categories || []).length >= 6 ? "Remove an area to add another" : "Add an area"} />
+              <p className="ds-note" style={{ marginTop: 10 }}>Keep six areas so the overall score stays an even average.</p>
+            </div>
+          </section>
+          <section className="ds-card">
+            <div className="ds-card-head"><h2>Default agreement terms</h2></div>
+            <div className="ds-card-body"><textarea aria-label="Agreement terms" rows={12} value={form.agreement_terms || ""} onChange={(e) => set("agreement_terms", e.target.value)} /></div>
+          </section>
         </div>
-      </form>
-    </section>
+      </div>
+      {error && <div className="ds-alert-bad">{error}</div>}
+      <div className="ds-card ds-card-foot ds-health-save ds-sticky-save">
+        <span className="ds-note">Saving updates open visits and what members see.</span>
+        <button className="ds-btn ds-btn-primary" disabled={saving}>{saving ? "Saving…" : "Save template"}</button>
+      </div>
+    </form>
   );
 }

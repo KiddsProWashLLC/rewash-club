@@ -1,7 +1,6 @@
 "use client";
-import "./today-operations.css";
-import "./today-operations-undo.css";
-import "./service-plan-custom.css";
+import { Icon } from "./theme/icons";
+import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { careInputToIso, formatCareDateTime } from "./local-date-time-input";
@@ -333,287 +332,201 @@ export default function TodayOperations({
     );
     await load(selected.id);
   };
+  const time = (value?: string) =>
+    value
+      ? formatCareDateTime(value, { hour: "numeric", minute: "2-digit", hour12: true })
+      : "Open";
+  const isToday = day === dateKey(new Date());
   return (
-    <section className="today-page">
-      <div className="today-heading">
-        <div>
-          <p className="eyebrow">FIELD COMMAND CENTER</p>
-          <h1>Today</h1>
-          <p>
-            Run the day from arrival to completed report—without leaving this
-            screen.
-          </p>
-        </div>
-        <div className="today-date-controls">
-          <button
-            onClick={() => setDay(shiftDay(day, -1))}
-            aria-label="Previous day"
-          >
-            ‹
-          </button>
-          <button
-            className="today-date"
-            onClick={() => setDay(dateKey(new Date()))}
-          >
-            <small>{day === dateKey(new Date()) ? "TODAY" : "WORK DAY"}</small>
-            <b>{dateLabel(day)}</b>
-          </button>
-          <button
-            onClick={() => setDay(shiftDay(day, 1))}
-            aria-label="Next day"
-          >
-            ›
-          </button>
-        </div>
-      </div>
-      <div className="today-kpis">
-        <article>
-          <b>{visits.length}</b>
-          <span>Jobs on route</span>
-        </article>
-        <article>
-          <b>{inProgress}</b>
-          <span>Active now</span>
-        </article>
-        <article>
-          <b>{remaining}</b>
-          <span>Still remaining</span>
-        </article>
-        <article className="complete">
-          <b>{completed}</b>
-          <span>Completed</span>
-        </article>
+    <section className="today-page ds-page">
+      <PageHead
+        title={isToday ? "Today" : dateLabel(day)}
+        subtitle={isToday ? dateLabel(day) : "Work day"}
+        actions={
+          <div className="ds-day-picker">
+            <button className="ds-btn ds-btn-sm" onClick={() => setDay(shiftDay(day, -1))} aria-label="Previous day">
+              <Icon name="back" size={16} />
+            </button>
+            <button className="ds-btn ds-btn-sm" disabled={isToday} onClick={() => setDay(dateKey(new Date()))}>
+              Today
+            </button>
+            <button className="ds-btn ds-btn-sm" onClick={() => setDay(shiftDay(day, 1))} aria-label="Next day">
+              <Icon name="chevron" size={16} />
+            </button>
+          </div>
+        }
+      />
+      <div className="ds-stats">
+        <Stat label="Jobs on route" value={visits.length} />
+        <Stat label="Active now" value={inProgress} />
+        <Stat label="Still to do" value={remaining} />
+        <Stat label="Completed" value={completed} tone="ok" sub={visits.length ? `${Math.round((completed / visits.length) * 100)}% of the day` : undefined} />
       </div>
       {loading ? (
-        <div className="today-empty">Preparing the field board…</div>
+        <section className="ds-card"><Empty>Loading the route…</Empty></section>
       ) : !visits.length ? (
-        <div className="today-empty">
-          <i>✓</i>
-          <h2>No jobs scheduled</h2>
-          <p>This day is clear. Schedule a visit or choose another day.</p>
-          <button onClick={() => navigate("Schedule")}>Open Schedule</button>
-        </div>
+        <section className="ds-card">
+          <div className="ds-empty-state">
+            <b style={{ display: "block", color: "var(--ds-ink)", marginBottom: 4 }}>No jobs scheduled</b>
+            This day is clear. Schedule a visit or choose another day.
+            <div style={{ marginTop: 14 }}>
+              <button className="ds-btn" onClick={() => navigate("Schedule")}>Open schedule</button>
+            </div>
+          </div>
+        </section>
       ) : (
-        <div className="today-layout">
-          <aside className="today-route">
-            <header>
-              <span>
-                <p>DAY ROUTE</p>
-                <h2>
-                  {visits.length} job{visits.length === 1 ? "" : "s"}
-                </h2>
+        <div className="ds-split">
+          <section className="ds-card ds-split-list" aria-label="Route">
+            <div className="ds-card-head">
+              <h2>Route</h2>
+              <span className="ds-card-meta">
+                {visits.length} job{visits.length === 1 ? "" : "s"}
               </span>
-              <button onClick={() => navigate("Schedule")}>Calendar</button>
-            </header>
-            {visits.map((visit, index) => (
-              <button
-                key={visit.id}
-                className={`${selectedId === visit.id ? "active" : ""} ${visit.status}`}
-                onClick={() => setSelectedId(visit.id)}
-              >
-                <i>{visit.status === "completed" ? "✓" : index + 1}</i>
-                <span>
-                  <time>
-                    {formatCareDateTime(visit.scheduled_start, {
-                      hour: "numeric",
-                      minute: "2-digit",
-                      hour12: true,
-                    })}
-                  </time>
-                  <b>{memberName(visit)}</b>
-                  <small>
-                    {visit.title} · Year {visit.service_year || 1}, Visit{" "}
-                    {visit.quarter}
-                  </small>
-                  <em>
-                    {visit.properties?.address_line1 || "Property pending"}
-                  </em>
-                </span>
-                <strong>{statusLabel(visit.status)}</strong>
-              </button>
-            ))}
-          </aside>
-          {selected && (
-            <main className="today-job">
-              <header>
-                <div>
-                  <p>SELECTED JOB</p>
-                  <h2>{selected.title}</h2>
-                  <span>
-                    {memberName(selected)} · Year {selected.service_year || 1},
-                    Visit {selected.quarter}
-                  </span>
-                </div>
-                <span className={`today-status ${selected.status}`}>
-                  {statusLabel(selected.status)}
-                </span>
-              </header>
-              <div className="today-job-meta">
-                <article>
-                  <small>ARRIVAL</small>
-                  <b>
-                    {formatCareDateTime(selected.scheduled_start, {
-                      hour: "numeric",
-                      minute: "2-digit",
-                      hour12: true,
-                    })}{" "}
-                    –{" "}
-                    {selected.scheduled_end
-                      ? formatCareDateTime(selected.scheduled_end, {
-                          hour: "numeric",
-                          minute: "2-digit",
-                          hour12: true,
-                        })
-                      : "Open"}
-                  </b>
-                </article>
-                <article>
-                  <small>TECHNICIAN</small>
-                  <b>{selected.technician_name || "Not assigned"}</b>
-                </article>
-                <article>
-                  <small>PROPERTY</small>
-                  <b>{address(selected) || "Property pending"}</b>
-                </article>
+              <div className="ds-card-actions">
+                <button className="ds-link" onClick={() => navigate("Schedule")}>
+                  Calendar <Icon name="chevron" size={14} />
+                </button>
               </div>
-              <div className="today-actions">
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address(selected))}`}
-                  target="_blank"
-                  rel="noreferrer"
+            </div>
+            <div className="ds-list">
+              {visits.map((visit, index) => (
+                <button
+                  key={visit.id}
+                  className={`ds-route-pick ${selectedId === visit.id ? "active" : ""}`}
+                  aria-current={selectedId === visit.id ? "true" : undefined}
+                  onClick={() => setSelectedId(visit.id)}
                 >
-                  ↗ Directions
-                </a>
-                {selected.members?.phone && (
-                  <a href={`tel:${selected.members.phone}`}>Call member</a>
-                )}
-                {["on_the_way", "in_progress", "completed"].includes(
-                  selected.status,
-                ) && (
-                  <button
-                    className="undo"
-                    disabled={working}
-                    onClick={() => setUndoing(true)}
-                  >
-                    ↶ Undo last status
-                  </button>
-                )}
-                {!["on_the_way", "in_progress", "completed"].includes(
-                  selected.status,
-                ) && (
-                  <button
-                    disabled={working}
-                    onClick={() => setStatus("on_the_way")}
-                  >
+                  <span className={`ds-step ${visit.status === "completed" ? "done" : ""}`}>
+                    {visit.status === "completed" ? <Icon name="check" size={14} /> : index + 1}
+                  </span>
+                  <span className="ds-item-body">
+                    <small className="ds-time">{time(visit.scheduled_start)}</small>
+                    <b>{memberName(visit)}</b>
+                    <small>
+                      {visit.title} · {visit.properties?.address_line1 || "Property pending"}
+                    </small>
+                  </span>
+                  <StatusPill status={visit.status} />
+                </button>
+              ))}
+            </div>
+          </section>
+          {selected && (
+            <section className="ds-card ds-split-detail" aria-label="Selected job">
+              <div className="ds-job-head">
+                <div>
+                  <h2>
+                    {memberName(selected)} <span>· {selected.title}</span>
+                  </h2>
+                  <p>
+                    {time(selected.scheduled_start)} – {time(selected.scheduled_end)} ·{" "}
+                    {selected.technician_name || "No technician assigned"}
+                  </p>
+                  <p>{address(selected) || "Property pending"}</p>
+                </div>
+                <StatusPill status={selected.status} />
+              </div>
+              <div className="ds-job-actions">
+                {!["on_the_way", "in_progress", "completed"].includes(selected.status) && (
+                  <button className="ds-btn ds-btn-primary" disabled={working} onClick={() => setStatus("on_the_way")}>
                     On my way
                   </button>
                 )}
                 {selected.status === "on_the_way" && (
-                  <button
-                    disabled={working}
-                    onClick={() => setStatus("in_progress")}
-                  >
+                  <button className="ds-btn ds-btn-primary" disabled={working} onClick={() => setStatus("in_progress")}>
                     Start work
                   </button>
                 )}
                 {selected.status === "in_progress" && (
-                  <button
-                    className="complete"
-                    disabled={working}
-                    onClick={completeJob}
-                  >
-                    Complete job
+                  <button className="ds-btn ds-btn-primary ds-btn-ok" disabled={working} onClick={completeJob}>
+                    <Icon name="check" size={16} /> Complete job
                   </button>
                 )}
-                {selected.status === "completed" &&
-                  !selected.report_published_at && (
-                    <button
-                      className="complete"
-                      disabled={working}
-                      onClick={() => void publishReport()}
-                    >
-                      Publish report to member
-                    </button>
-                  )}
+                {selected.status === "completed" && !selected.report_published_at && (
+                  <button className="ds-btn ds-btn-primary" disabled={working} onClick={() => void publishReport()}>
+                    Publish report to member
+                  </button>
+                )}
+                <a
+                  className="ds-btn"
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address(selected))}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Directions
+                </a>
+                {selected.members?.phone && (
+                  <a className="ds-btn" href={`tel:${selected.members.phone}`}>
+                    Call member
+                  </a>
+                )}
+                {["on_the_way", "in_progress", "completed"].includes(selected.status) && (
+                  <button className="ds-btn ds-btn-ghost" disabled={working} onClick={() => setUndoing(true)}>
+                    Undo last status
+                  </button>
+                )}
               </div>
-              {selected.properties?.access_notes && (
-                <div className="today-access">
-                  <i>⌂</i>
-                  <span>
-                    <b>Property access notes</b>
-                    <p>{selected.properties.access_notes}</p>
-                  </span>
+              {(selected.properties?.access_notes || selected.preparation_instructions) && (
+                <div className="ds-callouts">
+                  {selected.properties?.access_notes && (
+                    <div className="ds-callout">
+                      <Icon name="home" size={16} />
+                      <div>
+                        <b>Access notes</b>
+                        <p>{selected.properties.access_notes}</p>
+                      </div>
+                    </div>
+                  )}
+                  {selected.preparation_instructions && (
+                    <div className="ds-callout">
+                      <Icon name="alert" size={16} />
+                      <div>
+                        <b>Member preparation</b>
+                        <p>{selected.preparation_instructions}</p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
-              {selected.preparation_instructions && (
-                <div className="today-access">
-                  <i>✓</i>
-                  <span>
-                    <b>Member preparation instructions</b>
-                    <p>{selected.preparation_instructions}</p>
-                  </span>
+              <div className="ds-job-section">
+                <div className="ds-job-section-head">
+                  <h3>Checklist</h3>
+                  <span className="ds-card-meta">{progress}% done</span>
                 </div>
-              )}
-              <section className="today-checklist">
-                <header>
-                  <div>
-                    <p>WORK CHECKLIST</p>
-                    <h3>What needs to be done</h3>
-                  </div>
-                  <strong>{progress}%</strong>
-                </header>
-                <div className="today-progress">
+                <div className="ds-progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
                   <i style={{ width: `${progress}%` }} />
                 </div>
-                {[...(selected.visit_services || [])]
-                  .sort(
-                    (a: any, b: any) =>
-                      (a.sort_order || 0) - (b.sort_order || 0),
-                  )
-                  .map((service: any) => (
-                    <div
-                      className={`today-service-row ${service.completed ? "done" : ""}`}
-                      key={service.id}
-                    >
-                      <button
-                        className="today-service-check"
-                        onClick={() => toggleService(service)}
-                      >
-                        <i>{service.completed ? "✓" : ""}</i>
-                        <span>
-                          <b>{service.service_name}</b>
-                          <small>
-                            {service.completed
-                              ? "Completed"
-                              : "Tap when complete"}
-                          </small>
-                        </span>
-                      </button>
-                      {!service.completed && (
+                <div className="ds-task-list">
+                  {[...(selected.visit_services || [])]
+                    .sort((a: any, b: any) => (a.sort_order || 0) - (b.sort_order || 0))
+                    .map((service: any) => (
+                      <div className={`ds-task ${service.completed ? "done" : ""}`} key={service.id}>
                         <button
-                          className="today-service-defer"
-                          onClick={() => setDeferService(service)}
+                          className="ds-task-check"
+                          aria-pressed={service.completed}
+                          onClick={() => toggleService(service)}
                         >
-                          Move to another visit
+                          <span className="ds-tick">{service.completed && <Icon name="check" size={14} />}</span>
+                          <b>{service.service_name}</b>
                         </button>
-                      )}
-                    </div>
-                  ))}
-                {!selected.visit_services?.length && (
-                  <p className="today-no-checklist">
-                    No checklist has been created for this visit.
-                  </p>
-                )}
-              </section>
-              <section className="today-photos">
-                <header>
-                  <div>
-                    <p>FIELD PHOTOS</p>
-                    <h3>Document the work</h3>
-                  </div>
-                  <span>{selected.photos?.length || 0} uploaded</span>
-                </header>
-                <div>
+                        {!service.completed && (
+                          <button className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => setDeferService(service)}>
+                            Move to another visit
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  {!selected.visit_services?.length && (
+                    <p className="ds-note">No checklist has been created for this visit.</p>
+                  )}
+                </div>
+              </div>
+              <div className="ds-job-section">
+                <div className="ds-job-section-head">
+                  <h3>Photos</h3>
+                  <span className="ds-card-meta">{selected.photos?.length || 0} uploaded</span>
+                </div>
+                <div className="ds-photo-row">
                   <select
                     aria-label="Photo type"
                     value={photoStage}
@@ -625,11 +538,12 @@ export default function TodayOperations({
                   </select>
                   <input
                     aria-label="Photo description"
-                    placeholder="Optional note for these photos"
+                    placeholder="Note for these photos (optional)"
                     value={photoNote}
                     onChange={(e) => setPhotoNote(e.target.value)}
                   />
-                  <label className={uploading ? "disabled" : ""}>
+                  <label className={`ds-btn ds-file-btn ${uploading ? "is-disabled" : ""}`}>
+                    <Icon name="photo" size={16} />
                     {uploading ? "Uploading…" : "Add photos"}
                     <input
                       type="file"
@@ -641,45 +555,31 @@ export default function TodayOperations({
                   </label>
                 </div>
                 {selected.photos?.length > 0 && (
-                  <div className="today-photo-tags">
+                  <div className="ds-chips">
                     {selected.photos.map((photo: any) => (
-                      <span key={photo.id}>
-                        <b>{statusLabel(photo.stage)}</b>
-                        {photo.caption}
+                      <span className="ds-chip" key={photo.id}>
+                        <b>{statusLabel(photo.stage)}</b> {photo.caption}
                       </span>
                     ))}
                   </div>
                 )}
-              </section>
-              <footer>
-                <button onClick={() => navigate("Visits")}>
-                  Open full visit report →
+              </div>
+              <div className="ds-card-foot">
+                <span className="ds-card-meta">Notes, recommendations and the full report live in the visit.</span>
+                <button className="ds-btn ds-btn-sm" onClick={() => navigate("Visits")}>
+                  Open full visit
                 </button>
-              </footer>
-            </main>
+              </div>
+            </section>
           )}
         </div>
       )}
       {confirming && selected && (
-        <div className="today-confirm-layer">
-          <button
-            className="today-confirm-backdrop"
-            aria-label="Cancel completion"
-            onClick={() => setConfirming(false)}
-          />
-          <section
-            className="today-confirm"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="unfinished-title"
-          >
-            <div className="today-confirm-icon">!</div>
-            <p>CHECKLIST REVIEW</p>
+        <div className="ds-modal-layer">
+          <button className="ds-modal-backdrop" aria-label="Cancel completion" onClick={() => setConfirming(false)} />
+          <section className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="unfinished-title">
             <h2 id="unfinished-title">Some work is still unchecked</h2>
-            <span>
-              Are you sure you want to complete this job? These services do not
-              appear to be finished:
-            </span>
+            <p>Complete this job anyway? These services aren&apos;t checked off:</p>
             <ul>
               {selected.visit_services
                 .filter((service: any) => !service.completed)
@@ -687,12 +587,12 @@ export default function TodayOperations({
                   <li key={service.id}>{service.service_name}</li>
                 ))}
             </ul>
-            <div>
-              <button onClick={() => setConfirming(false)}>
-                Go back to checklist
+            <div className="ds-form-actions">
+              <button className="ds-btn" onClick={() => setConfirming(false)}>
+                Back to checklist
               </button>
               <button
-                className="danger"
+                className="ds-btn ds-btn-primary"
                 disabled={working}
                 onClick={() => {
                   setConfirming(false);
@@ -706,44 +606,27 @@ export default function TodayOperations({
         </div>
       )}
       {undoing && selected && (
-        <div className="today-confirm-layer">
-          <button
-            className="today-confirm-backdrop"
-            aria-label="Keep current status"
-            onClick={() => setUndoing(false)}
-          />
-          <section
-            className="today-confirm"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="undo-title"
-          >
-            <div className="today-confirm-icon undo-icon">↶</div>
-            <p>REVERSE JOB STATUS</p>
+        <div className="ds-modal-layer">
+          <button className="ds-modal-backdrop" aria-label="Keep current status" onClick={() => setUndoing(false)} />
+          <section className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="undo-title">
             <h2 id="undo-title">
-              Return to{" "}
+              Move back to{" "}
               {selected.status === "completed"
-                ? "Work in Progress"
+                ? "In progress"
                 : selected.status === "in_progress"
-                  ? "On the Way"
+                  ? "On the way"
                   : "Confirmed"}
               ?
             </h2>
-            <span>
-              This corrects the job and member portal status. Any email already
-              delivered cannot be recalled, and no new customer alert will be
-              sent.
-            </span>
-            <div>
-              <button onClick={() => setUndoing(false)}>
+            <p>
+              This corrects the job and the member portal. Emails already sent can&apos;t be recalled, and no new alert goes out.
+            </p>
+            <div className="ds-form-actions">
+              <button className="ds-btn" onClick={() => setUndoing(false)}>
                 Keep current status
               </button>
-              <button
-                className="undo-confirm"
-                disabled={working}
-                onClick={() => void undoStatus()}
-              >
-                {working ? "Reversing…" : "Yes, reverse status"}
+              <button className="ds-btn ds-btn-primary" disabled={working} onClick={() => void undoStatus()}>
+                {working ? "Reversing…" : "Yes, move it back"}
               </button>
             </div>
           </section>

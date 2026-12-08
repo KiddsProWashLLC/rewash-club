@@ -25,6 +25,8 @@ import {
 } from "../tenant-brand";
 import { Icon } from "../theme/icons";
 import "../theme/design-system.css";
+import "../theme/auth.css";
+import { PageHead } from "../theme/ui";
 
 const NAV = [
   ["Getting Started", "Getting started", "start", "Workspace"],
@@ -35,7 +37,7 @@ const NAV = [
   ["Members", "Members", "members", "Customers"],
   ["Agreements", "Agreements", "agreement", "Customers"],
   ["Visits", "Visits & services", "drop", "Customers"],
-  ["Operations", "Touch-ups & rewards", "wrench", "Operations"],
+  ["Operations", "Touch-ups", "wrench", "Operations"],
   ["Home Health", "Home health", "heart", "Operations"],
   ["Settings", "Settings", "settings", "Account"],
 ];
@@ -224,92 +226,62 @@ export default function AdminPage() {
   if (loading || brandLoading) return <Loading brand={brand} />;
   if (!session)
     return (
-      <main className="auth-page">
-        <section className="auth-brand">
-          <div className="rewash-login-mark">RW</div>
-          <div>
-            <small>REWASH CLUB STAFF PORTAL</small>
-            <h1>
-              Take care
-              <br />
-              of every member.
-            </h1>
-            <p>
-              Manage service-plan members, visits, touch-ups, property health,
-              messages, photos, and rewards.
-            </p>
+      <main className="ds-auth">
+        <section className="ds-auth-side">
+          <div className="ds-auth-brand">
+            <b>RW</b>
+            <span><strong>ReWash Club</strong><small>For service companies</small></span>
           </div>
-          <span>✓ Authorized company staff only</span>
+          <div className="ds-auth-pitch">
+            <h1>Run every service plan from one place.</h1>
+            <p>Members, agreements, visits, touch-ups, photos and messages for your whole team.</p>
+          </div>
+          <small className="ds-auth-fine">Company staff only</small>
         </section>
-        <section className="auth-card">
-          <div>
-            <p className="eyebrow">SECURE ADMIN ACCESS</p>
-            <h2>{sent ? "Check your email" : "Company admin sign in"}</h2>
-            <p>
-              {sent
-                ? `We sent a password reset email to ${email}.`
-                : "Use your authorized admin email and password."}
+        <section className="ds-auth-main">
+          <div className="ds-auth-card">
+            <h2>{sent ? "Check your email" : "Sign in to your company"}</h2>
+            <p className="ds-auth-sub">
+              {sent ? `We sent a password reset link to ${email}.` : "Use your admin email and password."}
             </p>
-          </div>
-          {!sent ? (
-            <>
-              <form onSubmit={signIn}>
-                <label>
-                  Admin email address
-                  <input
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Password
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </label>
-                <button>Sign in →</button>
+            {!sent ? (
+              <form onSubmit={signIn} className="ds-auth-form">
+                <label htmlFor="admin-email">Email</label>
+                <input id="admin-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <div className="ds-auth-row"><label htmlFor="admin-password">Password</label><button className="ds-auth-link" type="button" onClick={resetPassword}>Forgot password?</button></div>
+                <input id="admin-password" type="password" required minLength={8} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button className="ds-auth-submit">Sign in</button>
               </form>
-              <button
-                className="text-button"
-                type="button"
-                onClick={resetPassword}
-              >
-                Forgot password?
-              </button>
-            </>
-          ) : (
-            <button className="text-button" onClick={() => setSent(false)}>
-              Use a different email
-            </button>
-          )}
-          {error && <div className="auth-error">{error}</div>}
+            ) : (
+              <button className="ds-auth-secondary" onClick={() => setSent(false)}>Use a different email</button>
+            )}
+            {error && <div className="ds-auth-error">{error}</div>}
+          </div>
         </section>
       </main>
     );
   if (session.user.app_metadata?.role !== "admin")
     return (
-      <main className="not-invited">
-        <img src="/rewash-club-logo.png" alt="" />
-        <h1>Admin access required.</h1>
-        <a href="/">Open member portal</a>
-        <button onClick={() => supabase.auth.signOut()}>Sign out</button>
+      <main className="ds-auth-state">
+        <div className="ds-auth-card">
+          <span className="ds-auth-tag">Admin access needed</span>
+          <h2>This account isn&apos;t a company admin.</h2>
+          <p className="ds-auth-sub">Ask your company owner to invite you, or open the member portal instead.</p>
+          <a className="ds-auth-submit" href="/">Open member portal</a>
+          <button className="ds-auth-secondary" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        </div>
       </main>
     );
   if (!brand.id)
     return error ? (
-      <main className="not-invited">
-        <h1>Your admin workspace couldn&apos;t load.</h1>
-        <p>{error}</p>
-        <button onClick={() => window.location.reload()}>Try again</button>
-        <button onClick={() => supabase.auth.signOut()}>Sign out</button>
+      <main className="ds-auth-state">
+        <div className="ds-auth-card">
+          <span className="ds-auth-tag ds-auth-tag-bad">Couldn&apos;t load</span>
+          <h2>Your workspace didn&apos;t load.</h2>
+          <p className="ds-auth-sub">{error}</p>
+          <button className="ds-auth-submit" onClick={() => window.location.reload()}>Try again</button>
+          <button className="ds-auth-secondary" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        </div>
       </main>
     ) : (
       <Loading brand={brand} />
@@ -323,22 +295,11 @@ export default function AdminPage() {
         showToast={showToast}
       />
     ) : settingsPage === "Price Book" ? (
-      <section className="admin-page price-book-page">
-        <div className="page-title-row">
-          <div>
-            <p className="eyebrow">COMPANY PRICE BOOK</p>
-            <h1>Services & pricing</h1>
-            <p>
-              Create reusable services for visits and customized agreements.
-            </p>
-          </div>
-        </div>
-        <ServiceLibrary
-          organizationId={brand.id}
-          showToast={showToast}
-          onChange={() => {}}
-        />
-      </section>
+      <ServiceLibrary
+        organizationId={brand.id}
+        showToast={showToast}
+        onChange={() => {}}
+      />
     ) : settingsPage === "Communications" ? (
       <CommunicationsSettings
         organizationId={brand.id}
@@ -354,16 +315,22 @@ export default function AdminPage() {
       />
     );
   const settings = (
-    <section className="admin-settings">
-      <div className="settings-tabs" aria-label="Settings sections">
+    <section className="ds-page admin-settings">
+      <PageHead
+        title="Settings"
+        subtitle="Your company, brand, services, templates and messaging."
+      />
+      <div className="ds-tabs" role="tablist" aria-label="Settings sections">
         {[
-          ["Workspace", "Company"],
+          ["Workspace", "Company & brand"],
           ["Templates", "Service templates"],
-          ["Price Book", "Price Book"],
-          ["Communications", "Communications"],
+          ["Price Book", "Services & pricing"],
+          ["Communications", "Messaging"],
         ].map(([route, label]) => (
           <button
             key={route}
+            role="tab"
+            aria-selected={settingsPage === route}
             className={settingsPage === route ? "active" : ""}
             onClick={() => go(route)}
           >
@@ -577,14 +544,12 @@ export default function AdminPage() {
 }
 function Loading({ brand = FALLBACK_BRAND }: { brand?: TenantBrand }) {
   return (
-    <div className="portal-loading">
+    <div className="ds-auth-state ds-loading-screen" role="status">
       {brand.logo_url ? (
-        <img src={brand.logo_url} alt={brand.name} />
-      ) : (
-        <div className="avatar">{initials(brand.name)}</div>
-      )}
-      <span />
-      <p>Preparing {brand.program_name} Admin…</p>
+        <img className="ds-auth-logo" src={brand.logo_url} alt={brand.name} />
+      ) : null}
+      <span className="ds-spinner" />
+      <p>Loading {brand.name || "your workspace"}…</p>
     </div>
   );
 }

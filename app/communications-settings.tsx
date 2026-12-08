@@ -272,15 +272,11 @@ export default function CommunicationsSettings({
   if (loading)
     return <div className="comm-loading">Loading communications setup…</div>;
   return (
-    <section className="admin-page comm-settings">
-      <div className="page-title-row">
-        <div>
-          <p className="eyebrow">BUSINESS TEXTING</p>
-          <h1>Communications</h1>
-          <p>Set up one company number and a shared team inbox.</p>
-        </div>
-        <span className={`comm-state ${ready ? "ready" : ""}`}>
-          {ready ? "● Messaging active" : form.status.replaceAll("_", " ")}
+    <section className="comm-settings ds-comm">
+      <div className="ds-comm-head">
+        <p className="ds-note">Set up one business number and a shared team inbox for texting customers.</p>
+        <span className={`ds-pill ${ready ? "ds-pill-ok" : "ds-pill-warn"}`}>
+          {ready ? "Texting is live" : form.status.replaceAll("_", " ")}
         </span>
       </div>
       <div className="comm-progress">
@@ -305,7 +301,7 @@ export default function CommunicationsSettings({
       <div className="comm-layout">
         <article className="comm-card">
           <header>
-            <p>STEP {step} OF 5</p>
+            <p>Step {step} of 5</p>
             <h2>{STEPS[step - 1]}</h2>
           </header>
           {step === 1 && (
@@ -648,7 +644,7 @@ export default function CommunicationsSettings({
           </footer>
         </article>
         <aside className="comm-summary">
-          <p className="eyebrow">SETUP STATUS</p>
+          <p className="eyebrow">Setup status</p>
           <h2>{ready ? "Ready to text" : "Complete your setup"}</h2>
           <dl>
             <div>
