@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { supabase as db } from "./supabase";
 import { humanize as statusLabel } from "./theme/ui";
+import { alertMember } from "./member-alert";
 
 export const TOUCH_STATUSES = [
   "received",
@@ -78,28 +79,27 @@ export default function TouchupAdminCard({
           : `Touch-up could not be updated: ${error.message}`,
       );
     }
-    let notified = false;
+    let delivery = "";
     if (statusChanged || noteChanged) {
       const body =
         form.status === "paid_service_recommended"
           ? `${touchup.issue_type}: we recommend a paid service for ${money(Number(form.recommended_price))}.`
           : `${touchup.issue_type} is now ${label(form.status)}.`;
-      const { error: noticeError } = await db.from("notifications").insert({
-        member_id: touchup.member_id,
-        title: statusChanged
-          ? `Touch-up ${label(form.status)}`
-          : "Touch-up update from your team",
-        body: form.member_note.trim()
-          ? `${body} ${form.member_note.trim()}`
-          : body,
-        kind: "touchup",
-        target_type: "touchup",
-        target_id: touchup.id,
+      delivery = await alertMember({
+        memberId: touchup.member_id,
+        change: {
+          title: statusChanged
+            ? `Touch-up ${label(form.status)}`
+            : "Touch-up update from your team",
+          body: form.member_note.trim()
+            ? `${body} ${form.member_note.trim()}`
+            : body,
+        },
+        portal: { kind: "touchup", target_type: "touchup", target_id: touchup.id },
       });
-      notified = !noticeError;
     }
     setSaving(false);
-    showToast(notified ? "Touch-up saved and member notified." : "Touch-up saved.");
+    showToast(`Touch-up saved. ${delivery}`.trim());
     onSaved();
   };
   return (

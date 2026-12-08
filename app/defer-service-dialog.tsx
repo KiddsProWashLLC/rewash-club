@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import { formatCareDateTime } from "./local-date-time-input";
 import { Icon } from "./theme/icons";
-import { notifyVisitChange } from "./visit-change-notice";
+import { alertMember } from "./member-alert";
+import { serviceMovedCopy } from "./member-change-copy";
 
 export default function DeferServiceDialog({
   service,
@@ -60,12 +61,18 @@ export default function DeferServiceDialog({
       setSaving(false);
       return showToast(`Service could not be moved: ${error.message}`);
     }
-    const delivery = await notifyVisitChange({
-      kind: "service_moved",
-      visit_id: targetId,
-      service_id: service.id,
-      from_visit_id: sourceVisit.id,
-      reason: reason.trim(),
+    const target = targets.find((v) => v.id === targetId);
+    // defer_visit_service already posts the portal notification.
+    const delivery = await alertMember({
+      memberId: sourceVisit.member_id,
+      change: serviceMovedCopy({
+        serviceName: service.service_name,
+        fromTitle: sourceVisit.title,
+        toTitle: data?.target_title || target?.title || "next visit",
+        toStart: target?.scheduled_start,
+        reason: reason.trim(),
+      }),
+      portal: false,
     });
     setSaving(false);
     showToast(

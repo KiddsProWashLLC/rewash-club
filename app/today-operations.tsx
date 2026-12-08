@@ -236,7 +236,7 @@ export default function TodayOperations({
   const publishReport = async () => {
     if (!selected) return;
     setWorking(true);
-    const { error, noticeFailed } = await publishVisitReport(
+    const { error, delivery } = await publishVisitReport(
       db,
       selected,
       programName,
@@ -252,9 +252,7 @@ export default function TodayOperations({
       ),
     );
     showToast(
-      noticeFailed
-        ? "Report published, but its notification could not be created."
-        : "Service report published to the member.",
+      `Service report published to the member. ${delivery || ""}`.trim(),
     );
   };
   const undoStatus = async () => {
