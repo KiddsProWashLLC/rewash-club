@@ -13,6 +13,7 @@ import { Icon, type IconName } from "./theme/icons";
 import { Stat, StatusPill } from "./theme/ui";
 import type { Session } from "@supabase/supabase-js";
 import { supabase as db } from "./supabase";
+import { currentMembership } from "./plan-helpers";
 const NAV: [string, string, IconName, string][] = [
   ["Dashboard", "Overview", "home", "Your plan"],
   ["Visits", "Visits", "calendar", "Your plan"],
@@ -113,7 +114,7 @@ export default function LiveMemberPortal({
     [panels, setPanels] = useState({ messages: false, notices: false }),
     [planActive, setPlanActive] = useState(false);
   const property = member.properties?.[0],
-    membership = member.memberships?.[0];
+    membership = currentMembership(member.memberships);
   useEffect(() => {
     sessionStorage.setItem(memberPageKey, page);
   }, [memberPageKey, page]);
@@ -656,7 +657,7 @@ function Dashboard({
     }
   };
   const property = member.properties?.[0],
-    membership = member.memberships?.[0],
+    membership = currentMembership(member.memberships),
     services = upcoming?.visit_services || [],
     realVisitCount = visits.length,
     displayedYear =
@@ -1026,7 +1027,7 @@ function TouchUps({ member, requests, reload, show }: any) {
 }
 function Home({ member, visits, touches, go }: any) {
   const p = member.properties?.[0],
-    m = member.memberships?.[0],
+    m = currentMembership(member.memberships),
     [areas, setAreas] = useState<any[]>([]);
   useEffect(() => {
     if (p?.id)
@@ -1118,7 +1119,7 @@ function Home({ member, visits, touches, go }: any) {
   );
 }
 function Rewards({ brand, member, referrals, rewards, show }: any) {
-  const m = member.memberships?.[0],
+  const m = currentMembership(member.memberships),
     link = `${location.origin}/refer/${brand.slug}?ref=${encodeURIComponent(member.member_number)}`,
     birthday = member.birth_month
       ? new Date(2026, member.birth_month - 1).toLocaleDateString("en-US", {

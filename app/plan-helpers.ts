@@ -199,3 +199,38 @@ export function servicesByVisit(schedule: unknown): Record<number, string[]> {
   }
   return out;
 }
+
+// Membership rows carry many other columns the portal reads (plan_name, free_months_earned...).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type MembershipLike = { status?: string | null; started_on?: string | null; created_at?: string | null; [column: string]: any };
+const CLOSED_MEMBERSHIP = ["paused", "cancelled", "canceled", "ended", "expired", "inactive"];
+
+/** The membership the portal should show: an active one first, then the newest. */
+export function currentMembership<T extends MembershipLike>(memberships: T[] | null | undefined): T | undefined {
+  const list = [...(memberships || [])];
+  list.sort((a, b) => String(b.started_on || b.created_at || "").localeCompare(String(a.started_on || a.created_at || "")));
+  return list.find((m) => m.status === "active") || list[0];
+}
+
+/**
+ * Whether a signed-in member gets the portal. Invited and active members do,
+ * unless every membership they have is paused, cancelled or ended.
+ * A missing membership row no longer locks an active member out.
+ */
+export function portalOpen(member: { status?: string | null; memberships?: MembershipLike[] | null }): boolean {
+  if (member.status === "invited") return true;
+  if (member.status !== "active") return false;
+  const list = member.memberships || [];
+  return !list.length || !list.every((m) => CLOSED_MEMBERSHIP.includes(String(m.status || "")));
+}
+
+/** Status words for the closed-portal screen. */
+export function closedReason(member: { status?: string | null; memberships?: MembershipLike[] | null }): string {
+  const status = member.status === "active" ? currentMembership(member.memberships || [])?.status : member.status;
+  return String(status || "inactive").replaceAll("_", " ");
+}
+
+/** An ilike pattern that matches this exact text, ignoring case (escapes % _ and \). */
+export function likeExact(text: string): string {
+  return text.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+}
