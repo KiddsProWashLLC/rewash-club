@@ -1,0 +1,186 @@
+/*
+ * ReWash Club design system: admin shell, shared primitives and dashboard.
+ *
+ * Loaded after every older stylesheet, so it wins where they disagree. Colors
+ * come only from theme/tokens.css. As screens move onto these classes, the old
+ * per-screen patch files can be deleted one by one.
+ */
+
+/* ---------- Base ---------- */
+html:has(.app-shell), body:has(.app-shell) { background: var(--ds-bg) !important; }
+.app-shell, .app-shell button, .app-shell input, .app-shell select, .app-shell textarea { font-family: var(--ds-font) !important; }
+.app-shell { color: var(--ds-ink); -webkit-font-smoothing: antialiased; background: var(--ds-bg) !important; }
+.app-shell :focus-visible { outline: none !important; box-shadow: var(--ds-focus) !important; border-radius: 6px; }
+.ds-icon { flex: none; display: block; }
+
+/* ---------- Shell: sidebar ---------- */
+.app-shell .ds-sidebar {
+  width: 248px !important; background: var(--ds-surface) !important; border-right: 1px solid var(--ds-line) !important;
+  padding: 16px 12px 14px !important; gap: 0 !important; overflow-y: auto; box-shadow: none !important;
+}
+.app-shell .ds-sidebar .ds-brand { display: flex !important; align-items: center; gap: 10px !important; padding: 4px 8px 14px !important; margin: 0 !important; border: 0 !important; flex-direction: row !important; text-align: left !important; }
+.app-shell .ds-sidebar .ds-brand .brand-logo { width: 36px !important; height: 36px !important; object-fit: contain; border-radius: 8px; background: var(--ds-surface-2); flex: none; margin: 0 !important; }
+.app-shell .ds-brand-mark { width: 36px; height: 36px; border-radius: 9px; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; font: 700 14px/1 var(--ds-font); flex: none; }
+.app-shell .ds-sidebar .ds-brand span { min-width: 0; display: block; }
+.app-shell .ds-sidebar .ds-brand strong { display: block; font: 700 15px/1.25 var(--ds-font) !important; letter-spacing: -0.01em !important; color: var(--ds-ink) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-shell .ds-sidebar .ds-brand small { display: block; font: 500 12px/1.3 var(--ds-font) !important; letter-spacing: 0 !important; color: var(--ds-faint) !important; margin: 2px 0 0 !important; text-transform: none !important; }
+.app-shell .ds-sidebar nav { display: flex !important; flex-direction: column !important; gap: 0 !important; }
+.app-shell .ds-nav-group { display: flex; flex-direction: column; gap: 2px; }
+.app-shell .ds-sidebar .nav-label { font: 600 11px/1 var(--ds-font) !important; letter-spacing: .06em !important; text-transform: uppercase; color: var(--ds-faint) !important; padding: 18px 10px 8px !important; margin: 0 !important; }
+.app-shell .ds-sidebar .nav-item {
+  display: flex !important; align-items: center !important; gap: 10px !important; width: 100%; min-height: 38px !important;
+  padding: 8px 10px !important; margin: 0 !important; border-radius: var(--ds-radius-sm) !important; border: 0 !important;
+  background: transparent !important; color: var(--ds-ink-2) !important; font: 500 14px/1.2 var(--ds-font) !important;
+  box-shadow: none !important; text-align: left; cursor: pointer; transition: background .15s, color .15s;
+}
+.app-shell .ds-sidebar .nav-item:hover { background: #f0f2f5 !important; color: var(--ds-ink) !important; }
+.app-shell .ds-sidebar .nav-item.active, .app-shell .ds-sidebar .nav-item.active:hover {
+  background: var(--brand-50) !important; color: var(--brand-ink) !important; font-weight: 600 !important; box-shadow: none !important;
+}
+.app-shell .ds-sidebar .nav-item .ds-icon { opacity: .9; }
+.app-shell .ds-nav-group:last-child { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ds-line-soft); }
+.app-shell .ds-sidebar .sidebar-bottom { margin-top: auto !important; padding-top: 16px !important; display: flex; flex-direction: column; gap: 6px; }
+.app-shell .ds-sidebar .rewash-console-link { display: flex !important; align-items: center; gap: 8px; padding: 8px 10px !important; border-radius: var(--ds-radius-sm); color: var(--ds-ink-2) !important; font: 500 13px var(--ds-font) !important; background: var(--ds-surface-2) !important; border: 1px solid var(--ds-line) !important; text-decoration: none; }
+.app-shell .ds-sidebar .profile-mini { display: flex !important; align-items: center; gap: 10px; padding: 10px 6px 4px !important; margin: 0 !important; border-top: 1px solid var(--ds-line-soft) !important; }
+.app-shell .ds-sidebar .profile-mini .avatar { width: 32px !important; height: 32px !important; min-width: 32px; border-radius: 50%; background: var(--brand-100) !important; color: var(--brand-ink) !important; font: 700 12px var(--ds-font) !important; display: grid; place-items: center; }
+.app-shell .ds-sidebar .profile-mini span { flex: 1; min-width: 0; }
+.app-shell .ds-sidebar .profile-mini strong { display: block; font: 600 13px/1.3 var(--ds-font) !important; color: var(--ds-ink) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-shell .ds-sidebar .profile-mini small { display: block; font: 400 12px/1.3 var(--ds-font) !important; color: var(--ds-faint) !important; letter-spacing: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-shell .ds-sidebar .profile-mini button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--ds-radius-sm); border: 0; background: transparent; color: var(--ds-faint) !important; cursor: pointer; }
+.app-shell .ds-sidebar .profile-mini button:hover { background: #f0f2f5; color: var(--ds-ink) !important; }
+.app-shell .ds-sidebar .powered-by { display: block; text-align: left !important; padding: 2px 8px 0; font: 500 11px var(--ds-font) !important; letter-spacing: 0 !important; color: var(--ds-faint) !important; text-transform: none !important; margin: 0 !important; }
+.app-shell .admin-mobile-menu-head { display: none !important; }
+
+/* ---------- Shell: content + top bar ---------- */
+.app-shell .content { margin-left: 248px !important; width: calc(100% - 248px) !important; min-width: 0; background: var(--ds-bg); }
+.app-shell .ds-topbar {
+  height: 60px !important; padding: 0 28px !important; background: color-mix(in srgb, #fff 92%, transparent) !important;
+  border-bottom: 1px solid var(--ds-line) !important; display: flex !important; align-items: center !important; gap: 12px !important;
+  justify-content: flex-start !important; box-shadow: none !important;
+}
+.app-shell .ds-topbar .mobile-brand { display: none !important; }
+.app-shell .ds-topbar .admin-menu-button { display: none !important; }
+.app-shell .ds-topbar .top-actions { margin-left: auto; display: flex !important; align-items: center; gap: 8px !important; }
+.app-shell .ds-back { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 6px; border: 0; border-radius: var(--ds-radius-sm); background: transparent; color: var(--ds-ink-2); font: 500 14px var(--ds-font); cursor: pointer; }
+.app-shell .ds-back:hover { background: #f0f2f5; color: var(--ds-ink); }
+.app-shell .page { max-width: 1240px !important; margin: 0 auto !important; padding: 28px 32px 48px !important; }
+
+/* ---------- Primitives ---------- */
+.app-shell .ds-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 14px;
+  border-radius: var(--ds-radius-sm); border: 1px solid #dde1e6; background: #fff; color: var(--ds-ink);
+  font: 600 14px/1 var(--ds-font); cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s;
+}
+.app-shell .ds-btn:hover { background: var(--ds-surface-2); border-color: #cfd5db; }
+.app-shell .ds-btn-primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.app-shell .ds-btn-primary:hover { background: var(--brand-700); border-color: var(--brand-700); }
+.app-shell .ds-link { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; padding: 4px 2px; margin-left: auto; color: var(--brand-ink) !important; font: 600 13px/1.2 var(--ds-font) !important; cursor: pointer; white-space: nowrap; }
+.app-shell .ds-link:hover { text-decoration: underline; }
+.app-shell .ds-card { background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius); box-shadow: var(--ds-shadow); }
+.app-shell .ds-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font: 600 12px/1.35 var(--ds-font); white-space: nowrap; flex: none; }
+.ds-pill-ok { background: var(--ds-ok-bg); color: var(--ds-ok); }
+.ds-pill-warn { background: var(--ds-warn-bg); color: var(--ds-warn); }
+.ds-pill-bad { background: var(--ds-bad-bg); color: var(--ds-bad); }
+.ds-pill-info { background: var(--ds-info-bg); color: var(--ds-info); }
+.ds-pill-idle { background: var(--ds-idle-bg); color: var(--ds-idle); }
+.ds-pill-brand { background: var(--brand-50); color: var(--brand-ink); }
+.ds-tone-ok { color: var(--ds-ok) !important; }
+.ds-tone-bad { color: var(--ds-bad) !important; }
+.app-shell .ds-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.app-shell .ds-chip { font: 500 12px/1.4 var(--ds-font); color: var(--ds-ink-2); background: var(--ds-idle-bg); border-radius: 6px; padding: 2px 8px; }
+.app-shell .ds-count { font: 600 12px var(--ds-font); color: var(--ds-muted); background: var(--ds-idle-bg); border-radius: 999px; padding: 2px 8px; }
+.app-shell .ds-avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--ds-idle-bg); color: var(--ds-ink-2); font: 600 12px var(--ds-font); flex: none; }
+
+/* Toast */
+.app-shell .toast { display: flex !important; align-items: center; gap: 8px; background: var(--ds-ink) !important; color: #fff !important; border-radius: 10px !important; padding: 12px 16px !important; font: 500 14px var(--ds-font) !important; box-shadow: var(--ds-shadow-lg) !important; }
+.app-shell .toast .ds-icon { color: #7ee2a8; }
+
+/* ---------- Dashboard ---------- */
+.ds-dashboard { display: flex; flex-direction: column; gap: 20px; }
+.ds-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.ds-page-head h1 { margin: 0 !important; font: 700 26px/1.2 var(--ds-font) !important; letter-spacing: -0.02em !important; color: var(--ds-ink) !important; }
+.ds-page-head p { margin: 6px 0 0 !important; font: 400 14px/1.5 var(--ds-font) !important; color: var(--ds-muted) !important; }
+.ds-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.ds-kpi {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 16px 18px; cursor: pointer;
+  background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: var(--ds-radius); box-shadow: var(--ds-shadow);
+  font-family: var(--ds-font); color: var(--ds-ink); transition: border-color .15s, box-shadow .15s;
+}
+.ds-kpi:hover { border-color: var(--brand-200); box-shadow: 0 4px 14px rgba(15, 30, 42, .06); }
+.ds-kpi-label { display: flex; align-items: center; gap: 8px; font: 500 13px var(--ds-font); color: var(--ds-muted); }
+.ds-kpi-label .ds-icon { color: var(--brand-ink); }
+.ds-kpi b { font: 700 28px/1.1 var(--ds-font); letter-spacing: -0.02em; }
+.ds-kpi small { font: 400 13px var(--ds-font); color: var(--ds-muted); }
+.ds-columns { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.ds-col-main { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.ds-col-side { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.ds-panel { overflow: hidden; }
+.ds-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 14px 18px; }
+.ds-panel-head h2 { margin: 0 !important; font: 600 16px/1.3 var(--ds-font) !important; color: var(--ds-ink) !important; letter-spacing: 0 !important; }
+.ds-empty { display: flex; align-items: center; gap: 8px; padding: 14px 18px 18px; border-top: 1px solid var(--ds-line-soft); color: var(--ds-muted); font: 400 14px var(--ds-font); }
+.ds-empty .ds-icon { color: var(--ds-ok); }
+.ds-row, .ds-route-row, .ds-msg-row { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--ds-line-soft); min-width: 0; }
+.ds-row-lead { width: 56px; flex: none; font: 600 13px var(--ds-font); color: var(--ds-ink-2); }
+.ds-row-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ds-row-body b, .ds-route-body > b, .ds-msg-row b { font: 600 14px/1.35 var(--ds-font); color: var(--ds-ink); }
+.ds-row-body small, .ds-route-body > small, .ds-msg-row small { font: 400 13px/1.4 var(--ds-font); color: var(--ds-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-route-row { align-items: flex-start; padding: 14px 18px; }
+.ds-route-time { width: 76px; white-space: nowrap; flex: none; font: 600 14px/1.35 var(--ds-font); color: var(--ds-ink); }
+.ds-route-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ds-route-body > b span { font-weight: 400; color: var(--ds-faint); }
+.ds-msg-row { align-items: flex-start; }
+.ds-msg-row > div:last-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ds-msg-row b { display: flex; gap: 8px; }
+.ds-msg-row b span { margin-left: auto; font: 400 12px var(--ds-font); color: var(--ds-faint); white-space: nowrap; }
+
+/* ---------- Phone and tablet ---------- */
+@media (max-width: 900px) {
+  .app-shell .ds-sidebar { display: none !important; }
+  .app-shell .ds-sidebar.mobile-open {
+    display: flex !important; position: fixed !important; inset: 0 auto 0 0 !important; width: min(300px, 86vw) !important;
+    z-index: 102 !important; box-shadow: var(--ds-shadow-lg) !important;
+  }
+  .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head { display: flex !important; align-items: center; justify-content: space-between; padding: 0 4px 8px 8px; font: 600 14px var(--ds-font); color: var(--ds-muted); }
+  .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: transparent; color: var(--ds-ink-2); border-radius: var(--ds-radius-sm); }
+  .app-shell .ds-sidebar.mobile-open .nav-item { min-height: 44px !important; font-size: 15px !important; }
+  .app-shell .content { margin-left: 0 !important; width: 100% !important; }
+  .app-shell .ds-topbar { padding: 0 12px !important; height: 56px !important; gap: 8px !important; }
+  .app-shell .ds-topbar .admin-menu-button { display: grid !important; place-items: center; width: 44px !important; height: 44px !important; border: 0 !important; border-radius: var(--ds-radius-sm) !important; background: transparent !important; color: var(--ds-ink) !important; }
+  .app-shell .ds-topbar .mobile-brand { display: flex !important; align-items: center; gap: 8px; min-width: 0; }
+  .app-shell .ds-topbar .mobile-brand img, .app-shell .ds-topbar .mobile-brand .ds-brand-mark { width: 28px !important; height: 28px !important; border-radius: 7px; object-fit: contain; font-size: 11px; }
+  .app-shell .ds-topbar .mobile-brand strong { font: 600 16px var(--ds-font) !important; color: var(--ds-ink) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-shell .ds-back { display: none; }
+  .app-shell .ds-topbar .top-actions .ds-btn:not(.ds-btn-primary) { display: none; }
+  .app-shell .ds-topbar .top-actions .ds-btn-primary { height: 40px; padding: 0 12px; }
+  .app-shell .page { padding: 20px 16px 40px !important; }
+  .ds-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .ds-kpi { padding: 14px; }
+  .ds-kpi b { font-size: 24px; }
+  .ds-page-head h1 { font-size: 22px !important; }
+}
+
+/* ---------- Bridge for screens not yet rebuilt ----------
+ * Brings older screens' headings, labels and main buttons onto the same type
+ * scale and button style as the new shell. Remove each rule once no screen
+ * needs it. */
+.app-shell .page h1 { font: 700 26px/1.2 var(--ds-font) !important; letter-spacing: -0.02em !important; color: var(--ds-ink) !important; margin: 4px 0 6px !important; }
+.app-shell .page h1 + p, .app-shell .page h1 ~ p:not(.eyebrow) { font-family: var(--ds-font) !important; font-size: 14px !important; line-height: 1.5 !important; color: var(--ds-muted) !important; }
+.app-shell .page .eyebrow { font: 600 12px/1.2 var(--ds-font) !important; letter-spacing: .05em !important; color: var(--ds-faint) !important; }
+.app-shell .page h2 { letter-spacing: -0.01em !important; }
+.app-shell .page button.primary, .app-shell .page .primary:is(button, a) {
+  display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; width: auto !important;
+  min-height: 40px; padding: 0 16px !important; margin: 0 !important; border-radius: var(--ds-radius-sm) !important; border: 0 !important;
+  background: var(--brand) !important; color: var(--on-brand) !important; box-shadow: none !important; transform: none !important;
+  font: 600 14px/1 var(--ds-font) !important; letter-spacing: 0 !important; text-align: center !important;
+}
+.app-shell .page button.primary:hover, .app-shell .page .primary:is(button, a):hover { background: var(--brand-700) !important; }
+.app-shell .page input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]), .app-shell .page select, .app-shell .page textarea {
+  border-radius: var(--ds-radius-sm) !important; border-color: #dde1e6 !important; font-family: var(--ds-font) !important;
+}
+.app-shell .page input:focus, .app-shell .page select:focus, .app-shell .page textarea:focus { border-color: var(--brand) !important; box-shadow: var(--ds-focus) !important; outline: none !important; }
+@media (max-width: 600px) {
+  .ds-route-row { gap: 10px; padding: 12px 14px; }
+  .ds-route-time { width: 58px; font-size: 13px; }
+  .ds-route-body > b span { display: block; }
+  .app-shell .ds-topbar .mobile-brand strong { letter-spacing: 0 !important; }
+}

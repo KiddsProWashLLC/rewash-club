@@ -1,19 +1,19 @@
 .thread-body article {
   border: 1px solid #dce7ea;
   background: #fff;
-  color: #173f49;
-  box-shadow: 0 3px 12px rgba(10, 50, 60, 0.1);
+  color: var(--brand-900);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--brand-900) 10%, transparent);
 }
 
 .thread-body article.inbound {
   border-color: #d4e1e5;
   background: #fff;
-  color: #173f49;
+  color: var(--brand-900);
 }
 
 .thread-body article.outbound {
-  border-color: #087f95;
-  background: #087f95;
+  border-color: var(--brand-700);
+  background: var(--brand-700);
   color: #fff;
 }
 
@@ -28,7 +28,7 @@
 }
 
 .thread-body article.outbound small {
-  color: #d9f4f8;
+  color: var(--brand-50);
 }
 
 .inbox-count {
