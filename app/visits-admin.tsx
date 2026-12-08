@@ -5,6 +5,7 @@ import "./visit-reschedule.css";
 import "./service-plan-custom.css";
 import "./priced-service-add.css";
 import { useEffect, useMemo, useState } from "react";
+import { publishVisitReport, unfinishedServices } from "./visit-report";
 import { supabase as db } from "./supabase";
 import LocalDateTimeInput, {
   formatCareDateTime,
@@ -299,33 +300,25 @@ export default function VisitsAdmin({
   };
   const publish = async () => {
     if (!draft) return;
-    if (draft.status !== "completed")
-      return showToast("Complete the visit before publishing its report.");
-    if (!draft.scheduled_start)
-      return showToast("Add the completed visit date before publishing.");
+    // Unfinished services don't block publishing; the admin confirms, and the
+    // member sees them marked as not completed (or moved, if deferred).
+    const unfinished = unfinishedServices(draft);
     if (
-      !draft.visit_services?.length ||
-      draft.visit_services.some((s: any) => !s.completed)
+      draft.status === "completed" &&
+      unfinished.length &&
+      !window.confirm(
+        `These services are not checked off:\n\n${unfinished.map((s) => `• ${s.service_name}`).join("\n")}\n\nPublish anyway? The member will see them marked "Not completed on this visit". Use "Move" on a service to carry it to the next visit instead.`,
+      )
     )
-      return showToast("Complete every checklist item before publishing.");
-    const { error } = await db
-      .from("visits")
-      .update({
-        report_published_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", draft.id);
-    if (error) return showToast("Report could not be published.");
-    const { error: noticeError } = await db.from("notifications").insert({
-      member_id: draft.member_id,
-      title: `Your ${programName} service report is ready`,
-      body: `View the completed checklist, technician notes, recommendations, and photos for ${draft.title}.`,
-      kind: "visit_report",
-      target_type: "visit",
-      target_id: draft.id,
-    });
+      return;
+    const { error, noticeFailed } = await publishVisitReport(
+      db,
+      draft,
+      programName,
+    );
+    if (error) return showToast(error);
     showToast(
-      noticeError
+      noticeFailed
         ? "Report published, but its notification could not be created."
         : "Service report published to the member.",
     );

@@ -965,6 +965,14 @@ function Visits({
             </span>
           </div>
         </article>
+        {selected.preparation_instructions &&
+          !["completed", "cancelled"].includes(selected.status) && (
+            <article className="live-card">
+              <p>BEFORE YOUR VISIT</p>
+              <h2>How to prepare</h2>
+              <span>{selected.preparation_instructions}</span>
+            </article>
+          )}
         <div className="live-two">
           <article className="live-card">
             <p>SERVICE CHECKLIST</p>
@@ -993,6 +1001,9 @@ function Visits({
                       <small>
                         Moved from an earlier visit: {s.deferred_reason}
                       </small>
+                    )}
+                    {selected.report_published_at && !s.completed && (
+                      <small>Not completed on this visit</small>
                     )}
                   </div>
                 </div>

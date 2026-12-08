@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { careInputToIso, formatCareDateTime } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
+import { publishVisitReport } from "./visit-report";
 
 const EASTERN = "America/New_York";
 const TODAY_WORK_KEY = "rewash:today-work";
@@ -232,6 +233,30 @@ export default function TodayOperations({
     );
     if (unfinished.length) return setConfirming(true);
     void setStatus("completed");
+  };
+  const publishReport = async () => {
+    if (!selected) return;
+    setWorking(true);
+    const { error, noticeFailed } = await publishVisitReport(
+      db,
+      selected,
+      programName,
+    );
+    setWorking(false);
+    if (error) return showToast(error);
+    const publishedAt = new Date().toISOString();
+    setVisits((current) =>
+      current.map((visit) =>
+        visit.id === selected.id
+          ? { ...visit, report_published_at: publishedAt }
+          : visit,
+      ),
+    );
+    showToast(
+      noticeFailed
+        ? "Report published, but its notification could not be created."
+        : "Service report published to the member.",
+    );
   };
   const undoStatus = async () => {
     if (!selected) return;
@@ -500,6 +525,16 @@ export default function TodayOperations({
                     Complete job
                   </button>
                 )}
+                {selected.status === "completed" &&
+                  !selected.report_published_at && (
+                    <button
+                      className="complete"
+                      disabled={working}
+                      onClick={() => void publishReport()}
+                    >
+                      Publish report to member
+                    </button>
+                  )}
               </div>
               {selected.properties?.access_notes && (
                 <div className="today-access">
@@ -507,6 +542,15 @@ export default function TodayOperations({
                   <span>
                     <b>Property access notes</b>
                     <p>{selected.properties.access_notes}</p>
+                  </span>
+                </div>
+              )}
+              {selected.preparation_instructions && (
+                <div className="today-access">
+                  <i>✓</i>
+                  <span>
+                    <b>Member preparation instructions</b>
+                    <p>{selected.preparation_instructions}</p>
                   </span>
                 </div>
               )}
