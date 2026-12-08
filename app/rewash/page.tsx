@@ -2,7 +2,11 @@
 import { useEffect, useState } from "react";
 import { supabase as db } from "../supabase";
 import { useAuthSession } from "../use-auth-session";
+import "../theme/design-system.css";
+import "../theme/auth.css";
 import "./rewash-owner.css";
+import { Icon } from "../theme/icons";
+import { PageHead, Stat } from "../theme/ui";
 const PLATFORM_OWNER_EMAIL = "kiddsprowash@gmail.com";
 type PilotStatus = "invited" | "signed_in" | "setup_started" | "ready";
 type Org = {
@@ -147,20 +151,28 @@ export default function ReWashOwner() {
     setNotice(`${data.company_name} and its workspace data were deleted.`);
     await load();
   };
-  if (loading) return <Center copy="Opening your company console…" />;
+  if (loading)
+    return (
+      <div className="ds-auth-state ds-loading-screen" role="status">
+        <span className="ds-spinner" />
+        <p>Opening your owner console…</p>
+      </div>
+    );
   if (!session)
     return (
       <Center
-        title="Sign in through Kidd’s ProWash Admin first."
+        title="Sign in to the admin first."
+        copy="The owner console uses your ReWash Club admin sign-in."
         link="/admin"
-        linkText="Open admin sign in"
+        linkText="Go to admin sign in"
       />
     );
   if (!authorized)
     return (
       <Center
-        title="Company switching is unavailable."
-        copy="Only the Kidd’s ProWash platform owner can manage pilot companies."
+        tag="No access"
+        title="This console is for the ReWash Club owner."
+        copy="Only the platform owner can add, open, or remove companies."
         action="Sign out"
         onAction={async () => {
           await db.auth.signOut();
@@ -168,257 +180,221 @@ export default function ReWashOwner() {
         }}
       />
     );
+  const signedIn = orgs.filter((org) => ["signed_in", "setup_started", "ready"].includes(org.pilot_status || "")).length,
+    ready = orgs.filter((org) => org.pilot_status === "ready").length;
   return (
-    <main className="rw-owner">
-      <header>
-        <Logo />
-        <div>
-          <span className="rw-live">PILOT CONSOLE</span>
-          <button onClick={() => db.auth.signOut()}>Sign out</button>
+    <main className="app-shell ow">
+      <header className="ow-top">
+        <div className="ow-top-row">
+          <Logo />
+          <span className="ow-top-label">Owner console</span>
+          <button className="ds-btn ds-btn-ghost" onClick={() => db.auth.signOut()}>
+            <Icon name="signout" size={16} /> Sign out
+          </button>
         </div>
       </header>
-      <section className="rw-hero">
-        <div>
-          <p>REWASH CLUB OWNER</p>
-          <h1>
-            Every service-plan business,
-            <br />
-            in one place.
-          </h1>
-          <span>
-            Create an isolated, branded workspace and invite the company owner
-            in minutes.
-          </span>
-        </div>
-        <button onClick={() => setAdding(true)}>+ Add pilot company</button>
-      </section>
-      {notice && <div className="rw-notice">✓ {notice}</div>}
-      {error && <div className="rw-error">{error}</div>}
-      <section className="rw-metrics">
-        <Metric
-          label="COMPANIES"
-          value={String(orgs.length)}
-          copy="Active workspaces"
-        />
-        <Metric
-          label="SIGNED IN"
-          value={String(
-            orgs.filter((org) =>
-              ["signed_in", "setup_started", "ready"].includes(
-                org.pilot_status || "",
-              ),
-            ).length,
-          )}
-          copy="Owners who opened their invite"
-        />
-        <Metric
-          label="READY"
-          value={String(
-            orgs.filter((org) => org.pilot_status === "ready").length,
-          )}
-          copy="Completed setup"
-        />
-      </section>
-      <section className="rw-companies">
-        <div>
-          <p>COMPANY WORKSPACES</p>
-          <h2>Your ReWash Club companies</h2>
-          <span>
-            Pilot status updates after the owner signs in and completes setup.
-          </span>
-        </div>
-        {orgs.map((org) => (
-          <article key={org.id}>
-            <div className="rw-company-mark">
-              {org.name.slice(0, 2).toUpperCase()}
-            </div>
-            <span>
-              <b>{org.name}</b>
-              <small>
-                {org.program_name} · {org.support_email}
-              </small>
-            </span>
-            <PilotState org={org} />
-            <em>
-              {org.subscription_status === "founding"
-                ? "FOUNDING"
-                : "FREE PILOT"}
-            </em>
-            <div className="rw-company-actions">
-              <button
-                disabled={resending === org.id || Boolean(switching)}
-                onClick={() => resend(org)}
-              >
-                {resending === org.id ? "Sending…" : "Send password setup"}
-              </button>
-              <button
-                className="rw-open-workspace"
-                disabled={Boolean(switching)}
-                onClick={() => openWorkspace(org)}
-              >
-                {switching === org.id ? "Opening…" : "Open workspace →"}
-              </button>
-              {org.slug !== "kidds-prowash" &&
-                org.name !== "Kidd's ProWash" && (
-                <button
-                  className="rw-delete-company"
-                  onClick={() => {
-                    setDeleteTarget(org);
-                    setDeleteName("");
-                  }}
-                >
-                  Delete
-                </button>
-              )}
-            </div>
-          </article>
-        ))}
-      </section>
-      {adding && (
-        <div
-          className="rw-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="new-company-title"
-        >
-          <button
-            className="rw-backdrop"
-            aria-label="Close"
-            onClick={() => setAdding(false)}
-          />
-          <form onSubmit={create}>
-            <div>
-              <p>NEW PILOT WORKSPACE</p>
-              <h2 id="new-company-title">Invite another company</h2>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setAdding(false)}
-              >
-                ×
-              </button>
-            </div>
-            <label>
-              Company name
-              <input
-                required
-                value={form.name}
-                onChange={(e) => {
-                  const name = e.target.value;
-                  setForm((x) => ({
-                    ...x,
-                    name,
-                    slug:
-                      x.slug ||
-                      name
-                        .toLowerCase()
-                        .replace(/[^a-z0-9]+/g, "-")
-                        .replace(/^-|-$/g, ""),
-                  }));
-                }}
-                placeholder="ClearView Pressure Washing"
-              />
-            </label>
-            <label>
-              Company URL
-              <input
-                required
-                minLength={3}
-                value={form.slug}
-                onChange={(e) =>
-                  set(
-                    "slug",
-                    e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
-                  )
-                }
-              />
-              <small>/portal/{form.slug || "company-name"}</small>
-            </label>
-            <label>
-              Owner email
-              <input
-                required
-                type="email"
-                value={form.owner_email}
-                onChange={(e) => set("owner_email", e.target.value)}
-                placeholder="owner@company.com"
-              />
-            </label>
-            <label>
-              Service-plan name
-              <input
-                required
-                value={form.program_name}
-                onChange={(e) => set("program_name", e.target.value)}
-                placeholder="Home Protection Plan"
-              />
-            </label>
-            <div className="rw-colors">
-              <label>
-                Primary color
-                <input
-                  type="color"
-                  value={form.primary_color}
-                  onChange={(e) => set("primary_color", e.target.value)}
-                />
-              </label>
-              <label>
-                Accent color
-                <input
-                  type="color"
-                  value={form.accent_color}
-                  onChange={(e) => set("accent_color", e.target.value)}
-                />
-              </label>
-            </div>
-            <aside>
-              <b>What happens next?</b>
-              <span>
-                We create an isolated workspace, apply the branding, and email
-                the owner a secure admin invitation. Billing remains off.
-              </span>
-            </aside>
-            <button disabled={saving}>
-              {saving
-                ? "Creating workspace…"
-                : "Create workspace & send invite"}
+      <div className="page ow-page">
+        <PageHead
+          title="Companies"
+          subtitle="Every company on ReWash Club. Add a company to give it its own branded workspace and send the owner an invite."
+          actions={
+            <button className="ds-btn ds-btn-primary" onClick={() => setAdding(true)}>
+              <Icon name="plus" size={16} /> Add company
             </button>
+          }
+        />
+        {notice && (
+          <div className="ow-notice" role="status">
+            <Icon name="check" size={16} /> {notice}
+          </div>
+        )}
+        {error && <div className="ds-alert-bad">{error}</div>}
+        <div className="ds-stats ow-stats">
+          <Stat label="Companies" value={orgs.length} sub="Workspaces on the platform" />
+          <Stat label="Owners signed in" value={signedIn} sub="Opened their invite" />
+          <Stat label="Ready" value={ready} sub="Finished setup" tone={ready ? "ok" : undefined} />
+        </div>
+        <section className="ds-card">
+          <div className="ds-card-head">
+            <h2>Company workspaces</h2>
+            <span className="ds-card-meta">Status updates after the owner signs in and finishes setup</span>
+          </div>
+          {orgs.length === 0 ? (
+            <div className="ds-empty-state">
+              {error ? "Companies could not be loaded." : "No companies yet. Add your first one to get started."}
+            </div>
+          ) : (
+            <div className="ds-table-wrap">
+              <table className="ds-table ow-table">
+                <thead>
+                  <tr>
+                    <th>Company</th>
+                    <th>Owner setup</th>
+                    <th className="ds-hide-sm">Plan</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {orgs.map((org) => (
+                    <tr key={org.id}>
+                      <td>
+                        <div className="ds-who">
+                          <div className="ds-avatar ow-mark">{org.name.slice(0, 2).toUpperCase()}</div>
+                          <span>
+                            <b>{org.name}</b>
+                            <small>{org.program_name} · {org.support_email}</small>
+                          </span>
+                        </div>
+                      </td>
+                      <td><PilotState org={org} /></td>
+                      <td className="ds-hide-sm">
+                        <span className={`ds-pill ${org.subscription_status === "founding" ? "ds-pill-brand" : "ds-pill-idle"}`}>
+                          {org.subscription_status === "founding" ? "Founding" : "Free pilot"}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="ds-item-actions ow-actions">
+                          <button
+                            className="ds-btn ds-btn-sm"
+                            disabled={resending === org.id || Boolean(switching)}
+                            onClick={() => resend(org)}
+                          >
+                            {resending === org.id ? "Sending…" : "Resend invite"}
+                          </button>
+                          <button
+                            className="ds-btn ds-btn-sm ds-btn-primary"
+                            disabled={Boolean(switching)}
+                            onClick={() => openWorkspace(org)}
+                          >
+                            {switching === org.id ? "Opening…" : "Open workspace"}
+                          </button>
+                          {org.slug !== "kidds-prowash" && org.name !== "Kidd's ProWash" && (
+                            <button
+                              className="ds-btn ds-btn-sm ds-btn-ghost ds-danger-text"
+                              onClick={() => {
+                                setDeleteTarget(org);
+                                setDeleteName("");
+                              }}
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+      {adding && (
+        <div className="ds-modal-layer">
+          <button className="ds-modal-backdrop" aria-label="Close" onClick={() => setAdding(false)} />
+          <form className="ds-modal ds-modal-wide" role="dialog" aria-modal="true" aria-labelledby="new-company-title" onSubmit={create}>
+            <div className="ds-modal-head">
+              <h2 id="new-company-title">Add a company</h2>
+              <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Close" onClick={() => setAdding(false)}>
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <p>We create a separate workspace with their branding and email the owner an invite to the admin.</p>
+            <div className="ds-form-grid">
+              <label className="ds-field wide">
+                Company name
+                <input
+                  required
+                  value={form.name}
+                  onChange={(e) => {
+                    const name = e.target.value;
+                    setForm((x) => ({
+                      ...x,
+                      name,
+                      slug:
+                        x.slug ||
+                        name
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, "-")
+                          .replace(/^-|-$/g, ""),
+                    }));
+                  }}
+                  placeholder="ClearView Pressure Washing"
+                />
+              </label>
+              <label className="ds-field">
+                Company URL
+                <input
+                  required
+                  minLength={3}
+                  value={form.slug}
+                  onChange={(e) => set("slug", e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+                />
+                <small className="ds-help">/portal/{form.slug || "company-name"}</small>
+              </label>
+              <label className="ds-field">
+                Owner email
+                <input
+                  required
+                  type="email"
+                  value={form.owner_email}
+                  onChange={(e) => set("owner_email", e.target.value)}
+                  placeholder="owner@company.com"
+                />
+              </label>
+              <label className="ds-field wide">
+                Service plan name
+                <input
+                  required
+                  value={form.program_name}
+                  onChange={(e) => set("program_name", e.target.value)}
+                  placeholder="Home Protection Plan"
+                />
+              </label>
+              <label className="ds-field">
+                Main color
+                <span className="ds-color">
+                  <input type="color" value={form.primary_color} onChange={(e) => set("primary_color", e.target.value)} />
+                  <input value={form.primary_color} onChange={(e) => set("primary_color", e.target.value)} aria-label="Main color hex" />
+                </span>
+              </label>
+              <label className="ds-field">
+                Accent color
+                <span className="ds-color">
+                  <input type="color" value={form.accent_color} onChange={(e) => set("accent_color", e.target.value)} />
+                  <input value={form.accent_color} onChange={(e) => set("accent_color", e.target.value)} aria-label="Accent color hex" />
+                </span>
+              </label>
+            </div>
+            <div className="ds-quote">
+              <b>What happens next</b>
+              The owner gets an email to set a password. Their workspace starts with your branding choices, and billing stays off.
+            </div>
+            <div className="ds-form-actions">
+              <button type="button" className="ds-btn ds-btn-ghost" onClick={() => setAdding(false)}>Cancel</button>
+              <button className="ds-btn ds-btn-primary" disabled={saving}>
+                {saving ? "Creating workspace…" : "Create and send invite"}
+              </button>
+            </div>
           </form>
         </div>
       )}
+
       {deleteTarget && (
-        <div
-          className="rw-modal rw-delete-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-company-title"
-        >
-          <button
-            className="rw-backdrop"
-            aria-label="Cancel company deletion"
-            onClick={() => setDeleteTarget(null)}
-          />
-          <form onSubmit={removeCompany}>
-            <div>
-              <p>PERMANENT DELETION</p>
+        <div className="ds-modal-layer">
+          <button className="ds-modal-backdrop" aria-label="Cancel company deletion" onClick={() => setDeleteTarget(null)} />
+          <form className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="delete-company-title" onSubmit={removeCompany}>
+            <div className="ds-modal-head">
               <h2 id="delete-company-title">Delete {deleteTarget.name}?</h2>
-              <button
-                type="button"
-                aria-label="Cancel company deletion"
-                onClick={() => setDeleteTarget(null)}
-              >
-                ×
+              <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Cancel company deletion" onClick={() => setDeleteTarget(null)}>
+                <Icon name="close" size={18} />
               </button>
             </div>
-            <aside>
-              <b>This cannot be undone.</b>
-              <span>
-                The company workspace, members, agreements, visits, messages,
-                photos, and other company records will be permanently removed.
-              </span>
-            </aside>
-            <label>
-              Type <strong>{deleteTarget.name}</strong> to confirm
+            <div className="ds-alert-bad ow-delete-warning">
+              <b>This cannot be undone.</b> The workspace and all of its members, agreements, visits, messages, photos, and other records are removed for good.
+            </div>
+            <label className="ds-field">
+              <span>Type <strong>{deleteTarget.name}</strong> to confirm</span>
               <input
                 autoFocus
                 required
@@ -427,37 +403,27 @@ export default function ReWashOwner() {
                 autoComplete="off"
               />
             </label>
-            <div className="rw-delete-actions">
-              <button type="button" onClick={() => setDeleteTarget(null)}>
-                Cancel
-              </button>
+            <div className="ds-form-actions">
+              <button type="button" className="ds-btn ds-btn-ghost" onClick={() => setDeleteTarget(null)}>Cancel</button>
               <button
-                className="rw-confirm-delete"
-                disabled={
-                  deleteName.trim() !== deleteTarget.name ||
-                  deleting === deleteTarget.id
-                }
+                className="ds-btn ds-btn-danger"
+                disabled={deleteName.trim() !== deleteTarget.name || deleting === deleteTarget.id}
               >
-                {deleting === deleteTarget.id
-                  ? "Deleting company…"
-                  : "Permanently delete company"}
+                {deleting === deleteTarget.id ? "Deleting company…" : "Delete company for good"}
               </button>
             </div>
           </form>
         </div>
       )}
+      </div>
     </main>
   );
 }
 function Logo() {
-  return (
-    <div className="rw-logo">
-      <b>ReWash</b>
-      <span>CLUB</span>
-    </div>
-  );
+  return <img className="ow-logo" src="/rewash-club-mark.png" alt="ReWash Club" />;
 }
 function Center({
+  tag,
   title,
   copy,
   link,
@@ -465,6 +431,7 @@ function Center({
   action,
   onAction,
 }: {
+  tag?: string;
   title?: string;
   copy?: string;
   link?: string;
@@ -473,51 +440,35 @@ function Center({
   onAction?: () => void;
 }) {
   return (
-    <main className="rw-center">
-      <Logo />
-      {title && <h1>{title}</h1>}
-      {copy && <p>{copy}</p>}
-      {link && <a href={link}>{linkText}</a>}
-      {action && <button onClick={onAction}>{action}</button>}
+    <main className="ds-auth-state">
+      <div className="ds-auth-card">
+        <img className="ds-auth-logo" src="/rewash-club-mark.png" alt="ReWash Club" />
+        {tag && <span className="ds-auth-tag ds-auth-tag-bad">{tag}</span>}
+        {title && <h2>{title}</h2>}
+        {copy && <p className="ds-auth-sub">{copy}</p>}
+        {link && <a className="ds-auth-submit" href={link}>{linkText}</a>}
+        {action && <button className="ds-auth-submit" onClick={onAction}>{action}</button>}
+      </div>
     </main>
   );
 }
-function Metric({
-  label,
-  value,
-  copy,
-}: {
-  label: string;
-  value: string;
-  copy: string;
-}) {
-  return (
-    <article>
-      <small>{label}</small>
-      <b>{value}</b>
-      <span>{copy}</span>
-    </article>
-  );
-}
 function PilotState({ org }: { org: Org }) {
-  const labels: Record<PilotStatus, string> = {
-    invited: "Invited",
-    signed_in: "Signed in",
-    setup_started: "Setup started",
-    ready: "Ready",
+  const labels: Record<PilotStatus, [string, string]> = {
+    invited: ["Invited", "warn"],
+    signed_in: ["Signed in", "info"],
+    setup_started: ["Setting up", "info"],
+    ready: ["Ready", "ok"],
   };
   const status = org.pilot_status || "invited";
   const detail =
     status === "invited"
-      ? "Waiting for first sign-in"
+      ? "Hasn't signed in yet"
       : org.last_sign_in_at
         ? `Last sign-in ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }).format(new Date(org.last_sign_in_at))}`
-        : "Owner access confirmed";
+        : "Owner has access";
   return (
-    <div className={`rw-pilot-state ${status}`}>
-      <b>
-        <i /> {labels[status]}
-      </b>
+    <div className="ow-state">
+      <span className={`ds-pill ds-pill-${labels[status][1]}`}>{labels[status][0]}</span>
       <small>{detail}</small>
     </div>
   );
