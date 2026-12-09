@@ -5,6 +5,7 @@
 // job is marked done its invoice is drafted (or sent, if auto-send is on).
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
+import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { formatCareDateTime } from "./local-date-time-input";
@@ -43,6 +44,11 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
     [filter, setFilter] = useState<string>("open"),
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null);
+  // A link from another screen opens that exact job.
+  useOpenTarget("Jobs", !loading, (target) => {
+    const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
+    if (row) setEditing(row);
+  });
   const { customers, reload } = useCustomers(organizationId);
   const { settings } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
@@ -319,8 +325,8 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
                 </b>
                 <p>
                   <StatusPill status={invoice.status} />{" "}
-                  <button className="ds-link" onClick={() => navigate("Invoices")}>
-                    Open invoices
+                  <button className="ds-link" onClick={() => openRecord(navigate, { section: "Invoices", recordId: invoice.id })}>
+                    Open invoice
                   </button>
                 </p>
               </div>

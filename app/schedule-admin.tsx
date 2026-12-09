@@ -9,6 +9,7 @@ import { PageHead, Stat, StatusPill, humanize as statusLabel } from "./theme/ui"
 import { Drawer, openReschedule, saveScheduleChange, useScheduleChanged, type ScheduleKind } from "./reschedule";
 import { dayKeyOf, dayLabel, isMissed as missedOn, moveToDay } from "./schedule-helpers";
 import { TechnicianSelect } from "./technicians";
+import { openRecord } from "./admin-links";
 
 const DAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],STATUSES=["unscheduled","scheduled","confirmed","on_the_way","in_progress","completed","cancelled"];
 const TOUCH_WAITING=["received","reviewing","approved"];
@@ -106,12 +107,12 @@ function Queue({tab,setTab,requests,approveRequest,keepDate,missed,undated,touch
 function JobDetail({item,reschedule,startTapMove,navigate}:any){const items=Array.isArray(item.items)?item.items:[];return <div className="ds-drawer-body">
  <div className="ds-drawer-head"><h2>{memberName(item)}</h2><p>One-time job · {item.title}</p><p>{[item.properties?.address_line1,item.properties?.city].filter(Boolean).join(", ")||"Property pending"}</p><p>{item.scheduled_start?`${formatCareDateTime(item.scheduled_start)} ET`:"No date yet"}{item.technician_name?` · ${item.technician_name}`:""}</p><div style={{marginTop:8}}>{isMissed(item)?<StatusPill status="missed" label="Missed" tone="bad"/>:<StatusPill status={item.status}/>}</div></div>
  {items.length>0&&<ul className="rs-job-items">{items.map((i:any)=><li key={i.id||i.name}>{i.name}</li>)}</ul>}
- <div className="rs-detail-actions"><button className="ds-btn ds-btn-primary" onClick={()=>reschedule(item)}>{item.scheduled_start?"Reschedule":"Schedule"}</button>{item.scheduled_start&&<button className="ds-btn" onClick={()=>startTapMove(item)}>Move on calendar</button>}<button className="ds-btn ds-btn-ghost" onClick={()=>navigate("Jobs")}>Open jobs</button></div>
+ <div className="rs-detail-actions"><button className="ds-btn ds-btn-primary" onClick={()=>reschedule(item)}>{item.scheduled_start?"Reschedule":"Schedule"}</button>{item.scheduled_start&&<button className="ds-btn" onClick={()=>startTapMove(item)}>Move on calendar</button>}<button className="ds-btn ds-btn-ghost" onClick={()=>openRecord(navigate,{section:"Jobs",recordId:item.id})}>Open job</button></div>
 </div>}
 function TouchupDetail({item,reschedule,startTapMove,navigate}:any){return <div className="ds-drawer-body">
  <div className="ds-drawer-head"><h2>{memberName(item)}</h2><p>Touch-up · {item.issue_type||"Request"}</p><p>{[item.properties?.address_line1,item.properties?.city].filter(Boolean).join(", ")||"Property pending"}</p><p>{item.scheduled_start?`${formatCareDateTime(item.scheduled_start)} ET`:"No date yet"}{item.assigned_staff_name?` · ${item.assigned_staff_name}`:""}</p><div style={{marginTop:8}}>{isMissed(item)?<StatusPill status="missed" label="Missed" tone="bad"/>:<StatusPill status={item.status}/>}</div></div>
  {item.description&&<p className="ds-note">{item.description}</p>}
- <div className="rs-detail-actions"><button className="ds-btn ds-btn-primary" onClick={()=>reschedule(item)}>Reschedule</button>{item.scheduled_start&&<button className="ds-btn" onClick={()=>startTapMove(item)}>Move on calendar</button>}<button className="ds-btn ds-btn-ghost" onClick={()=>navigate("Operations")}>Open touch-ups</button></div>
+ <div className="rs-detail-actions"><button className="ds-btn ds-btn-primary" onClick={()=>reschedule(item)}>Reschedule</button>{item.scheduled_start&&<button className="ds-btn" onClick={()=>startTapMove(item)}>Move on calendar</button>}<button className="ds-btn ds-btn-ghost" onClick={()=>openRecord(navigate,{section:"Operations",touchupId:item.id,memberId:item.member_id,tab:"Touch-Ups"})}>Open touch-up</button></div>
 </div>}
 function Editor({visit,setVisit,save,saving,navigate,reschedule,startTapMove,organizationId}:any){const services=[...(visit.visit_services||[])].sort((a:any,b:any)=>(a.sort_order||0)-(b.sort_order||0)),shift=(days:number)=>{const move=(value?:string|null)=>value?new Date(new Date(value).getTime()+days*86400000).toISOString():null;setVisit({...visit,scheduled_start:move(visit.scheduled_start),scheduled_end:move(visit.scheduled_end)})};return <div className="ds-drawer-body">
  <div className="ds-drawer-head"><h2>{memberName(visit)}</h2><p>{visit.title} · Year {visit.service_year||1}, visit {visit.quarter}</p><p>{[visit.properties?.address_line1,visit.properties?.city,visit.properties?.state].filter(Boolean).join(", ")||"Property pending"}</p><div style={{marginTop:8}}>{isMissed(visit)?<StatusPill status="missed" label="Missed" tone="bad"/>:<StatusPill status={visit.status}/>}</div></div>
@@ -126,5 +127,5 @@ function Editor({visit,setVisit,save,saving,navigate,reschedule,startTapMove,org
   <label className="ds-field">Status<select value={visit.status||"unscheduled"} onChange={e=>setVisit({...visit,status:e.target.value})}>{STATUSES.map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}</select></label>
   <label className="ds-field">Technician<TechnicianSelect organizationId={organizationId} value={visit.technician_name} onChange={name=>setVisit({...visit,technician_name:name})}/></label>
  </div>
- <div className="ds-form-actions"><button className="ds-btn ds-btn-ghost" onClick={()=>navigate("Visits")}>Edit services</button><button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>{saving?"Saving…":"Save and notify member"}</button></div>
+ <div className="ds-form-actions"><button className="ds-btn ds-btn-ghost" onClick={()=>openRecord(navigate,{section:"Visits",visitId:visit.id,memberId:visit.member_id})}>Edit services</button><button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>{saving?"Saving…":"Save and notify member"}</button></div>
 </div>}

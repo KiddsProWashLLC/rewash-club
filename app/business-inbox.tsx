@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, StatusPill } from "./theme/ui";
+import { useOpenTarget } from "./admin-links";
 
 const fmt = (d: string) => new Date(d).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const initials = (x: any) => (`${x?.members?.first_name?.[0] || x?.contact_name?.[0] || "?"}${x?.members?.last_name?.[0] || ""}`).toUpperCase();
@@ -75,6 +76,16 @@ export default function BusinessInbox({ organizationId, companyName: _companyNam
     setNewOpen(false); setSelectedId(data.id); void loadConversations();
   };
   const start = async () => openMemberConversation(members.find((m) => m.id === newMember));
+  // An alert about a text opens that customer's conversation.
+  useOpenTarget("Inbox", !loading, (target) => {
+    const conversation = conversations.find((c) => c.member_id === target.memberId);
+    if (conversation) setSelectedId(conversation.id);
+    else if (target.memberId) {
+      const member = members.find((m) => m.id === target.memberId);
+      if (member) void openMemberConversation(member);
+      else showToast("That customer has no text conversation yet.");
+    }
+  });
   const chooseConversation = (conversation: any) => conversation.isNew ? void openMemberConversation(conversation.members) : setSelectedId(conversation.id);
 
   const assign = async () => {

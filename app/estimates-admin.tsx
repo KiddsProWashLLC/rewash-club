@@ -6,6 +6,7 @@
 // customer approves one option from a private link.
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
+import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { CARE_TERMS, DEFAULT_BENEFITS } from "./agreement-content";
@@ -63,6 +64,11 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     [filter, setFilter] = useState<string>("all"),
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null);
+  // A link from another screen opens that exact estimate.
+  useOpenTarget("Estimates", !loading, (target) => {
+    const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
+    if (row) setEditing(row);
+  });
   const { customers, reload } = useCustomers(organizationId);
   const { settings } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
@@ -703,12 +709,12 @@ function LockedSummary({ estimate, navigate, onDuplicate }: any) {
           Duplicate as new estimate
         </button>
         {estimate.job_id && (
-          <button className="ds-btn ds-btn-primary" onClick={() => navigate("Jobs")}>
+          <button className="ds-btn ds-btn-primary" onClick={() => openRecord(navigate, { section: "Jobs", recordId: estimate.job_id })}>
             Open job
           </button>
         )}
         {estimate.agreement_id && (
-          <button className="ds-btn ds-btn-primary" onClick={() => navigate("Agreements")}>
+          <button className="ds-btn ds-btn-primary" onClick={() => openRecord(navigate, { section: "Agreements", agreementId: estimate.agreement_id, memberId: estimate.member_id })}>
             Open agreement
           </button>
         )}

@@ -5,6 +5,7 @@
 // payments that Stripe charges automatically are listed on their own tab.
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
+import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { balanceCents, formatMoney, invoiceShownStatus, invoiceTotals } from "../supabase/functions/_shared/sales-math.mjs";
@@ -45,6 +46,11 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
     [filter, setFilter] = useState<string>("unpaid"),
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null);
+  // A link from another screen opens that exact invoice.
+  useOpenTarget("Invoices", !loading, (target) => {
+    const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
+    if (row) setEditing(row);
+  });
   const { customers, reload } = useCustomers(organizationId);
   const { settings } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);

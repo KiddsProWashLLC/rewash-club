@@ -19,6 +19,7 @@ import ServiceMovementHistory from "./service-movement-history";
 import { Icon } from "./theme/icons";
 import { Card, PageHead, StatusPill, humanize as statusLabel } from "./theme/ui";
 import { openReschedule, useScheduleChanged } from "./reschedule";
+import { useOpenTarget } from "./admin-links";
 const STATUSES = [
   "unscheduled",
   "scheduled",
@@ -51,6 +52,7 @@ export default function VisitsAdmin({
   organizationId: string;
 }) {
   const [visits, setVisits] = useState<any[]>([]),
+    [loaded, setLoaded] = useState(false),
     [selectedId, setSelectedId] = useState(
       () => readVisitWork().selectedId || "",
     ),
@@ -133,6 +135,7 @@ export default function VisitsAdmin({
     }
     const list = data || [];
     setVisits(list);
+    setLoaded(true);
     const next = preferredId || selectedId;
     selectVisit(
       list.some((v) => v.id === next) ? next : list[0]?.id || "",
@@ -140,6 +143,13 @@ export default function VisitsAdmin({
     );
   };
   useScheduleChanged(() => void load());
+  // "Open full visit" and "Edit services" links land on that exact visit.
+  useOpenTarget("Visits", loaded, (target) => {
+    setSearch("");
+    if (target.visitId && visits.some((v) => v.id === target.visitId)) return selectVisit(target.visitId);
+    if (target.memberId && visits.some((v) => v.member_id === target.memberId)) return chooseMember(target.memberId);
+    if (target.visitId || target.memberId) showToast("That member has no visits yet. Add them from the member's Visits tab.");
+  });
   useEffect(() => {
     void load();
     db.from("organization_service_catalog")
