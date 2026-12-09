@@ -1,0 +1,719 @@
+"use client";
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
+// Estimates: build an estimate with as many options as you like (each a set
+// of one-time services), plus a service plan option that shows the yearly
+// savings vs booking those services one time. Send it by email/text; the
+// customer approves one option from a private link.
+import { useEffect, useState } from "react";
+import { supabase as db } from "./supabase";
+import { Icon } from "./theme/icons";
+import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
+import { CARE_TERMS, DEFAULT_BENEFITS } from "./agreement-content";
+import {
+  estimateProblem,
+  estimateShownStatus,
+  FREQUENCIES,
+  formatMoney,
+  oneTimeTotals,
+  planTotals,
+  type EstimateOption,
+} from "../supabase/functions/_shared/sales-math.mjs";
+import {
+  addDays,
+  CustomerPicker,
+  ItemsEditor,
+  missingTable,
+  money,
+  NEEDS_SQL,
+  personName,
+  salesCall,
+  SendDialog,
+  shortDate,
+  todayKey,
+  uid,
+  useCatalog,
+  useCustomers,
+  useSalesSettings,
+} from "./sales-shared";
+
+type Props = { organizationId: string; showToast: (s: string) => void; navigate: (s: string) => void; programName?: string };
+
+const FILTERS = [
+  ["all", "All"],
+  ["draft", "Drafts"],
+  ["open", "Waiting"],
+  ["approved", "Approved"],
+  ["declined", "Declined"],
+  ["expired", "Expired"],
+] as const;
+
+/** What an estimate is worth for lists: the chosen option, else the lowest one-time option. */
+export function estimateValue(e: any) {
+  if (e.status === "approved" && e.chosen_total != null) return Number(e.chosen_total);
+  const totals = (e.options || [])
+    .filter((o: any) => o.kind !== "plan")
+    .map((o: any) => oneTimeTotals(o, Number(e.tax_rate || 0)).total / 100);
+  return totals.length ? Math.min(...totals) : 0;
+}
+
+export default function EstimatesAdmin({ organizationId, showToast, navigate, programName = "Service Plan" }: Props) {
+  const [rows, setRows] = useState<any[]>([]),
+    [loading, setLoading] = useState(true),
+    [needsSql, setNeedsSql] = useState(false),
+    [filter, setFilter] = useState<string>("all"),
+    [search, setSearch] = useState(""),
+    [editing, setEditing] = useState<any>(null);
+  const { customers, reload } = useCustomers(organizationId);
+  const { settings } = useSalesSettings(organizationId);
+  const catalog = useCatalog(organizationId);
+  const load = async () => {
+    const { data, error } = await db
+      .from("estimates")
+      .select("*,members(id,first_name,last_name,email,phone),properties(address_line1,city)")
+      .eq("organization_id", organizationId)
+      .order("created_at", { ascending: false });
+    if (missingTable(error)) setNeedsSql(true);
+    else if (error) showToast(`Estimates could not be loaded: ${error.message}`);
+    setRows(data || []);
+    setLoading(false);
+    return data || [];
+  };
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+    const open = sessionStorage.getItem("rewash:new-estimate-member");
+    if (open) {
+      sessionStorage.removeItem("rewash:new-estimate-member");
+      setEditing({ member_id: open });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organizationId]);
+  const today = todayKey();
+  const shown = rows.filter((e) => {
+    const s = estimateShownStatus(e, today);
+    if (filter === "open" && !["sent", "viewed"].includes(s)) return false;
+    if (!["all", "open"].includes(filter) && s !== filter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${e.number} ${e.title} ${personName(e.members)} ${e.properties?.address_line1 || ""}`.toLowerCase().includes(q);
+  });
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const waiting = rows.filter((e) => ["sent", "viewed"].includes(estimateShownStatus(e, today)));
+  const decided = rows.filter((e) => ["approved", "declined"].includes(e.status) && String(e.approved_at || e.declined_at || "").slice(0, 10) >= addDays(today, -90));
+  const won = decided.filter((e) => e.status === "approved");
+  const approvedMonth = rows.filter((e) => e.status === "approved" && String(e.approved_at || "") >= monthStart);
+  if (needsSql)
+    return (
+      <section className="ds-page">
+        <PageHead title="Estimates" />
+        <p className="sales-warn">{NEEDS_SQL}</p>
+      </section>
+    );
+  return (
+    <section className="ds-page sales-page">
+      <PageHead
+        title="Estimates"
+        subtitle="Quote one-time cleanings with as many options as you like, and show what they'd save on a service plan."
+        actions={
+          <button className="ds-btn ds-btn-primary" onClick={() => setEditing({})}>
+            <Icon name="plus" size={16} />
+            New estimate
+          </button>
+        }
+      />
+      <div className="ds-stats">
+        <Stat label="Waiting on customer" value={waiting.length} sub={`${money(waiting.reduce((s, e) => s + estimateValue(e), 0))} open`} onClick={() => setFilter("open")} />
+        <Stat label="Approved this month" value={approvedMonth.length} sub={money(approvedMonth.reduce((s, e) => s + estimateValue(e), 0))} onClick={() => setFilter("approved")} />
+        <Stat label="Close rate (90 days)" value={decided.length ? `${Math.round((won.length / decided.length) * 100)}%` : "—"} sub={`${won.length} of ${decided.length} decided`} />
+        <Stat
+          label="Chose a service plan"
+          value={rows.filter((e) => e.chosen_kind === "plan").length}
+          sub="Estimates that became plans"
+          tone="brand"
+        />
+      </div>
+      <section className="ds-card ds-card-flush">
+        <div className="ds-toolbar">
+          <input className="ds-search" placeholder="Search number, customer or address" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="ds-seg" role="group" aria-label="Filter estimates">
+            {FILTERS.map(([k, label]) => (
+              <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {loading ? (
+          <Empty>Loading estimates…</Empty>
+        ) : shown.length ? (
+          <div className="ds-table-wrap">
+            <table className="ds-table sales-table">
+              <thead>
+                <tr>
+                  <th>Estimate</th>
+                  <th>Customer</th>
+                  <th>Options</th>
+                  <th className="ds-num">Amount</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((e) => {
+                  const s = estimateShownStatus(e, today);
+                  const plan = (e.options || []).find((o: any) => o.kind === "plan");
+                  return (
+                    <tr key={e.id} className="ds-clickable" onClick={() => setEditing(e)}>
+                      <td>
+                        <b>#{e.number}</b>
+                        <span className="ds-cell-sub">{e.title}</span>
+                      </td>
+                      <td>
+                        {personName(e.members)}
+                        <span className="ds-cell-sub">{e.properties?.address_line1 || e.members?.email}</span>
+                      </td>
+                      <td>
+                        {(e.options || []).length} option{(e.options || []).length === 1 ? "" : "s"}
+                        {plan && <span className="ds-cell-sub">Includes a service plan</span>}
+                      </td>
+                      <td className="ds-num">
+                        {e.chosen_kind === "plan" ? `${money(e.chosen_total)}/${FREQUENCIES[(plan?.billing_frequency || "monthly") as "monthly"].label}` : money(estimateValue(e))}
+                        {e.status !== "approved" && (e.options || []).filter((o: any) => o.kind !== "plan").length > 1 && <span className="ds-cell-sub">from</span>}
+                      </td>
+                      <td>
+                        <StatusPill status={s} label={e.chosen_kind === "plan" ? "Chose plan" : undefined} tone={e.chosen_kind === "plan" ? "brand" : undefined} />
+                        <span className="ds-cell-sub">{e.sent_at ? `Sent ${shortDate(e.sent_at)}` : `Created ${shortDate(e.created_at)}`}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty>
+            <b>{rows.length ? "No estimates match." : "No estimates yet"}</b>
+            <br />
+            {rows.length ? "Try another filter." : "Create one for a one-time cleaning. Add options, and a service plan option to show their savings."}
+          </Empty>
+        )}
+      </section>
+      {editing && (
+        <EstimateEditor
+          organizationId={organizationId}
+          programName={programName}
+          initial={editing}
+          customers={customers}
+          reloadCustomers={reload}
+          catalog={catalog}
+          settings={settings}
+          showToast={showToast}
+          navigate={navigate}
+          onSaved={async (id: string) => {
+            const next = await load();
+            const fresh = next.find((x: any) => x.id === id);
+            if (fresh) setEditing(fresh);
+          }}
+          onDuplicate={(copy: any) => setEditing(copy)}
+          onClose={() => {
+            setEditing(null);
+            void load();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+const blankOption = (n: number): EstimateOption => ({ id: uid(), kind: "one_time", name: `Option ${n}`, description: "", recommended: false, items: [], discount: "" });
+
+function EstimateEditor({
+  organizationId,
+  programName,
+  initial,
+  customers,
+  reloadCustomers,
+  catalog,
+  settings,
+  showToast,
+  navigate,
+  onSaved,
+  onDuplicate,
+  onClose,
+}: any) {
+  const locked = ["approved", "declined"].includes(initial.status);
+  const [form, setForm] = useState<any>(() => ({
+    id: initial.id || "",
+    member_id: initial.member_id || "",
+    property_id: initial.property_id || "",
+    title: initial.title || "Estimate",
+    valid_until: initial.valid_until || addDays(todayKey(), settings.estimate_valid_days || 30),
+    message: initial.message ?? settings.estimate_message ?? "",
+    internal_notes: initial.internal_notes || "",
+    tax_rate: initial.tax_rate ?? settings.tax_rate ?? 0,
+    options: initial.options?.length ? initial.options : [blankOption(1)],
+    status: initial.status || "draft",
+  }));
+  const [busy, setBusy] = useState(""),
+    [sending, setSending] = useState(false),
+    [approveFor, setApproveFor] = useState<string>(""),
+    [template, setTemplate] = useState<any>(null);
+  useEffect(() => {
+    db.from("organization_templates")
+      .select("agreement_terms,included_benefits,visit_services")
+      .eq("organization_id", organizationId)
+      .maybeSingle()
+      .then(({ data }) => setTemplate(data || {}));
+  }, [organizationId]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && !sending && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, sending, onClose]);
+  const set = (changes: any) => setForm((f: any) => ({ ...f, ...changes }));
+  const setOption = (id: string, changes: Partial<EstimateOption>) =>
+    set({ options: form.options.map((o: EstimateOption) => (o.id === id ? { ...o, ...changes } : changes.recommended ? { ...o, recommended: false } : o)) });
+  const move = (index: number, by: number) => {
+    const next = [...form.options];
+    const [row] = next.splice(index, 1);
+    next.splice(Math.max(0, Math.min(next.length, index + by)), 0, row);
+    set({ options: next });
+  };
+  const oneTimeOptions = form.options.filter((o: EstimateOption) => o.kind !== "plan");
+  const addPlan = () => {
+    // Start the plan with every service from the one-time options, once a year.
+    const seen = new Map<string, any>();
+    for (const o of oneTimeOptions)
+      for (const i of o.items || [])
+        if (i.name?.trim() && !seen.has(i.name.trim().toLowerCase()))
+          seen.set(i.name.trim().toLowerCase(), { ...i, id: uid(), optional: false, times_per_year: 1 });
+    set({
+      options: [
+        ...form.options,
+        {
+          id: uid(),
+          kind: "plan",
+          name: `${programName}`,
+          description: "Everything below, done for you on a schedule all year.",
+          recommended: false,
+          items: [...seen.values()],
+          billing_frequency: settings.plan_billing_frequency || "monthly",
+          plan_discount_percent: settings.plan_discount_percent,
+          price_override: "",
+          setup_amount: "",
+        },
+      ],
+    });
+  };
+  const customer = customers.find((c: any) => c.id === form.member_id);
+  const planDefaults = () => {
+    const labels = [0, 1, 2, 3].map((i) => template?.visit_services?._labels?.[i]?.trim() || `Q${i + 1}`);
+    return {
+      title: `${programName} Plan`,
+      terms: template?.agreement_terms || CARE_TERMS.map((x, i) => `${i + 1}. ${x[0]} — ${x[1]}`).join("\n\n"),
+      included_benefits: template?.included_benefits || DEFAULT_BENEFITS,
+      terms_version: "2026.1",
+      visit_labels: labels,
+    };
+  };
+  const save = async (quiet = false): Promise<string> => {
+    if (!form.member_id) {
+      showToast("Choose a customer first.");
+      return "";
+    }
+    setBusy("save");
+    const row = {
+      organization_id: organizationId,
+      member_id: form.member_id,
+      property_id: form.property_id || customer?.properties?.[0]?.id || null,
+      title: String(form.title || "").trim() || "Estimate",
+      valid_until: form.valid_until || null,
+      message: String(form.message || "").trim() || null,
+      internal_notes: String(form.internal_notes || "").trim() || null,
+      tax_rate: Number(form.tax_rate) || 0,
+      options: form.options,
+      plan_defaults: form.options.some((o: EstimateOption) => o.kind === "plan") ? planDefaults() : null,
+    };
+    const { data, error } = form.id
+      ? await db.from("estimates").update(row).eq("id", form.id).select("id").single()
+      : await db.from("estimates").insert(row).select("id").single();
+    setBusy("");
+    if (error || !data) {
+      showToast(`The estimate could not be saved: ${error?.message || "unknown error"}`);
+      return "";
+    }
+    set({ id: data.id });
+    if (!quiet) showToast("Estimate saved.");
+    await onSaved(data.id);
+    return data.id;
+  };
+  const problem = estimateProblem(form);
+  const startSend = async () => {
+    if (problem) return showToast(problem);
+    const id = await save(true);
+    if (id) setSending(true);
+  };
+  const remove = async () => {
+    if (!form.id || !window.confirm(`Delete estimate #${initial.number || ""}? This can't be undone.`)) return;
+    const { error } = await db.from("estimates").delete().eq("id", form.id);
+    if (error) return showToast(`It could not be deleted: ${error.message}`);
+    showToast("Estimate deleted.");
+    onClose();
+  };
+  const approve = async () => {
+    const option = form.options.find((o: EstimateOption) => o.id === approveFor);
+    if (!option) return;
+    if (!window.confirm(`Approve "${option.name}" for ${personName(customer)}? ${option.kind === "plan" ? "A service plan agreement will be created for them to sign." : "A one-time job will be created to schedule."}`)) return;
+    const id = await save(true);
+    if (!id) return;
+    setBusy("approve");
+    const { data, error } = await salesCall({ action: "approve_estimate", estimate_id: id, option_id: option.id, optional_ids: [], origin: window.location.origin });
+    setBusy("");
+    if (error) return showToast(error);
+    showToast(data.message);
+    setApproveFor("");
+    await onSaved(id);
+  };
+  const duplicate = () =>
+    onDuplicate({
+      member_id: form.member_id,
+      property_id: form.property_id,
+      title: form.title,
+      message: form.message,
+      tax_rate: form.tax_rate,
+      options: form.options.map((o: EstimateOption) => ({ ...o, id: uid(), items: o.items.map((i) => ({ ...i, id: uid() })) })),
+    });
+  const shown = estimateShownStatus({ ...initial, status: form.status }, todayKey());
+  return (
+    <div className="ds-drawer-layer">
+      <button className="ds-modal-backdrop" aria-label="Close estimate" onClick={() => !busy && onClose()} />
+      <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="estimate-title">
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close estimate" onClick={() => !busy && onClose()}>
+          <Icon name="close" size={18} />
+        </button>
+        <div className="ds-drawer-body">
+          <div className="ds-drawer-head">
+            <StatusPill status={shown} />
+            <h2 id="estimate-title">{initial.number ? `Estimate #${initial.number}` : "New estimate"}</h2>
+            <p>
+              {locked
+                ? initial.status === "approved"
+                  ? `Approved ${shortDate(initial.approved_at)}${initial.signer_name ? ` by ${initial.signer_name}` : ""}.`
+                  : `Declined ${shortDate(initial.declined_at)}${initial.decline_reason ? `: "${initial.decline_reason}"` : "."}`
+                : "Add options for the customer to choose from. They approve one from their private link."}
+            </p>
+          </div>
+
+          {locked ? (
+            <LockedSummary estimate={initial} navigate={navigate} onDuplicate={duplicate} />
+          ) : (
+            <>
+              <h3 className="sales-section">Customer</h3>
+              <CustomerPicker
+                organizationId={organizationId}
+                customers={customers}
+                value={form.member_id}
+                reload={reloadCustomers}
+                showToast={showToast}
+                onChange={(member_id: string, property_id: string) => set({ member_id, property_id })}
+              />
+              <div className="ds-form-grid" style={{ marginTop: 14 }}>
+                <label className="ds-field">
+                  Title
+                  <input value={form.title} onChange={(e) => set({ title: e.target.value })} />
+                </label>
+                <label className="ds-field">
+                  Good until
+                  <input type="date" value={form.valid_until || ""} onChange={(e) => set({ valid_until: e.target.value })} />
+                </label>
+                <label className="ds-field wide">
+                  Note to the customer
+                  <textarea rows={2} value={form.message || ""} onChange={(e) => set({ message: e.target.value })} placeholder="Shown at the top of their estimate" />
+                </label>
+              </div>
+
+              <h3 className="sales-section">Options</h3>
+              <p className="ds-note">The customer picks one. Add as many as you like. Mark one as recommended to highlight it.</p>
+              <div className="sales-options">
+                {form.options.map((o: EstimateOption, index: number) => (
+                  <OptionEditor
+                    key={o.id}
+                    option={o}
+                    index={index}
+                    count={form.options.length}
+                    taxRate={Number(form.tax_rate) || 0}
+                    catalog={catalog}
+                    settings={settings}
+                    oneTimeOptions={oneTimeOptions}
+                    change={(changes: Partial<EstimateOption>) => setOption(o.id, changes)}
+                    move={(by: number) => move(index, by)}
+                    remove={() => set({ options: form.options.filter((x: EstimateOption) => x.id !== o.id) })}
+                    copy={() =>
+                      set({
+                        options: [
+                          ...form.options.slice(0, index + 1),
+                          { ...o, id: uid(), name: `${o.name} (copy)`, recommended: false, items: o.items.map((i) => ({ ...i, id: uid() })) },
+                          ...form.options.slice(index + 1),
+                        ],
+                      })
+                    }
+                  />
+                ))}
+              </div>
+              <div className="sales-add-options">
+                <button className="ds-btn" onClick={() => set({ options: [...form.options, blankOption(oneTimeOptions.length + 1)] })}>
+                  <Icon name="plus" size={16} />
+                  One-time option
+                </button>
+                <button className="ds-btn" onClick={addPlan}>
+                  <Icon name="sparkle" size={16} />
+                  Service plan option
+                </button>
+              </div>
+
+              <div className="ds-form-grid" style={{ marginTop: 18 }}>
+                <label className="ds-field">
+                  Sales tax (%)
+                  <input type="number" min="0" step="0.001" value={form.tax_rate} onChange={(e) => set({ tax_rate: e.target.value })} />
+                  <small>On services marked taxable (one-time options only).</small>
+                </label>
+                <label className="ds-field">
+                  Private note (team only)
+                  <input value={form.internal_notes || ""} onChange={(e) => set({ internal_notes: e.target.value })} />
+                </label>
+              </div>
+
+              {problem && form.member_id && <p className="ds-note sales-problem">Before sending: {problem}</p>}
+              <div className="ds-form-actions sales-actions">
+                {form.id && (
+                  <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={remove} disabled={Boolean(busy)}>
+                    Delete
+                  </button>
+                )}
+                {form.id && (
+                  <button className="ds-btn ds-btn-ghost" onClick={duplicate} disabled={Boolean(busy)}>
+                    Duplicate
+                  </button>
+                )}
+                <span className="sales-spacer" />
+                <button className="ds-btn" onClick={() => void save()} disabled={Boolean(busy)}>
+                  {busy === "save" ? "Saving…" : "Save draft"}
+                </button>
+                <button className="ds-btn ds-btn-primary" onClick={startSend} disabled={Boolean(busy)}>
+                  <Icon name="inbox" size={16} />
+                  {form.status === "draft" ? "Send" : "Resend"}
+                </button>
+              </div>
+              {form.id && (
+                <div className="sales-approve-for">
+                  <span>Customer said yes in person or by phone?</span>
+                  <select aria-label="Option they chose" value={approveFor} onChange={(e) => setApproveFor(e.target.value)}>
+                    <option value="">Pick the option…</option>
+                    {form.options.map((o: EstimateOption) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="ds-btn ds-btn-sm" disabled={!approveFor || Boolean(busy)} onClick={approve}>
+                    {busy === "approve" ? "Approving…" : "Approve for them"}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </aside>
+      {sending && (
+        <SendDialog
+          title={`Send estimate${initial.number ? ` #${initial.number}` : ""}`}
+          customer={customer || initial.members}
+          onClose={() => {
+            setSending(false);
+            void onSaved(form.id);
+          }}
+          send={async (how) => {
+            const { data, error } = await salesCall({ action: "send_estimate", estimate_id: form.id, delivery: how, origin: window.location.origin });
+            if (error) return { error };
+            set({ status: form.status === "draft" ? "sent" : form.status });
+            return data;
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function OptionEditor({ option, index, count, taxRate, catalog, settings, change, move, remove, copy }: any) {
+  const plan = option.kind === "plan";
+  const one = !plan ? oneTimeTotals(option, taxRate, option.items.filter((i: any) => i.optional).map((i: any) => i.id)) : null;
+  const base = !plan ? oneTimeTotals(option, taxRate) : null;
+  const p = plan ? planTotals(option, settings) : null;
+  return (
+    <div className={`sales-option ${plan ? "is-plan" : ""} ${option.recommended ? "is-recommended" : ""}`}>
+      <div className="sales-option-head">
+        <span className="sales-option-kind">{plan ? "Service plan" : `Option ${index + 1}`}</span>
+        <label className="ds-check sales-rec">
+          <input type="checkbox" checked={Boolean(option.recommended)} onChange={(e) => change({ recommended: e.target.checked })} />
+          Recommended
+        </label>
+        <span className="sales-spacer" />
+        <button className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label="Move up" disabled={index === 0} onClick={() => move(-1)}>
+          <Icon name="back" size={14} style={{ transform: "rotate(90deg)" }} />
+        </button>
+        <button className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label="Move down" disabled={index === count - 1} onClick={() => move(1)}>
+          <Icon name="back" size={14} style={{ transform: "rotate(-90deg)" }} />
+        </button>
+        <button className="ds-btn ds-btn-sm ds-btn-ghost" onClick={copy}>
+          Copy
+        </button>
+        <button className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label={`Remove ${option.name}`} onClick={remove}>
+          <Icon name="close" size={16} />
+        </button>
+      </div>
+      <div className="ds-form-grid">
+        <label className="ds-field">
+          Name
+          <input value={option.name} onChange={(e) => change({ name: e.target.value })} placeholder={plan ? "e.g. Year-round care plan" : "e.g. House + driveway"} />
+        </label>
+        <label className="ds-field">
+          Short description
+          <input value={option.description || ""} onChange={(e) => change({ description: e.target.value })} />
+        </label>
+      </div>
+      {plan && <p className="ds-note">Plan visits happen once per season (up to 4 a year). Set how many times a year each service is done.</p>}
+      <ItemsEditor items={option.items} onChange={(items: any) => change({ items })} catalog={catalog} mode={plan ? "plan" : "one_time"} />
+      {plan ? (
+        <>
+          <div className="ds-form-grid ds-form-grid-3 sales-plan-fields">
+            <label className="ds-field">
+              Billed
+              <select value={option.billing_frequency || "monthly"} onChange={(e) => change({ billing_frequency: e.target.value })}>
+                <option value="monthly">Monthly</option>
+                <option value="quarterly">Quarterly</option>
+                <option value="annual">Once a year</option>
+              </select>
+            </label>
+            <label className="ds-field">
+              Plan discount (%)
+              <input type="number" min="0" max="90" value={option.plan_discount_percent ?? ""} placeholder={String(settings.plan_discount_percent)} onChange={(e) => change({ plan_discount_percent: e.target.value })} />
+            </label>
+            <label className="ds-field">
+              Or set the price ($/{FREQUENCIES[(option.billing_frequency || "monthly") as "monthly"].label})
+              <input type="number" min="0" step="0.01" value={option.price_override ?? ""} placeholder={(p!.periodCents / 100).toFixed(2)} onChange={(e) => change({ price_override: e.target.value })} />
+            </label>
+            <label className="ds-field">
+              Sign-up fee ($)
+              <input type="number" min="0" step="0.01" value={option.setup_amount ?? ""} placeholder="None" onChange={(e) => change({ setup_amount: e.target.value })} />
+            </label>
+          </div>
+          <dl className="ds-totals sales-plan-totals">
+            <div>
+              <dt>One-time, all year</dt>
+              <dd>{formatMoney(p!.oneTimeYear)}</dd>
+            </div>
+            <div>
+              <dt>Plan price</dt>
+              <dd>
+                {formatMoney(p!.periodCents)}/{FREQUENCIES[p!.frequency].label}
+              </dd>
+            </div>
+            <div>
+              <dt>Customer saves</dt>
+              <dd className="sales-save">{formatMoney(p!.savingsYear)}/yr</dd>
+            </div>
+          </dl>
+        </>
+      ) : (
+        <>
+          <div className="ds-form-grid sales-plan-fields">
+            <label className="ds-field">
+              Discount ($)
+              <input type="number" min="0" step="0.01" placeholder="None" value={option.discount ?? ""} onChange={(e) => change({ discount: e.target.value })} />
+            </label>
+          </div>
+          <dl className="ds-totals">
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{formatMoney(base!.subtotal)}</dd>
+            </div>
+            {base!.discount > 0 && (
+              <div>
+                <dt>Discount</dt>
+                <dd>−{formatMoney(base!.discount)}</dd>
+              </div>
+            )}
+            {base!.tax > 0 && (
+              <div>
+                <dt>Tax</dt>
+                <dd>{formatMoney(base!.tax)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Total</dt>
+              <dd>{formatMoney(base!.total)}</dd>
+            </div>
+            {one!.total !== base!.total && (
+              <div>
+                <dt>With all add-ons</dt>
+                <dd>{formatMoney(one!.total)}</dd>
+              </div>
+            )}
+          </dl>
+        </>
+      )}
+    </div>
+  );
+}
+
+function LockedSummary({ estimate, navigate, onDuplicate }: any) {
+  const chosen = (estimate.options || []).find((o: any) => o.id === estimate.chosen_option_id);
+  return (
+    <div className="sales-locked">
+      <dl className="ds-kv">
+        <dt>Customer</dt>
+        <dd>{personName(estimate.members)}</dd>
+        {chosen && (
+          <>
+            <dt>Chose</dt>
+            <dd>
+              {chosen.name} · {estimate.chosen_kind === "plan" ? `${money(estimate.chosen_total)} per ${FREQUENCIES[(chosen.billing_frequency || "monthly") as "monthly"].label}` : money(estimate.chosen_total)}
+            </dd>
+          </>
+        )}
+      </dl>
+      <div className="sales-options">
+        {(estimate.options || []).map((o: any) => (
+          <div key={o.id} className={`sales-option is-readonly ${o.id === estimate.chosen_option_id ? "is-chosen" : ""}`}>
+            <div className="sales-option-head">
+              <b>{o.name}</b>
+              {o.id === estimate.chosen_option_id && <StatusPill status="approved" label="Chosen" />}
+            </div>
+            <ul className="sales-readonly-items">
+              {(o.items || []).map((i: any) => (
+                <li key={i.id}>
+                  {i.name}
+                  {o.kind === "plan" ? ` · ${i.times_per_year || 1}× a year` : i.optional ? " · add-on" : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="ds-form-actions">
+        <button className="ds-btn" onClick={onDuplicate}>
+          Duplicate as new estimate
+        </button>
+        {estimate.job_id && (
+          <button className="ds-btn ds-btn-primary" onClick={() => navigate("Jobs")}>
+            Open job
+          </button>
+        )}
+        {estimate.agreement_id && (
+          <button className="ds-btn ds-btn-primary" onClick={() => navigate("Agreements")}>
+            Open agreement
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+

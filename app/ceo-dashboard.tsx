@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, StatusPill } from "./theme/ui";
+import { estimateValue } from "./estimates-admin";
 import "./ceo-dashboard.css";
 
 const TZ = "America/New_York";
@@ -24,12 +25,14 @@ type CardId =
   | "touchups"
   | "upsell"
   | "referrals"
+  | "estimates"
+  | "invoices"
   | "techs";
 
 export const CEO_CARDS: { id: CardId; title: string; help: string }[] = [
   { id: "goals", title: "Goals", help: "Your targets with progress bars and whether you're on pace." },
   { id: "mrr", title: "Monthly recurring revenue", help: "What signed plans bring in per month, with a 6-month trend." },
-  { id: "collected", title: "Money collected", help: "Card payments received through the app, and failed payments." },
+  { id: "collected", title: "Money collected", help: "Plan card payments and paid invoices (card, cash or check marked paid), and failed payments." },
   { id: "past_due", title: "Past-due accounts", help: "Members whose card payment is past due right now." },
   { id: "members", title: "Members", help: "Active members and new signed plans in the period." },
   { id: "churn", title: "Churn", help: "Members who cancelled in the period, as a percent." },
@@ -38,9 +41,15 @@ export const CEO_CARDS: { id: CardId; title: string; help: string }[] = [
   { id: "touchups", title: "Touch-ups", help: "Open touch-up requests and ones finished in the period." },
   { id: "upsell", title: "Paid work recommended", help: "Extra paid services your team recommended and their value." },
   { id: "referrals", title: "Referrals", help: "Referrals that came in and ones you verified." },
+  { id: "estimates", title: "Estimates", help: "One-time estimates sent, your close rate, open value and how many chose a service plan." },
+  { id: "invoices", title: "Invoices", help: "Unpaid and overdue invoices and one-time money collected." },
   { id: "techs", title: "Technician scorecard", help: "Per technician: jobs done, missed, can't-make-it requests and problems flagged." },
 ];
 const DEFAULT_CARDS: CardId[] = CEO_CARDS.map((c) => c.id);
+// Cards added after people may have saved a layout. A saved layout without the
+// marker below gets these turned on once, so new cards aren't hidden.
+const LATER_CARDS: CardId[] = ["estimates", "invoices"];
+const LAYOUT_MARK = "v:sales";
 
 // Metrics a goal can track. "now" metrics are a running total (progress is
 // measured from where you were when the goal was set); "period" metrics count
@@ -114,10 +123,13 @@ type Data = {
   technicians: any[];
   history: any[];
   goals: any[];
+  estimates: any[];
+  invoices: any[];
 };
 const EMPTY: Data = {
   members: [], agreements: [], visits: [], touchups: [], payments: [], billing: [],
   referrals: [], requests: [], problems: [], technicians: [], history: [], goals: [],
+  estimates: [], invoices: [],
 };
 
 export default function CeoDashboard({
@@ -144,7 +156,7 @@ export default function CeoDashboard({
   const load = async () => {
     const org = (q: any) => q.eq("organization_id", organizationId);
     const viaMember = (q: any) => q.eq("members.organization_id", organizationId);
-    const [m, ag, v, t, pay, bill, ref, req, prob, tech, hist, goals, user] = await Promise.all([
+    const [m, ag, v, t, pay, bill, ref, req, prob, tech, hist, goals, est, inv, user] = await Promise.all([
       org(db.from("members").select("id,status,created_at,first_name,last_name")),
       viaMember(
         db
@@ -165,6 +177,8 @@ export default function CeoDashboard({
       org(db.from("technicians").select("id,full_name,active").order("full_name")),
       org(db.from("member_status_history").select("member_id,old_status,new_status,changed_at")),
       org(db.from("business_goals").select("*").is("archived_at", null).order("ends_on")),
+      org(db.from("estimates").select("id,status,sent_at,approved_at,declined_at,valid_until,chosen_kind,chosen_total,options,tax_rate")),
+      org(db.from("invoices").select("id,status,total,amount_paid,due_date,paid_at,issued_on")),
       db.auth.getUser(),
     ]);
     const uid = user.data.user?.id || "";
@@ -183,6 +197,8 @@ export default function CeoDashboard({
       technicians: tech.data || [],
       history: hist.data || [],
       goals: goals.data || [],
+      estimates: est.data || [],
+      invoices: inv.data || [],
     });
     // Which cards this person turned on: saved row first, then this browser.
     let saved: string[] | null = null;
@@ -202,7 +218,10 @@ export default function CeoDashboard({
         saved = null;
       }
     }
-    if (Array.isArray(saved)) setCards(DEFAULT_CARDS.filter((id) => saved!.includes(id)));
+    if (Array.isArray(saved)) {
+      const list = saved.includes(LAYOUT_MARK) ? saved : [...saved, ...LATER_CARDS];
+      setCards(DEFAULT_CARDS.filter((id) => list.includes(id)));
+    }
     setLoading(false);
   };
   useEffect(() => {
@@ -269,12 +288,13 @@ export default function CeoDashboard({
 
   const saveCards = async (next: CardId[]) => {
     setCards(next);
-    localStorage.setItem(localKey, JSON.stringify(next));
+    const stored = [...next, LAYOUT_MARK];
+    localStorage.setItem(localKey, JSON.stringify(stored));
     if (!userId) return;
     const { error } = await db
       .from("business_dashboard_layouts")
       .upsert(
-        { organization_id: organizationId, auth_user_id: userId, cards: next, updated_at: new Date().toISOString() },
+        { organization_id: organizationId, auth_user_id: userId, cards: stored, updated_at: new Date().toISOString() },
         { onConflict: "organization_id,auth_user_id" },
       );
     if (error && !needsSql) showToast(`Your card choices are saved on this device only: ${error.message}`);
@@ -337,6 +357,22 @@ export default function CeoDashboard({
     upsellValue = upsell.reduce((s, x) => s + Number(x.recommended_price || 0), 0),
     refs = data.referrals.filter((x) => inRange(x.created_at)),
     refsVerified = data.referrals.filter((x) => x.status === "verified" && inRange(x.verified_at || x.created_at));
+
+  // ---- Estimates and invoices (one-time work) ----
+  const estSent = data.estimates.filter((e) => inRange(e.sent_at)),
+    estWon = estSent.filter((e) => e.status === "approved").length,
+    estDecided = estSent.filter((e) => ["approved", "declined"].includes(e.status)).length,
+    estOpen = data.estimates.filter(
+      (e) => ["sent", "viewed"].includes(e.status) && (!e.valid_until || e.valid_until >= todayKey),
+    ),
+    estOpenValue = estOpen.reduce((s, e) => s + estimateValue(e), 0),
+    estPlans = data.estimates.filter((e) => e.status === "approved" && e.chosen_kind === "plan" && inRange(e.approved_at)).length,
+    owed = (i: any) => Math.max(0, Number(i.total || 0) - Number(i.amount_paid || 0)),
+    invUnpaid = data.invoices.filter((i) => ["sent", "viewed"].includes(i.status) && owed(i) > 0),
+    invOverdue = invUnpaid.filter((i) => i.due_date && i.due_date < todayKey),
+    invPaid = data.invoices.filter((i) => i.status === "paid" && inRange(i.paid_at)),
+    invPaidValue = invPaid.reduce((s, i) => s + Number(i.amount_paid || i.total || 0), 0),
+    invDrafts = data.invoices.filter((i) => i.status === "draft").length;
 
   // ---- Technician scorecard ----
   const techNames = [
@@ -551,7 +587,7 @@ export default function CeoDashboard({
           </Card>
         )}
         {show("collected") && (
-          <Card title="Money collected" className="ceo-card ceo-wide" meta={`Card payments, ${rangeLabel}`}>
+          <Card title="Money collected" className="ceo-card ceo-wide" meta={`Plan payments and paid invoices, ${rangeLabel}`}>
             <div className="ceo-big">
               <b>{money(collected, true)}</b>
               {delta(collected, collectedPrev, (n) => money(n))}
@@ -562,7 +598,7 @@ export default function CeoDashboard({
                 {failed.length} failed {failed.length === 1 ? "payment" : "payments"} {rangeLabel}.
               </p>
             )}
-            <p className="ceo-note">Cash and check payments aren&apos;t counted here.</p>
+            <p className="ceo-note">Includes invoices you mark paid by cash or check.</p>
           </Card>
         )}
         {show("past_due") && (
@@ -623,6 +659,52 @@ export default function CeoDashboard({
               <div><dt>Of those, signed</dt><dd>{sentSigned}</dd></div>
               <div><dt>Waiting to be signed now</dt><dd>{awaiting}</dd></div>
             </dl>
+          </Card>
+        )}
+        {show("estimates") && (
+          <Card title="Estimates" className="ceo-card">
+            <div className="ceo-big">
+              <b>{estDecided ? pct(estWon / estDecided) : "–"}</b>
+              <small>Close rate on estimates sent {rangeLabel} that got an answer</small>
+            </div>
+            <dl className="ceo-kv">
+              <div><dt>Estimates sent</dt><dd>{estSent.length}</dd></div>
+              <div><dt>Approved</dt><dd>{estWon}</dd></div>
+              <div><dt>Chose a service plan</dt><dd>{estPlans}</dd></div>
+              <div><dt>Waiting on an answer now</dt><dd>{estOpen.length} ({money(estOpenValue)})</dd></div>
+            </dl>
+            {navigate && estOpen.length > 0 && (
+              <button className="ds-btn ds-btn-sm" type="button" onClick={() => navigate("Estimates")}>
+                Open estimates
+              </button>
+            )}
+          </Card>
+        )}
+        {show("invoices") && (
+          <Card title="Invoices" className="ceo-card">
+            <div className="ceo-big">
+              <b className={invOverdue.length ? "ds-tone-bad" : undefined}>
+                {money(invUnpaid.reduce((s, i) => s + owed(i), 0))}
+              </b>
+              <small>
+                Unpaid on {invUnpaid.length} {invUnpaid.length === 1 ? "invoice" : "invoices"}
+              </small>
+            </div>
+            <dl className="ceo-kv">
+              <div>
+                <dt>Overdue</dt>
+                <dd className={invOverdue.length ? "ds-tone-bad" : undefined}>
+                  {invOverdue.length} ({money(invOverdue.reduce((s, i) => s + owed(i), 0))})
+                </dd>
+              </div>
+              <div><dt>One-time money collected {rangeLabel}</dt><dd>{money(invPaidValue)}</dd></div>
+              <div><dt>Drafts not sent yet</dt><dd>{invDrafts}</dd></div>
+            </dl>
+            {navigate && (invUnpaid.length > 0 || invDrafts > 0) && (
+              <button className="ds-btn ds-btn-sm" type="button" onClick={() => navigate("Invoices")}>
+                Open invoices
+              </button>
+            )}
           </Card>
         )}
         {show("visits") && (

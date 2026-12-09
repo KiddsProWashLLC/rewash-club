@@ -7,6 +7,9 @@ import AdminWorkspace from "../admin-workspace";
 import HealthAdmin from "../health-admin";
 import AdminDashboard from "../admin-dashboard";
 import CeoDashboard from "../ceo-dashboard";
+import EstimatesAdmin from "../estimates-admin";
+import JobsAdmin from "../jobs-admin";
+import InvoicesAdmin from "../invoices-admin";
 import VisitsAdmin from "../visits-admin";
 import OperationsAdmin from "../operations-admin";
 import AgreementsAdmin from "../agreements-admin";
@@ -46,6 +49,9 @@ const NAV = [
   ["Members", "Members", "members", "Customers"],
   ["Agreements", "Agreements", "agreement", "Customers"],
   ["Visits", "Visits & services", "drop", "Customers"],
+  ["Estimates", "Estimates", "clipboard", "One-time work"],
+  ["Jobs", "One-time jobs", "briefcase", "One-time work"],
+  ["Invoices", "Invoices", "receipt", "One-time work"],
   ["Operations", "Touch-ups", "wrench", "Operations"],
   ["Home Health", "Home health", "heart", "Operations"],
   ["Settings", "Settings", "settings", "Account"],
@@ -365,7 +371,7 @@ export default function AdminPage() {
         {[
           ["Workspace", "Company & brand"],
           ["Templates", "Service templates"],
-          ["Price Book", "Services & pricing"],
+          ["Price Book", "Price book"],
           ["Communications", "Messaging"],
           ["Team", "Team"],
           ["Notifications", "Notifications"],
@@ -483,6 +489,12 @@ export default function AdminPage() {
         programName={brand.program_name}
         organizationId={brand.id}
       />
+    ) : section === "Estimates" ? (
+      <EstimatesAdmin organizationId={brand.id} showToast={showToast} navigate={go} programName={brand.program_name} />
+    ) : section === "Jobs" ? (
+      <JobsAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
+    ) : section === "Invoices" ? (
+      <InvoicesAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
     ) : section === "Operations" ? (
       <OperationsAdmin
         organizationId={brand.id}

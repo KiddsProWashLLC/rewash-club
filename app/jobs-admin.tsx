@@ -1,0 +1,426 @@
+"use client";
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
+// One-time jobs: from approved estimates, or added by hand. Scheduled with
+// the same Reschedule panel as visits; technicians see them on My day. When a
+// job is marked done its invoice is drafted (or sent, if auto-send is on).
+import { useEffect, useState } from "react";
+import { supabase as db } from "./supabase";
+import { Icon } from "./theme/icons";
+import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
+import { formatCareDateTime } from "./local-date-time-input";
+import { isMissed } from "./schedule-helpers";
+import { openReschedule, useScheduleChanged } from "./reschedule";
+import { TechnicianSelect } from "./technicians";
+import { formatMoney, invoiceTotals } from "../supabase/functions/_shared/sales-math.mjs";
+import {
+  CustomerPicker,
+  ItemsEditor,
+  missingTable,
+  money,
+  NEEDS_SQL,
+  personName,
+  shortDate,
+  useCatalog,
+  useCustomers,
+  useSalesSettings,
+} from "./sales-shared";
+
+type Props = { organizationId: string; showToast: (s: string) => void; navigate: (s: string) => void };
+
+const FILTERS = [
+  ["open", "Open"],
+  ["unscheduled", "Need a date"],
+  ["scheduled", "Scheduled"],
+  ["completed", "Done"],
+  ["cancelled", "Cancelled"],
+  ["all", "All"],
+] as const;
+
+export default function JobsAdmin({ organizationId, showToast, navigate }: Props) {
+  const [rows, setRows] = useState<any[]>([]),
+    [loading, setLoading] = useState(true),
+    [needsSql, setNeedsSql] = useState(false),
+    [filter, setFilter] = useState<string>("open"),
+    [search, setSearch] = useState(""),
+    [editing, setEditing] = useState<any>(null);
+  const { customers, reload } = useCustomers(organizationId);
+  const { settings } = useSalesSettings(organizationId);
+  const catalog = useCatalog(organizationId);
+  const load = async () => {
+    const { data, error } = await db
+      .from("jobs")
+      .select("*,members(id,first_name,last_name,email,phone),properties(address_line1,city),estimates!jobs_estimate_id_fkey(number),invoices(id,number,status,total)")
+      .eq("organization_id", organizationId)
+      .order("created_at", { ascending: false });
+    if (missingTable(error)) setNeedsSql(true);
+    else if (error) showToast(`Jobs could not be loaded: ${error.message}`);
+    setRows(data || []);
+    setLoading(false);
+    return data || [];
+  };
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organizationId]);
+  useScheduleChanged(() => {
+    void load().then((next) => editing?.id && setEditing(next.find((x: any) => x.id === editing.id) || null));
+  });
+  const shown = rows
+    .filter((j) => {
+      if (filter === "open" && ["completed", "cancelled"].includes(j.status)) return false;
+      if (filter === "scheduled" && !["scheduled", "on_the_way", "in_progress"].includes(j.status)) return false;
+      if (!["all", "open", "scheduled"].includes(filter) && j.status !== filter) return false;
+      const q = search.trim().toLowerCase();
+      return !q || `${j.title} ${personName(j.members)} ${j.properties?.address_line1 || ""} ${j.technician_name || ""}`.toLowerCase().includes(q);
+    })
+    .sort((a, b) => String(a.scheduled_start || "9999").localeCompare(String(b.scheduled_start || "9999")));
+  const waiting = rows.filter((j) => j.status === "unscheduled");
+  const upcoming = rows.filter((j) => ["scheduled", "on_the_way", "in_progress"].includes(j.status));
+  const monthStart = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }).slice(0, 7);
+  const doneMonth = rows.filter((j) => j.status === "completed" && String(j.completed_at || "").slice(0, 7) === monthStart);
+  const toInvoice = rows.filter((j) => j.status === "completed" && !(j.invoices || []).some((i: any) => i.status !== "void"));
+  if (needsSql)
+    return (
+      <section className="ds-page">
+        <PageHead title="One-time jobs" />
+        <p className="sales-warn">{NEEDS_SQL}</p>
+      </section>
+    );
+  return (
+    <section className="ds-page sales-page">
+      <PageHead
+        title="One-time jobs"
+        subtitle="Approved estimates land here. Schedule them like any visit; technicians see them on My day."
+        actions={
+          <>
+            <button className="ds-btn" onClick={() => navigate("Estimates")}>
+              Estimates
+            </button>
+            <button className="ds-btn ds-btn-primary" onClick={() => setEditing({ items: [], tax_rate: settings.tax_rate })}>
+              <Icon name="plus" size={16} />
+              New job
+            </button>
+          </>
+        }
+      />
+      <div className="ds-stats">
+        <Stat label="Need a date" value={waiting.length} sub={money(waiting.reduce((s, j) => s + Number(j.total || 0), 0))} tone={waiting.length ? "warn" : undefined} onClick={() => setFilter("unscheduled")} />
+        <Stat label="Scheduled" value={upcoming.length} sub={money(upcoming.reduce((s, j) => s + Number(j.total || 0), 0))} onClick={() => setFilter("scheduled")} />
+        <Stat label="Done this month" value={doneMonth.length} sub={money(doneMonth.reduce((s, j) => s + Number(j.total || 0), 0))} onClick={() => setFilter("completed")} />
+        <Stat label="Done, no invoice" value={toInvoice.length} sub="Mark done drafts one" tone={toInvoice.length ? "warn" : undefined} onClick={() => setFilter("completed")} />
+      </div>
+      <section className="ds-card ds-card-flush">
+        <div className="ds-toolbar">
+          <input className="ds-search" placeholder="Search job, customer, address or technician" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="ds-seg" role="group" aria-label="Filter jobs">
+            {FILTERS.map(([k, label]) => (
+              <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {loading ? (
+          <Empty>Loading jobs…</Empty>
+        ) : shown.length ? (
+          <div className="ds-table-wrap">
+            <table className="ds-table sales-table">
+              <thead>
+                <tr>
+                  <th>Job</th>
+                  <th>Customer</th>
+                  <th>When</th>
+                  <th className="ds-num">Total</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((j) => {
+                  const invoice = (j.invoices || []).find((i: any) => i.status !== "void");
+                  return (
+                    <tr key={j.id} className="ds-clickable" onClick={() => setEditing(j)}>
+                      <td>
+                        <b>{j.title}</b>
+                        <span className="ds-cell-sub">{j.estimates?.number ? `From estimate #${j.estimates.number}` : "Added by hand"}</span>
+                      </td>
+                      <td>
+                        {personName(j.members)}
+                        <span className="ds-cell-sub">{j.properties?.address_line1 || j.members?.email}</span>
+                      </td>
+                      <td>
+                        {j.scheduled_start ? formatCareDateTime(j.scheduled_start, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "No date yet"}
+                        <span className="ds-cell-sub">{j.technician_name || "No technician"}</span>
+                      </td>
+                      <td className="ds-num">
+                        {money(j.total)}
+                        {invoice && <span className="ds-cell-sub">Invoice #{invoice.number}</span>}
+                      </td>
+                      <td>{isMissed(j) ? <StatusPill status="missed" label="Missed" tone="bad" /> : <StatusPill status={j.status} />}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty>
+            <b>{rows.length ? "No jobs match." : "No one-time jobs yet"}</b>
+            <br />
+            {rows.length ? "Try another filter." : "When a customer approves an estimate, the job shows up here waiting for a date."}
+          </Empty>
+        )}
+      </section>
+      {editing && (
+        <JobEditor
+          organizationId={organizationId}
+          initial={editing}
+          customers={customers}
+          reloadCustomers={reload}
+          catalog={catalog}
+          showToast={showToast}
+          navigate={navigate}
+          onSaved={async (id: string) => {
+            const next = await load();
+            const fresh = next.find((x: any) => x.id === id);
+            if (fresh) setEditing(fresh);
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+function JobEditor({ organizationId, initial, customers, reloadCustomers, catalog, showToast, navigate, onSaved, onClose }: any) {
+  const closed = ["completed", "cancelled"].includes(initial.status);
+  const [form, setForm] = useState<any>(() => ({
+    id: initial.id || "",
+    member_id: initial.member_id || "",
+    property_id: initial.property_id || "",
+    title: initial.title || "One-time job",
+    items: initial.items || [],
+    discount: initial.discount || "",
+    tax_rate: initial.tax_rate ?? 0,
+    office_notes: initial.office_notes || "",
+    technician_name: initial.technician_name || "",
+  }));
+  const [busy, setBusy] = useState("");
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+  const set = (changes: any) => setForm((f: any) => ({ ...f, ...changes }));
+  const totals = invoiceTotals(form.items, Number(form.tax_rate) || 0, Number(form.discount) || 0);
+  const customer = customers.find((c: any) => c.id === form.member_id);
+  const invoice = (initial.invoices || []).find((i: any) => i.status !== "void");
+  const save = async (extra: Record<string, unknown> = {}, quiet = false) => {
+    if (!form.member_id) {
+      showToast("Choose a customer first.");
+      return "";
+    }
+    if (!form.items.some((i: any) => String(i.name || "").trim())) {
+      showToast("Add at least one service.");
+      return "";
+    }
+    setBusy("save");
+    const row = {
+      organization_id: organizationId,
+      member_id: form.member_id,
+      property_id: form.property_id || customer?.properties?.[0]?.id || null,
+      title: String(form.title || "").trim() || "One-time job",
+      items: form.items.filter((i: any) => String(i.name || "").trim()).map(({ optional: _o, ...i }: any) => i),
+      discount: totals.discount / 100,
+      tax_rate: Number(form.tax_rate) || 0,
+      total: totals.total / 100,
+      office_notes: String(form.office_notes || "").trim() || null,
+      technician_name: String(form.technician_name || "").trim() || null,
+      ...extra,
+    };
+    const { data, error } = form.id
+      ? await db.from("jobs").update(row).eq("id", form.id).select("id").single()
+      : await db.from("jobs").insert(row).select("id").single();
+    setBusy("");
+    if (error || !data) {
+      showToast(`The job could not be saved: ${error?.message || "unknown error"}`);
+      return "";
+    }
+    set({ id: data.id });
+    if (!quiet) showToast("Job saved.");
+    await onSaved(data.id);
+    return data.id as string;
+  };
+  const schedule = async () => {
+    const id = await save({}, true);
+    if (id) openReschedule({ kind: "job", id });
+  };
+  const markDone = async () => {
+    if (!window.confirm(`Mark "${form.title}" done? ${invoice ? "" : "Its invoice will be drafted from these services."}`)) return;
+    const id = await save({ status: "completed" }, true);
+    if (id) showToast("Job marked done. Its invoice is in Invoices.");
+  };
+  const cancel = async () => {
+    if (!window.confirm(`Cancel "${form.title}"? It comes off the schedule.`)) return;
+    const id = await save({ status: "cancelled" }, true);
+    if (id) showToast("Job cancelled.");
+  };
+  const reopen = async () => {
+    const { error } = await db.from("jobs").update({ status: initial.scheduled_start ? "scheduled" : "unscheduled" }).eq("id", initial.id);
+    if (error) return showToast(`It could not be reopened: ${error.message}`);
+    showToast("Job reopened.");
+    await onSaved(initial.id);
+  };
+  const remove = async () => {
+    if (!form.id || !window.confirm(`Delete "${form.title}"? This can't be undone.`)) return;
+    const { error } = await db.from("jobs").delete().eq("id", form.id);
+    if (error) return showToast(`It could not be deleted: ${error.message}`);
+    showToast("Job deleted.");
+    onClose();
+  };
+  return (
+    <div className="ds-drawer-layer">
+      <button className="ds-modal-backdrop" aria-label="Close job" onClick={() => !busy && onClose()} />
+      <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="job-title">
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close job" onClick={() => !busy && onClose()}>
+          <Icon name="close" size={18} />
+        </button>
+        <div className="ds-drawer-body">
+          <div className="ds-drawer-head">
+            {initial.status && (isMissed(initial) ? <StatusPill status="missed" label="Missed" tone="bad" /> : <StatusPill status={initial.status} />)}
+            <h2 id="job-title">{initial.id ? form.title : "New one-time job"}</h2>
+            <p>
+              {initial.scheduled_start
+                ? `${formatCareDateTime(initial.scheduled_start, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET`
+                : initial.id
+                  ? "No date yet."
+                  : "For work agreed without an estimate."}
+              {initial.completed_at ? ` Done ${shortDate(initial.completed_at)}.` : ""}
+            </p>
+          </div>
+          {initial.id && !closed && (
+            <div className="rs-detail-actions">
+              <button className="ds-btn ds-btn-primary" onClick={schedule} disabled={Boolean(busy)}>
+                <Icon name="calendar" size={16} />
+                {initial.scheduled_start ? "Reschedule" : "Schedule"}
+              </button>
+              <button className="ds-btn" onClick={markDone} disabled={Boolean(busy)}>
+                <Icon name="check" size={16} />
+                Mark done
+              </button>
+            </div>
+          )}
+          {invoice && (
+            <div className="ds-callout sales-callout">
+              <Icon name="agreement" size={16} />
+              <div>
+                <b>
+                  Invoice #{invoice.number} · {money(invoice.total)}
+                </b>
+                <p>
+                  <StatusPill status={invoice.status} />{" "}
+                  <button className="ds-link" onClick={() => navigate("Invoices")}>
+                    Open invoices
+                  </button>
+                </p>
+              </div>
+            </div>
+          )}
+          <h3 className="sales-section">Customer</h3>
+          {closed ? (
+            <p>{personName(initial.members)}</p>
+          ) : (
+            <CustomerPicker
+              organizationId={organizationId}
+              customers={customers}
+              value={form.member_id}
+              reload={reloadCustomers}
+              showToast={showToast}
+              onChange={(member_id: string, property_id: string) => set({ member_id, property_id })}
+            />
+          )}
+          <div className="ds-form-grid" style={{ marginTop: 14 }}>
+            <label className="ds-field">
+              Job name
+              <input value={form.title} disabled={closed} onChange={(e) => set({ title: e.target.value })} />
+            </label>
+            <label className="ds-field">
+              Technician
+              <TechnicianSelect organizationId={organizationId} value={form.technician_name} onChange={(name) => set({ technician_name: name })} />
+            </label>
+            <label className="ds-field wide">
+              Notes for the technician
+              <textarea rows={2} disabled={closed} value={form.office_notes} onChange={(e) => set({ office_notes: e.target.value })} placeholder="Gate code, where to park, what the customer asked for" />
+            </label>
+          </div>
+          <h3 className="sales-section">Services</h3>
+          {closed ? (
+            <ul className="sales-readonly-items">
+              {form.items.map((i: any) => (
+                <li key={i.id || i.name}>{i.name}</li>
+              ))}
+            </ul>
+          ) : (
+            <ItemsEditor items={form.items} onChange={(items) => set({ items })} catalog={catalog} mode="invoice" />
+          )}
+          <div className="ds-form-grid sales-plan-fields">
+            <label className="ds-field">
+              Discount ($)
+              <input type="number" min="0" step="0.01" disabled={closed} value={form.discount} onChange={(e) => set({ discount: e.target.value })} />
+            </label>
+            <label className="ds-field">
+              Sales tax (%)
+              <input type="number" min="0" step="0.001" disabled={closed} value={form.tax_rate} onChange={(e) => set({ tax_rate: e.target.value })} />
+            </label>
+          </div>
+          <dl className="ds-totals">
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{formatMoney(totals.subtotal)}</dd>
+            </div>
+            {totals.tax > 0 && (
+              <div>
+                <dt>Tax</dt>
+                <dd>{formatMoney(totals.tax)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Total</dt>
+              <dd>{formatMoney(totals.total)}</dd>
+            </div>
+          </dl>
+          {initial.technician_note && (
+            <div className="ds-callout">
+              <Icon name="wrench" size={16} />
+              <div>
+                <b>Technician note</b>
+                <p>{initial.technician_note}</p>
+              </div>
+            </div>
+          )}
+          <div className="ds-form-actions sales-actions">
+            {initial.id && !closed && (
+              <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={cancel} disabled={Boolean(busy)}>
+                Cancel job
+              </button>
+            )}
+            {initial.id && initial.status === "cancelled" && (
+              <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={remove} disabled={Boolean(busy)}>
+                Delete
+              </button>
+            )}
+            {closed && initial.status === "cancelled" && (
+              <button className="ds-btn" onClick={reopen}>
+                Reopen
+              </button>
+            )}
+            <span className="sales-spacer" />
+            <button className="ds-btn ds-btn-primary" onClick={() => void save()} disabled={Boolean(busy)}>
+              {busy === "save" ? "Saving…" : initial.id ? "Save" : "Create job"}
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}

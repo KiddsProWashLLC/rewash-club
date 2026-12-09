@@ -5,12 +5,13 @@
 // Stripe Dashboard > Developers > Webhooks > Add endpoint
 //   URL:    https://<project>.supabase.co/functions/v1/stripe-webhook
 //   Listen: Events on Connected accounts
-//   Events: checkout.session.completed, invoice.paid, invoice.payment_failed,
+//   Events: checkout.session.completed (card setups and invoice payments), invoice.paid, invoice.payment_failed,
 //           invoice.voided, customer.subscription.updated,
 //           customer.subscription.deleted, account.updated
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, json } from "../_shared/messaging.ts";
 import { billingStatusFromStripe } from "../_shared/billing-schedule.mjs";
+import { completeInvoiceCheckout } from "../_shared/sales.ts";
 import {
   type Admin,
   completeCardSetup,
@@ -156,7 +157,10 @@ Deno.serve(async (req) => {
     let result: unknown = { ignored: event.type };
     switch (event.type) {
       case "checkout.session.completed":
-        result = await completeCardSetup(admin, accountId, object.id);
+        result =
+          object.mode === "payment" && object.metadata?.rewash_invoice_id
+            ? await completeInvoiceCheckout(admin, accountId, object)
+            : await completeCardSetup(admin, accountId, object.id);
         break;
       case "invoice.paid":
         result = await recordInvoice(admin, accountId, object, "paid");

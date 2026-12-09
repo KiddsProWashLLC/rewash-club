@@ -59,3 +59,8 @@
 }
 .rs-request { margin-top: 12px; }
 .rs-request-row .rs-request-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* One-time jobs on the calendar (from approved estimates). */
+.app-shell .ds-event.one-time { background: var(--ds-info-bg, #eaf3ff); border-left-color: var(--ds-info, #2f6fde); }
+.app-shell .ds-event.one-time small { color: var(--ds-info, #2f6fde); }
+.rs-job-items { margin: 0 0 16px; padding-left: 18px; font: 400 14px/1.6 var(--ds-font); color: var(--ds-ink-2); }
