@@ -9,7 +9,7 @@ import {
   DEFAULT_BENEFITS,
   DEFAULT_SCHEDULE,
 } from "./agreement-content";
-import { chunk, cycleMonths } from "./plan-helpers";
+import { chunk, cycleMonths, quarterCaption } from "./plan-helpers";
 import { emailAgreement } from "./agreement-actions";
 import AgreementDetail from "./agreement-detail";
 import NewPlan from "./new-plan";
@@ -507,7 +507,7 @@ export default function AgreementsAdmin({
             <div>
               <h3 className="ds-section-title">Visit schedule</h3>
               <p className="ds-note" style={{ marginBottom: 12 }}>
-                Visits follow every three months from the start date. Exact dates can be changed later in Visits &amp; services.
+                Each column is a calendar quarter. The start month picks visit 1 and the plan goes around the year from there, so an April start does Q2, Q3, Q4, then Q1. Exact dates can be changed later in Visits &amp; services.
               </p>
               <div className="ds-table-wrap ds-bordered">
                 <table className="ds-table ds-matrix">
@@ -517,7 +517,7 @@ export default function AgreementsAdmin({
                       {[1, 2, 3, 4].map((q) => (
                         <th key={q} className="ds-center">
                           {visitLabels[q - 1]}
-                          <small>{cycleMonths(form.starts_on)[String(q)]}</small>
+                          <small>{quarterCaption(form.starts_on, q)}</small>
                         </th>
                       ))}
                     </tr>

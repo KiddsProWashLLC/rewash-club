@@ -720,7 +720,7 @@ function Dashboard({
               const st = v ? visitStatus(v) : "";
               return (
                 <button key={q} className={`mp-quarter ${st === "completed" ? "done" : ""} ${v && v.id === upcoming?.id ? "next" : ""}`} onClick={() => (v ? openVisit(v) : go("Visits"))}>
-                  <span className="mp-quarter-top"><b>Visit {q}</b>{v ? <StatusPill status={st === "not scheduled" ? "unscheduled" : st} /> : <StatusPill status="locked" label={planActive ? "Pending" : "Locked"} tone="idle" />}</span>
+                  <span className="mp-quarter-top"><b>Visit {q}{v?.calendar_quarter ? ` · Q${v.calendar_quarter}` : ""}</b>{v ? <StatusPill status={st === "not scheduled" ? "unscheduled" : st} /> : <StatusPill status="locked" label={planActive ? "Pending" : "Locked"} tone="idle" />}</span>
                   <span className="mp-quarter-title">{v?.title || (planActive ? "Not created yet" : "After your agreement")}</span>
                   <small>{v ? fmt(v.scheduled_start) : planActive ? "Your team will schedule it" : "Unlocks after you accept"}</small>
                 </button>
@@ -846,7 +846,7 @@ function Visits({
                 </span>
                 <span className="ds-item-body">
                   <b>{v.title}</b>
-                  <small>Visit {v.quarter} · {v.technician_name || "Technician not assigned"} · {v.visit_services?.length || 0} services</small>
+                  <small>Visit {v.quarter}{v.calendar_quarter ? ` · Q${v.calendar_quarter}` : ""} · {v.technician_name || "Technician not assigned"} · {v.visit_services?.length || 0} services</small>
                 </span>
                 <StatusPill status={st(v)} />
                 <Icon name="chevron" size={16} />

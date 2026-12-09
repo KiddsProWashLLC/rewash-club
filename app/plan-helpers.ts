@@ -181,12 +181,42 @@ export function newPlanProblem(input: NewPlanInput): string | null {
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-/** Month of each of the four visits, every three months from the start date (YYYY-MM-DD). */
+/** Calendar quarter (1-4) of a YYYY-MM-DD date: Jan-Mar 1, Apr-Jun 2, Jul-Sep 3, Oct-Dec 4. */
+export function startQuarter(start: string): number {
+  const month = /^\d{4}-\d{2}/.test(start || "") ? Number(start.slice(5, 7)) : 1;
+  return Math.floor((month - 1) / 3) + 1;
+}
+
+/**
+ * Plans follow the calendar. The template's columns are the calendar quarters
+ * Q1-Q4, and the start month picks the first one: an April start does Q2 on
+ * visit 1, then Q3, Q4 and Q1. The same rule lives in the database function
+ * care_plan_quarter, which creates the visits.
+ */
+export function planQuarter(start: string, visitNumber: number): number {
+  return ((startQuarter(start) - 1 + visitNumber - 1) % 4) + 1;
+}
+
+/** Which visit (1-4) of the plan year does a quarter column's services. */
+export function visitForQuarter(start: string, quarter: number): number {
+  return ((quarter - startQuarter(start) + 4) % 4) + 1;
+}
+
+const QUARTER_SPANS: Record<string, string> = { "1": "Jan–Mar", "2": "Apr–Jun", "3": "Jul–Sep", "4": "Oct–Dec" };
+
+/** Month of the visit for each quarter column (Q1-Q4), from the start date (YYYY-MM-DD). */
 export function cycleMonths(start: string): Record<string, string> {
-  if (!/^\d{4}-\d{2}/.test(start || ""))
-    return { "1": "Start month", "2": "3 months later", "3": "6 months later", "4": "9 months later" };
+  if (!/^\d{4}-\d{2}/.test(start || "")) return { ...QUARTER_SPANS };
   const month = Number(start.slice(5, 7)) - 1;
-  return Object.fromEntries([1, 2, 3, 4].map((visit) => [String(visit), MONTH_NAMES[(month + (visit - 1) * 3) % 12]]));
+  return Object.fromEntries(
+    [1, 2, 3, 4].map((quarter) => [String(quarter), MONTH_NAMES[(month + (visitForQuarter(start, quarter) - 1) * 3) % 12]]),
+  );
+}
+
+/** "Visit 1 · April" for a quarter column, or the quarter's months when there is no start date. */
+export function quarterCaption(start: string, quarter: number): string {
+  if (!/^\d{4}-\d{2}/.test(start || "")) return QUARTER_SPANS[String(quarter)];
+  return `Visit ${visitForQuarter(start, quarter)} · ${cycleMonths(start)[String(quarter)]}`;
 }
 
 /** Services in each visit (1-4), from an agreement's service schedule. */

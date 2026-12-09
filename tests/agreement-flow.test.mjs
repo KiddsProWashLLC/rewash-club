@@ -5,6 +5,9 @@ import {
   agreementTimeline,
   cycleMonths,
   EDITABLE_AGREEMENT,
+  planQuarter,
+  quarterCaption,
+  visitForQuarter,
   newPlanProblem,
   servicesByVisit,
 } from "../app/plan-helpers.ts";
@@ -70,8 +73,21 @@ test("timeline still works when the event log cannot be read", () => {
 });
 
 test("visit months follow the start date every three months", () => {
-  assert.deepEqual(cycleMonths("2026-11-15"), { 1: "November", 2: "February", 3: "May", 4: "August" });
-  assert.equal(cycleMonths("")["1"], "Start month");
+  // A November start is in Q4: Q4 is visit 1 in November, then Q1 in February.
+  assert.deepEqual(cycleMonths("2026-11-15"), { 1: "February", 2: "May", 3: "August", 4: "November" });
+  assert.deepEqual(cycleMonths("2027-01-10"), { 1: "January", 2: "April", 3: "July", 4: "October" });
+  assert.equal(cycleMonths("")["1"], "Jan–Mar");
+});
+
+test("plans follow the calendar quarter of the start month", () => {
+  assert.deepEqual([1, 2, 3, 4].map((v) => planQuarter("2027-04-02", v)), [2, 3, 4, 1]);
+  assert.deepEqual([1, 2, 3, 4].map((v) => planQuarter("2027-02-20", v)), [1, 2, 3, 4]);
+  assert.deepEqual([1, 2, 3, 4].map((v) => planQuarter("2027-12-01", v)), [4, 1, 2, 3]);
+  assert.equal(visitForQuarter("2027-04-02", 2), 1);
+  assert.equal(visitForQuarter("2027-04-02", 1), 4);
+  assert.equal(quarterCaption("2027-04-02", 2), "Visit 1 · April");
+  assert.equal(quarterCaption("2027-04-02", 1), "Visit 4 · January");
+  assert.equal(quarterCaption("", 3), "Jul–Sep");
 });
 
 test("services are grouped by visit and labels are ignored", () => {

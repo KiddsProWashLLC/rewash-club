@@ -9,7 +9,7 @@ import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
-import { pickPhotoVisit } from "./plan-helpers";
+import { pickPhotoVisit, planQuarter } from "./plan-helpers";
 import { alertMember, alertMemberWhenSettled } from "./member-alert";
 import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
 import { openReschedule, useScheduleChanged } from "./reschedule";
@@ -456,7 +456,7 @@ function MemberWorkspace({
       db
         .from("service_agreements")
         .select(
-          "id,title,status,recurring_amount,billing_frequency,starts_on,sent_at,viewed_at,accepted_at,accepted_by_name,public_token_expires_at",
+          "id,title,status,recurring_amount,billing_frequency,starts_on,service_schedule,sent_at,viewed_at,accepted_at,accepted_by_name,public_token_expires_at",
         )
         .eq("member_id", member.id)
         .order("created_at", { ascending: false }),
@@ -602,7 +602,21 @@ function MemberWorkspace({
       })
       .select()
       .single();
-    if (v) {
+    // Use the member's signed plan: visit q gets the services of its calendar
+    // quarter (an April start does Q2 on visit 1). Older members without a
+    // plan keep the built-in list.
+    const plan = memberAgreements.find((a: any) => a.status === "accepted"),
+      planServices =
+        plan?.service_schedule && plan.starts_on
+          ? Object.entries(plan.service_schedule)
+              .filter(([name, quarters]) => name !== "_labels" && Array.isArray(quarters) && quarters.includes(planQuarter(plan.starts_on, q)))
+              .map(([name]) => name)
+          : [];
+    if (v && planServices.length) {
+      await db.from("visit_services").insert(
+        planServices.map((service_name, n) => ({ visit_id: v.id, service_name, sort_order: n })),
+      );
+    } else if (v) {
       const selected =
         q === 1
           ? [0, 1, 2, 3, 4, 5, 6]
@@ -1048,7 +1062,7 @@ function MemberWorkspace({
                 <div className="ds-visit-edit" key={q}>
                   <div className="ds-visit-edit-head">
                     <span className="ds-visit-num">{q}</span>
-                    <b>{v?.title || QUARTERS[q - 1]}</b>
+                    <b>{v?.title || QUARTERS[q - 1]}{v?.calendar_quarter ? ` · Q${v.calendar_quarter}` : ""}</b>
                     {v ? <StatusPill status={v.status} /> : <StatusPill status="unscheduled" label="Not created" />}
                     {v && !["completed", "cancelled"].includes(v.status) && (
                       <button className="ds-btn ds-btn-sm" style={{ marginLeft: "auto" }} onClick={() => openReschedule({ kind: "visit", id: v.id })}>
