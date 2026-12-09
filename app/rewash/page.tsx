@@ -25,6 +25,7 @@ type CrmOverview = {
   plans: (CrmPlan & { sort: number })[];
   companies: CrmCompany[];
 };
+const pilotCall = (body: Record<string, unknown>) => callFunction<any>("create-pilot-company", body);
 const crmOwner = (body: Record<string, unknown>) => callFunction<CrmOverview>("crm-billing", body);
 type PilotStatus = "invited" | "signed_in" | "setup_started" | "ready";
 type Org = {
@@ -71,12 +72,10 @@ export default function ReWashOwner() {
   }, [authorized]);
   const load = async () => {
     setError("");
-    const { data, error } = await db.functions.invoke("create-pilot-company", {
-      body: { action: "pilot_statuses" },
-    });
-    if (error || data?.error)
+    const { data, error } = await pilotCall({ action: "pilot_statuses" });
+    if (error)
       return setError(
-        data?.error || error?.message || "Pilot status could not be loaded.",
+        error || "Pilot status could not be loaded.",
       );
     setOrgs(data?.companies || []);
     const billing = await crmOwner({ action: "owner_list" });
@@ -118,18 +117,23 @@ export default function ReWashOwner() {
     setSaving(true);
     setError("");
     setNotice("");
-    const { data, error } = await db.functions.invoke("create-pilot-company", {
-      body: { ...form, origin: window.location.origin },
-    });
+    const { data, error } = await pilotCall({ ...form, origin: window.location.origin });
     setSaving(false);
-    if (error || data?.error)
+    if (error)
       return setError(
-        data?.error || error?.message || "Company could not be created.",
+        error || "Company could not be created.",
       );
     setAdding(false);
-    setNotice(
-      `Invitation sent to ${data.owner_email}. Their workspace is ready.`,
-    );
+    if (data.email_warning)
+      setError(
+        `${form.name} was created, but the invite email to ${data.owner_email} did not send (${data.email_warning}). Use Resend invite once email is fixed.`,
+      );
+    else
+      setNotice(
+        data.existing_login
+          ? `${data.owner_email} already had a ReWash Club login, so we added them as owner and emailed a link to set their password. Their workspace is ready.`
+          : `Invitation sent to ${data.owner_email}. Their workspace is ready.`,
+      );
     setForm({
       name: "",
       slug: "",
@@ -144,32 +148,26 @@ export default function ReWashOwner() {
     setResending(org.id);
     setError("");
     setNotice("");
-    const { data, error } = await db.functions.invoke("create-pilot-company", {
-      body: {
+    const { data, error } = await pilotCall({
         action: "resend",
         organization_id: org.id,
         origin: window.location.origin,
-      },
-    });
+      });
     setResending("");
-    if (error || data?.error)
+    if (error)
       return setError(
-        data?.error || error?.message || "Invitation could not be resent.",
+        error || "Invitation could not be resent.",
       );
     setNotice(`A fresh password setup link was sent to ${data.owner_email}.`);
   };
   const openWorkspace = async (org: Org) => {
     setSwitching(org.id);
     setError("");
-    const { data, error } = await db.functions.invoke("create-pilot-company", {
-      body: { action: "switch_context", organization_id: org.id },
-    });
-    if (error || data?.error) {
+    const { data, error } = await pilotCall({ action: "switch_context", organization_id: org.id });
+    if (error) {
       setSwitching("");
       return setError(
-        data?.error ||
-          error?.message ||
-          "Company workspace could not be opened.",
+        error || "Company workspace could not be opened.",
       );
     }
     const refreshed = await db.auth.refreshSession();
@@ -187,17 +185,15 @@ export default function ReWashOwner() {
     setDeleting(deleteTarget.id);
     setError("");
     setNotice("");
-    const { data, error } = await db.functions.invoke("create-pilot-company", {
-      body: {
+    const { data, error } = await pilotCall({
         action: "delete_company",
         organization_id: deleteTarget.id,
         confirmation_name: deleteName.trim(),
-      },
-    });
+      });
     setDeleting("");
-    if (error || data?.error)
+    if (error)
       return setError(
-        data?.error || error?.message || "Company could not be deleted.",
+        error || "Company could not be deleted.",
       );
     setDeleteTarget(null);
     setDeleteName("");
