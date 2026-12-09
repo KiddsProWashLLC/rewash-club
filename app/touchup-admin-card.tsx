@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { supabase as db } from "./supabase";
 import { humanize as statusLabel } from "./theme/ui";
+import { TechnicianSelect } from "./technicians";
 import { alertMember } from "./member-alert";
 import { touchupChangeCopy } from "./member-change-copy";
 import { careInputToIso, toCareInputValue } from "./local-date-time-input";
@@ -30,12 +31,14 @@ export default function TouchupAdminCard({
   touchup,
   showToast,
   onSaved,
-  technicians = [],
+  organizationId,
 }: {
   touchup: any;
   showToast: (message: string) => void;
   onSaved: () => void;
+  /** @deprecated the dropdown now lists the company's technicians (Settings > Team) */
   technicians?: string[];
+  organizationId?: string;
 }) {
   const start = toCareInputValue(touchup.scheduled_start),
     end = toCareInputValue(touchup.scheduled_end);
@@ -166,20 +169,17 @@ export default function TouchupAdminCard({
         </label>
         <label className="ds-field">
           Technician
-          <input
-            list={`touchup-techs-${touchup.id}`}
+          <TechnicianSelect
+            organizationId={organizationId || touchup.members?.organization_id}
             value={form.assigned_staff_name}
-            placeholder="Technician name"
-            onChange={(e) =>
-              setForm({ ...form, assigned_staff_name: e.target.value })
-            }
+            onChange={(name) => setForm({ ...form, assigned_staff_name: name })}
           />
-          <datalist id={`touchup-techs-${touchup.id}`}>
-            {technicians.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
         </label>
+        {touchup.technician_note && (
+          <p className="ds-note wide">
+            <b>Technician note:</b> {touchup.technician_note}
+          </p>
+        )}
         <label className="ds-field">
           Status
           <select

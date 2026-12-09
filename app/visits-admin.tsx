@@ -1,4 +1,5 @@
 "use client";
+import { TechnicianSelect } from "./technicians";
 import { useEffect, useMemo, useState } from "react";
 import { publishVisitReport, unfinishedServices } from "./visit-report";
 import { supabase as db } from "./supabase";
@@ -408,6 +409,7 @@ export default function VisitsAdmin({
         <>
           <div className="ds-grid-2 ds-visit-grid">
             <VisitDetails
+              organizationId={organizationId}
               draft={draft}
               setDraft={setDraft}
               saving={saving}
@@ -578,6 +580,7 @@ function VisitDetails({
   save,
   resetVisit,
   deleteVisit,
+  organizationId,
 }: any) {
   return (
     <Card
@@ -624,11 +627,10 @@ function VisitDetails({
             />
           </Field>
           <Field wide label="Technician">
-            <input
-              value={draft.technician_name || ""}
-              onChange={(e) =>
-                setDraft({ ...draft, technician_name: e.target.value })
-              }
+            <TechnicianSelect
+              organizationId={organizationId}
+              value={draft.technician_name}
+              onChange={(name) => setDraft({ ...draft, technician_name: name })}
             />
           </Field>
           <Field wide label="Preparation instructions for the member">

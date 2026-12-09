@@ -1,5 +1,6 @@
 // Admin notification events. Keep in sync with
-// supabase/functions/notify-admins, the 20261208190000 migration and
+// supabase/functions/notify-admins, the 20261208190000 and 20261214100000
+// (technician) migrations and
 // supabase/functions/_shared/stripe.ts (payment events).
 export const ADMIN_EVENTS: { key: string; label: string; hint: string }[] = [
   { key: "agreement_accepted", label: "Agreement accepted", hint: "A member signs their agreement." },
@@ -14,6 +15,9 @@ export const ADMIN_EVENTS: { key: string; label: string; hint: string }[] = [
   { key: "plan_change_response", label: "Plan change answered", hint: "A member approves or declines a plan change." },
   { key: "visit_overdue", label: "Visit overdue", hint: "Daily check: a visit's time passed and it isn't done." },
   { key: "reminder_failed", label: "Visit reminder failed", hint: "A reminder email or text couldn't be sent." },
+  { key: "tech_job_completed", label: "Technician finished a job", hint: "A technician marks a visit or touch-up complete." },
+  { key: "tech_problem", label: "Technician flagged a problem", hint: "A technician reports a problem on a job." },
+  { key: "tech_reschedule_request", label: "Technician can't make a job", hint: "A technician asks to move a job. Approve it in Schedule." },
   { key: "payment_setup", label: "Card added", hint: "A customer adds a card and their billing starts." },
   { key: "payment_received", label: "Payment received", hint: "A customer's card is charged successfully." },
   { key: "payment_failed", label: "Payment failed", hint: "A charge is declined. Stripe retries the card." },

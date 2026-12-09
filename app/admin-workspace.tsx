@@ -1,4 +1,5 @@
 "use client";
+import { TechnicianSelect } from "./technicians";
 import "./rewards-polish.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
@@ -189,6 +190,7 @@ export default function AdminWorkspace({
   if (selected)
     return (
       <MemberWorkspace
+        organizationId={organizationId}
         member={selected}
         navigate={navigate}
         back={() => setSelected(null)}
@@ -371,6 +373,7 @@ function MemberWorkspace({
   portalSlug,
   templateRewards = [],
   navigate = () => {},
+  organizationId,
 }: any) {
   const [tab, setTab] = useState("Overview"),
     [visits, setVisits] = useState<any[]>([]),
@@ -1090,22 +1093,17 @@ function MemberWorkspace({
                         </label>
                         <label className="ds-field">
                           Technician
-                          <input
-                            value={v.technician_name || ""}
-                            onChange={(e) =>
+                          <TechnicianSelect
+                            organizationId={organizationId}
+                            value={v.technician_name}
+                            onChange={(name) => {
                               setVisits((xs) =>
                                 xs.map((x) =>
-                                  x.id === v.id
-                                    ? { ...x, technician_name: e.target.value }
-                                    : x,
+                                  x.id === v.id ? { ...x, technician_name: name } : x,
                                 ),
-                              )
-                            }
-                            onBlur={(e) =>
-                              updateVisit(v.id, {
-                                technician_name: e.target.value || null,
-                              })
-                            }
+                              );
+                              void updateVisit(v.id, { technician_name: name || null });
+                            }}
                           />
                         </label>
                         <label className="ds-field">

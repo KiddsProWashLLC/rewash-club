@@ -78,7 +78,7 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
       setChecked(false);
       return;
     }
-    if (session.user.app_metadata?.role === "admin") {
+    if (["admin", "technician"].includes(session.user.app_metadata?.role)) {
       setChecked(true);
       return;
     }
@@ -141,7 +141,7 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
         tenantSlug={tenantSlug}
       />
     );
-  if (session.user.app_metadata?.role === "admin") return <RedirectAdmin />;
+  if (["admin", "technician"].includes(session.user.app_metadata?.role)) return <RedirectAdmin />;
   if (!member)
     return (
       <NotInvited

@@ -19,6 +19,8 @@ import CommunicationsSettings from "../communications-settings";
 import ServiceLibrary from "../service-library";
 import NotificationSettings from "../notification-settings";
 import PaymentSettings from "../payment-settings";
+import TeamSettings from "../team-settings";
+import TechnicianApp from "../technician-app";
 import CrmBillingSettings, { loadCrmState, type CrmState } from "../crm-billing-settings";
 import AdminNotificationBell from "../admin-notification-bell";
 import { RescheduleHost } from "../reschedule";
@@ -53,6 +55,7 @@ const SETTINGS_SECTIONS = new Set([
     "Templates",
     "Price Book",
     "Communications",
+    "Team",
     "Notifications",
     "Payments",
     "Billing",
@@ -263,7 +266,7 @@ export default function AdminPage() {
           <div className="ds-auth-card">
             <h2>{sent ? "Check your email" : "Sign in to your company"}</h2>
             <p className="ds-auth-sub">
-              {sent ? `We sent a password reset link to ${email}.` : "Use your admin email and password."}
+              {sent ? `We sent a password reset link to ${email}.` : "Admins and technicians: use your email and password."}
             </p>
             {!sent ? (
               <form onSubmit={signIn} className="ds-auth-form">
@@ -281,6 +284,9 @@ export default function AdminPage() {
         </section>
       </main>
     );
+  // Technicians get their own "My day" screen and nothing else.
+  if (session.user.app_metadata?.role === "technician")
+    return <TechnicianApp />;
   if (session.user.app_metadata?.role !== "admin")
     return (
       <main className="ds-auth-state">
@@ -321,6 +327,8 @@ export default function AdminPage() {
         showToast={showToast}
         onChange={() => {}}
       />
+    ) : settingsPage === "Team" ? (
+      <TeamSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Notifications" ? (
       <NotificationSettings
         organizationId={brand.id}
@@ -349,7 +357,7 @@ export default function AdminPage() {
     <section className="ds-page admin-settings">
       <PageHead
         title="Settings"
-        subtitle="Your company, brand, services, templates, messaging, payments and billing."
+        subtitle="Your company, brand, services, templates, messaging, team, payments and billing."
       />
       <div className="ds-tabs" role="tablist" aria-label="Settings sections">
         {[
@@ -357,6 +365,7 @@ export default function AdminPage() {
           ["Templates", "Service templates"],
           ["Price Book", "Services & pricing"],
           ["Communications", "Messaging"],
+          ["Team", "Team"],
           ["Notifications", "Notifications"],
           ["Payments", "Payments"],
           ["Billing", "Billing"],
