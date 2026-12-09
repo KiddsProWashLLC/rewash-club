@@ -1,0 +1,69 @@
+export type Unit = "flat" | "each" | "sqft" | "linear_ft" | "hour";
+export type Frequency = "monthly" | "quarterly" | "annual";
+export type EstimateItem = {
+  id: string;
+  catalog_id?: string | null;
+  name: string;
+  description?: string | null;
+  unit?: Unit;
+  quantity?: number | string;
+  unit_price?: number | string;
+  minimum?: number | string;
+  taxable?: boolean;
+  optional?: boolean;
+  times_per_year?: number | string;
+};
+export type EstimateOption = {
+  id: string;
+  kind: "one_time" | "plan";
+  name: string;
+  description?: string | null;
+  recommended?: boolean;
+  items: EstimateItem[];
+  discount?: number | string;
+  billing_frequency?: Frequency;
+  plan_discount_percent?: number | string | null;
+  price_override?: number | string | null;
+  setup_amount?: number | string | null;
+};
+export type Line = EstimateItem & { cents: number };
+export const UNITS: Record<Unit, { label: string; short: string }>;
+export const FREQUENCIES: Record<Frequency, { label: string; perYear: number }>;
+export const MAX_TIMES_PER_YEAR: number;
+export function toCents(dollars: unknown): number;
+export function fromCents(cents: unknown): number;
+export function lineCents(item: Partial<EstimateItem>): number;
+export function timesPerYear(item: Partial<EstimateItem>): number;
+export function quartersFor(times: number): number[];
+export function oneTimeTotals(
+  option: Partial<EstimateOption>,
+  taxRatePercent?: number,
+  chosenOptional?: string[] | null,
+): { lines: Line[]; subtotal: number; discount: number; tax: number; total: number };
+export function planTotals(
+  option: Partial<EstimateOption>,
+  defaults?: { plan_discount_percent?: number },
+): {
+  lines: (Line & { times: number; yearCents: number; quarters: number[] })[];
+  frequency: Frequency;
+  perYear: number;
+  discountPercent: number;
+  oneTimeYear: number;
+  periodCents: number;
+  planYear: number;
+  setup: number;
+  savingsYear: number;
+  monthlyCents: number;
+  visitsPerYear: number;
+};
+export function planSchedule(option: Partial<EstimateOption>): Record<string, number[]>;
+export function invoiceTotals(
+  items?: Partial<EstimateItem>[],
+  taxRatePercent?: number,
+  discount?: number,
+): { lines: Line[]; subtotal: number; discount: number; tax: number; total: number };
+export function estimateProblem(estimate: any): string;
+export function estimateShownStatus(estimate: any, today?: string): string;
+export function invoiceShownStatus(invoice: any, today?: string): string;
+export function balanceCents(invoice: any): number;
+export function formatMoney(cents: number): string;

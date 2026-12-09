@@ -14,7 +14,7 @@ import { addDays, dayKeyOf, dayLabel, zonedIso } from "./schedule-helpers";
 import { FALLBACK_BRAND, initials, useTenantBrandDom, type TenantBrand } from "./tenant-brand";
 
 type Job = {
-  kind: "visit" | "touchup";
+  kind: "visit" | "touchup" | "job";
   id: string;
   member_id: string;
   title: string;
@@ -173,6 +173,11 @@ export default function TechnicianApp() {
     if (!job) return;
     const next = !service.completed,
       before = job.services;
+    // One-time job lists are a ticking aid on this phone only (they have no saved checklist).
+    if (job.kind === "job") {
+      patch({ services: job.services.map((s) => (s.service_name === service.service_name ? { ...s, completed: next } : s)) });
+      return;
+    }
     patch({ services: job.services.map((s) => (s.id === service.id ? { ...s, completed: next } : s)) });
     const { error } = await db.rpc("care_tech_toggle_service", { p_service_id: service.id, p_completed: next });
     if (error) {
@@ -306,7 +311,7 @@ export default function TechnicianApp() {
                   <div className="ds-job-head">
                     <div>
                       <h2>
-                        {nameOf(job)} <span>· {job.kind === "touchup" ? `Touch-up: ${job.title}` : job.title}</span>
+                        {nameOf(job)} <span>· {job.kind === "touchup" ? `Touch-up: ${job.title}` : job.kind === "job" ? `One-time: ${job.title}` : job.title}</span>
                       </h2>
                       <p>
                         {dayLabel(dayKeyOf(job.scheduled_start))} · {timeOf(job.scheduled_start)}
@@ -387,7 +392,7 @@ export default function TechnicianApp() {
                         <div className="ds-callout">
                           <Icon name="wrench" size={16} />
                           <div>
-                            <b>What the customer reported</b>
+                            <b>{job.kind === "job" ? "Notes from the office" : "What the customer reported"}</b>
                             <p>{job.description}</p>
                           </div>
                         </div>
@@ -395,10 +400,10 @@ export default function TechnicianApp() {
                     </div>
                   )}
 
-                  {job.kind === "visit" && (
+                  {job.kind !== "touchup" && (
                     <div className="ds-job-section">
                       <div className="ds-job-section-head">
-                        <h3>Checklist</h3>
+                        <h3>{job.kind === "job" ? "Work to do" : "Checklist"}</h3>
                         <span className="ds-card-meta">{progress}% done</span>
                       </div>
                       <div className="ds-progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
@@ -406,14 +411,14 @@ export default function TechnicianApp() {
                       </div>
                       <div className="ds-task-list">
                         {job.services.map((service) => (
-                          <div className={`ds-task ${service.completed ? "done" : ""}`} key={service.id}>
+                          <div className={`ds-task ${service.completed ? "done" : ""}`} key={service.id || service.service_name}>
                             <button className="ds-task-check" aria-pressed={service.completed} disabled={CLOSED.includes(job.status)} onClick={() => toggle(service)}>
                               <span className="ds-tick">{service.completed && <Icon name="check" size={14} />}</span>
                               <b>{service.service_name}</b>
                             </button>
                           </div>
                         ))}
-                        {!job.services.length && <p className="ds-note">No checklist on this visit.</p>}
+                        {!job.services.length && <p className="ds-note">No checklist on this {job.kind === "job" ? "job" : "visit"}.</p>}
                       </div>
                     </div>
                   )}
@@ -500,7 +505,7 @@ export default function TechnicianApp() {
                 <p>These aren&apos;t checked off yet:</p>
                 <ul>
                   {job.services.filter((s) => !s.completed).map((s) => (
-                    <li key={s.id}>{s.service_name}</li>
+                    <li key={s.id || s.service_name}>{s.service_name}</li>
                   ))}
                 </ul>
               </>
@@ -548,7 +553,7 @@ function JobPick({ job, index, active, showDay, pick }: { job: Job; index?: numb
         </small>
         <b>{nameOf(job)}</b>
         <small>
-          {job.kind === "touchup" ? `Touch-up: ${job.title}` : job.title} · {job.property.address_line1 || "Address not on file"}
+          {job.kind === "touchup" ? `Touch-up: ${job.title}` : job.kind === "job" ? `One-time: ${job.title}` : job.title} · {job.property.address_line1 || "Address not on file"}
         </small>
       </span>
       {job.change_request ? <StatusPill status="pending" label="Move asked" tone="warn" /> : <StatusPill status={job.status} />}

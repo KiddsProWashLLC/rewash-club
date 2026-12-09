@@ -11,6 +11,8 @@ export type OpenTarget = {
   visitId?: string | null;
   touchupId?: string | null;
   agreementId?: string | null;
+  // Estimates, One-time jobs and Invoices: the row to open.
+  recordId?: string | null;
   tab?: string;
 };
 

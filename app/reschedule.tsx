@@ -1,5 +1,5 @@
 "use client";
-// One Reschedule panel for visits and touch-ups, reachable from any admin
+// One Reschedule panel for visits, touch-ups and one-time jobs, reachable from any admin
 // screen. A screen calls openReschedule({ kind, id }); the RescheduleHost
 // mounted once in the admin shell loads the item and shows the panel. After a
 // save, every screen listening with useScheduleChanged reloads.
@@ -26,7 +26,9 @@ import {
   zonedIso,
 } from "./schedule-helpers";
 
-export type ScheduleKind = "visit" | "touchup";
+export type ScheduleKind = "visit" | "touchup" | "job";
+const TABLE: Record<ScheduleKind, string> = { visit: "visits", touchup: "touchup_requests", job: "jobs" };
+const NOUN: Record<ScheduleKind, string> = { visit: "visit", touchup: "touch-up", job: "job" };
 // request: a technician's "Can't make it" request being approved from
 // Schedule > Needs attention. The panel starts on their suggested day.
 export type TechRequest = { id: string; suggested_day: string | null; reason: string | null; technician_name: string | null };
@@ -54,9 +56,9 @@ export function useScheduleChanged(callback: () => void) {
 const personName = (row: any) =>
   `${row?.members?.first_name || ""} ${row?.members?.last_name || ""}`.trim() || "Member";
 const itemTitle = (kind: ScheduleKind, row: any) =>
-  kind === "visit" ? row.title || `Visit ${row.quarter || ""}`.trim() : row.issue_type || "Touch-up";
+  kind === "visit" ? row.title || `Visit ${row.quarter || ""}`.trim() : kind === "job" ? row.title || "One-time job" : row.issue_type || "Touch-up";
 const techOf = (kind: ScheduleKind, row: any) =>
-  (kind === "visit" ? row.technician_name : row.assigned_staff_name) || "";
+  (kind === "touchup" ? row.assigned_staff_name : row.technician_name) || "";
 
 export type DateChange = {
   scheduled_start: string | null;
@@ -71,26 +73,28 @@ export async function saveScheduleChange(kind: ScheduleKind, row: any, next: Dat
   const technician = next.technician === undefined ? techOf(kind, row) : next.technician.trim();
   let status = row.status;
   if (kind === "visit") status = next.scheduled_start ? (dateChanged ? statusAfterMove("visit", row.status) : row.status === "unscheduled" ? "scheduled" : row.status) : "unscheduled";
+  else if (kind === "job") status = next.scheduled_start ? (["unscheduled", "scheduled", "on_the_way"].includes(row.status) ? "scheduled" : row.status) : row.status === "scheduled" ? "unscheduled" : row.status;
   else if (dateChanged) status = next.scheduled_start ? statusAfterMove("touchup", row.status) : row.status === "scheduled" ? "approved" : row.status;
   const now = new Date().toISOString(),
     changes: Record<string, unknown> =
-      kind === "visit"
+      kind !== "touchup"
         ? { scheduled_start: next.scheduled_start, scheduled_end: next.scheduled_end, status, technician_name: technician || null, updated_at: now }
         : { scheduled_start: next.scheduled_start, scheduled_end: next.scheduled_end, status, assigned_staff_name: technician || null, updated_at: now };
-  const { error } = await db.from(kind === "visit" ? "visits" : "touchup_requests").update(changes).eq("id", row.id);
+  const { error } = await db.from(TABLE[kind]).update(changes).eq("id", row.id);
   if (error)
     return {
       ok: false,
       message: /scheduled_(start|end)/.test(error.message) && kind === "touchup" ? TOUCHUP_COLUMNS_MISSING : `It could not be saved: ${error.message}`,
     };
   const after = { ...row, ...changes },
-    change = kind === "visit" ? visitChangeCopy(row, after) : touchupChangeCopy(row, after),
+    change = kind === "touchup" ? touchupChangeCopy(row, after) : visitChangeCopy(row, after),
     delivery =
       change && notify
         ? await alertMember({
             memberId: row.member_id,
             change,
-            portal: { kind: kind === "visit" ? "visit" : "touchup", target_type: kind, target_id: row.id },
+            // One-time customers don't use the member portal: text and email only.
+            portal: kind === "job" ? false : { kind: kind === "visit" ? "visit" : "touchup", target_type: kind, target_id: row.id },
           })
         : change
           ? "Member was not told (you turned that off)."
@@ -126,13 +130,22 @@ export function useBookedDays(organizationId: string, from: string, days = 42, r
         .eq("members.organization_id", organizationId)
         .gte("scheduled_start", start)
         .lt("scheduled_start", end),
-    ]).then(([v, t]) => {
+      db
+        .from("jobs")
+        .select("id,title,scheduled_start,status,technician_name,members!inner(first_name,last_name)")
+        .eq("organization_id", organizationId)
+        .gte("scheduled_start", start)
+        .lt("scheduled_start", end)
+        .neq("status", "cancelled"),
+    ]).then(([v, t, j]) => {
       if (!live) return;
       setBooked([
         ...(v.data || []).map((row: any) => ({ id: row.id, kind: "visit" as const, start: row.scheduled_start, name: personName(row), title: itemTitle("visit", row), tech: row.technician_name || "" })),
         ...(t.error ? [] : t.data || [])
           .filter((row: any) => !["declined", "completed"].includes(row.status))
           .map((row: any) => ({ id: row.id, kind: "touchup" as const, start: row.scheduled_start, name: personName(row), title: itemTitle("touchup", row), tech: row.assigned_staff_name || "" })),
+        // Jobs need the one-time jobs SQL; before it runs this list is just empty.
+        ...(j.error ? [] : j.data || []).map((row: any) => ({ id: row.id, kind: "job" as const, start: row.scheduled_start, name: personName(row), title: itemTitle("job", row), tech: row.technician_name || "" })),
       ]);
     });
     return () => {
@@ -197,7 +210,7 @@ function DayChooser({ day, setDay, today, current, booked, skip = [] }: { day: s
           {onDay.slice(0, 6).map((job) => (
             <small key={job.kind + job.id}>
               {formatCareDateTime(job.start, { hour: "numeric", minute: "2-digit" })} · {job.name}
-              {job.kind === "touchup" ? " (touch-up)" : ""}
+              {job.kind === "touchup" ? " (touch-up)" : job.kind === "job" ? " (one-time)" : ""}
               {job.tech ? ` · ${job.tech}` : ""}
             </small>
           ))}
@@ -269,7 +282,7 @@ export function ReschedulePanel({ kind, row, organizationId, showToast, close, r
   return (
     <div className="ds-drawer-body">
       <div className="ds-drawer-head">
-        <h2>{row.scheduled_start ? "Reschedule" : "Schedule"} {kind === "touchup" ? "touch-up" : "visit"}</h2>
+        <h2>{row.scheduled_start ? "Reschedule" : "Schedule"} {NOUN[kind]}</h2>
         <p>
           <b>{personName(row)}</b> · {itemTitle(kind, row)}
         </p>
@@ -315,7 +328,7 @@ export function ReschedulePanel({ kind, row, organizationId, showToast, close, r
         </span>
       </label>
       <div className="ds-form-actions rs-actions">
-        {kind === "visit" && row.scheduled_start && (
+        {kind !== "touchup" && row.scheduled_start && (
           <button className="ds-btn ds-btn-ghost" disabled={saving} onClick={unschedule}>
             Take off calendar
           </button>
@@ -337,12 +350,12 @@ export function RescheduleHost({ organizationId, showToast }: { organizationId: 
       const { kind, id, request } = (event as CustomEvent<ScheduleTarget>).detail || ({} as ScheduleTarget);
       if (!id) return;
       const { data, error } = await db
-        .from(kind === "visit" ? "visits" : "touchup_requests")
+        .from(TABLE[kind])
         .select("*,members!inner(first_name,last_name,organization_id),properties(address_line1,city)")
         .eq("id", id)
         .eq("members.organization_id", organizationId)
         .maybeSingle();
-      if (error || !data) return showToast(`That ${kind === "visit" ? "visit" : "touch-up"} could not be opened.`);
+      if (error || !data) return showToast(`That ${NOUN[kind]} could not be opened.`);
       setTarget({ kind, id, request, row: data });
     };
     window.addEventListener(OPEN_EVENT, listener);

@@ -1,0 +1,474 @@
+"use client";
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
+// Pieces shared by Estimates, Jobs and Invoices: customer picker, line item
+// editor, sales settings, and the "send" dialog.
+import { useEffect, useMemo, useState } from "react";
+import { supabase as db } from "./supabase";
+import { Icon } from "./theme/icons";
+import { callFunction } from "./payments";
+import {
+  formatMoney,
+  lineCents,
+  MAX_TIMES_PER_YEAR,
+  UNITS,
+  type EstimateItem,
+  type Unit,
+} from "../supabase/functions/_shared/sales-math.mjs";
+import type { CatalogService } from "./service-library";
+import "./sales.css";
+
+export const salesCall = <T = any,>(body: Record<string, unknown>) => callFunction<T>("sales-send", body);
+export const uid = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+export const money = (dollars: unknown) => formatMoney(Math.round(Number(dollars || 0) * 100));
+export const personName = (m: any) => `${m?.first_name || ""} ${m?.last_name || ""}`.trim() || "Customer";
+export const shortDate = (iso?: string | null) =>
+  iso
+    ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    : "";
+export const todayKey = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+export const addDays = (key: string, days: number) => {
+  const d = new Date(`${key}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return d.toLocaleDateString("en-CA");
+};
+
+export type SalesSettings = {
+  plan_discount_percent: number;
+  plan_billing_frequency: "monthly" | "quarterly" | "annual";
+  tax_rate: number;
+  estimate_valid_days: number;
+  invoice_due_days: number;
+  auto_send_invoices: boolean;
+  estimate_message: string | null;
+  invoice_message: string | null;
+};
+export const DEFAULT_SALES: SalesSettings = {
+  plan_discount_percent: 20,
+  plan_billing_frequency: "monthly",
+  tax_rate: 0,
+  estimate_valid_days: 30,
+  invoice_due_days: 7,
+  auto_send_invoices: false,
+  estimate_message: null,
+  invoice_message: null,
+};
+export const NEEDS_SQL =
+  "One-time jobs need their database update. Run supabase/migrations/20261216100000_estimates_jobs_invoices.sql in Supabase, then refresh.";
+export const missingTable = (error: any) =>
+  Boolean(error && (error.code === "42P01" || error.code === "PGRST205" || /does not exist|schema cache/i.test(error.message || "")));
+
+export function useSalesSettings(organizationId: string) {
+  const [settings, setSettings] = useState<SalesSettings>(DEFAULT_SALES);
+  const [needsSql, setNeedsSql] = useState(false);
+  useEffect(() => {
+    if (!organizationId) return;
+    db.from("organization_sales_settings")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (missingTable(error)) setNeedsSql(true);
+        if (data) setSettings({ ...DEFAULT_SALES, ...data, tax_rate: Number(data.tax_rate), plan_discount_percent: Number(data.plan_discount_percent) });
+      });
+  }, [organizationId]);
+  return { settings, needsSql };
+}
+
+export function useCatalog(organizationId: string) {
+  const [catalog, setCatalog] = useState<CatalogService[]>([]);
+  useEffect(() => {
+    if (!organizationId) return;
+    db.from("organization_service_catalog")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .order("sort_order")
+      .order("name")
+      .then(({ data }) => setCatalog(((data || []) as CatalogService[]).filter((s) => s.active !== false)));
+  }, [organizationId]);
+  return catalog;
+}
+
+/** Everyone in the company, with their first property, for the customer picker. */
+export function useCustomers(organizationId: string) {
+  const [customers, setCustomers] = useState<any[]>([]);
+  const load = async () => {
+    const { data } = await db
+      .from("members")
+      .select("id,first_name,last_name,email,phone,status,properties(id,address_line1,city,state)")
+      .eq("organization_id", organizationId)
+      .order("last_name");
+    setCustomers(data || []);
+    return data || [];
+  };
+  useEffect(() => {
+    if (organizationId) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organizationId]);
+  return { customers, reload: load };
+}
+
+export const newItem = (from?: Partial<CatalogService>, plan = false): EstimateItem => ({
+  id: uid(),
+  catalog_id: from?.id || null,
+  name: from?.name || "",
+  description: from?.description || "",
+  unit: ((from as any)?.unit as Unit) || "flat",
+  quantity: 1,
+  unit_price: from ? Number(from.base_price_cents || 0) / 100 : "",
+  minimum: from ? Number((from as any).minimum_cents || 0) / 100 : 0,
+  taxable: Boolean((from as any)?.taxable),
+  optional: false,
+  ...(plan ? { times_per_year: 1 } : {}),
+});
+
+/** Pick an existing customer or add a new one (name, email, phone, address). */
+export function CustomerPicker({
+  organizationId,
+  customers,
+  value,
+  onChange,
+  reload,
+  showToast,
+}: {
+  organizationId: string;
+  customers: any[];
+  value: string;
+  onChange: (memberId: string, propertyId: string) => void;
+  reload: () => Promise<any[]>;
+  showToast: (s: string) => void;
+}) {
+  const [mode, setMode] = useState<"pick" | "new">("pick"),
+    [search, setSearch] = useState(""),
+    [busy, setBusy] = useState(false),
+    [form, setForm] = useState({ first_name: "", last_name: "", email: "", phone: "", address: "", city: "", state: "", zip: "" });
+  const chosen = customers.find((c) => c.id === value);
+  const matches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return customers.slice(0, 8);
+    return customers
+      .filter((c) => `${c.first_name} ${c.last_name} ${c.email} ${c.phone || ""} ${c.properties?.[0]?.address_line1 || ""}`.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [customers, search]);
+  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const create = async () => {
+    const email = form.email.trim().toLowerCase();
+    if (!form.first_name.trim() || !form.last_name.trim()) return showToast("Enter the customer's first and last name.");
+    if (!/^\S+@\S+\.\S+$/.test(email)) return showToast("Enter the customer's email so they can get the estimate.");
+    if (!form.address.trim() || !form.city.trim()) return showToast("Enter the service address.");
+    const existing = customers.find((c) => String(c.email || "").toLowerCase() === email);
+    if (existing) {
+      onChange(existing.id, existing.properties?.[0]?.id || "");
+      setMode("pick");
+      return showToast(`${personName(existing)} already uses that email, so they were picked.`);
+    }
+    setBusy(true);
+    const { data, error } = await db.rpc("care_admin_create_member", {
+      p_email: email,
+      p_first_name: form.first_name.trim(),
+      p_last_name: form.last_name.trim(),
+      p_phone: form.phone.trim(),
+      p_address: form.address.trim(),
+      p_city: form.city.trim(),
+      p_state: form.state.trim(),
+      p_postal_code: form.zip.trim(),
+    });
+    if (error || !data) {
+      setBusy(false);
+      return showToast(`The customer could not be added: ${error?.message || "unknown error"}`);
+    }
+    const rows = await reload();
+    const row = rows.find((c: any) => c.id === String(data));
+    setBusy(false);
+    onChange(String(data), row?.properties?.[0]?.id || "");
+    setMode("pick");
+    showToast("Customer added.");
+  };
+  void organizationId;
+  if (chosen && mode === "pick")
+    return (
+      <div className="sales-customer-chosen">
+        <span className="sales-avatar">{`${chosen.first_name?.[0] || ""}${chosen.last_name?.[0] || ""}`.toUpperCase()}</span>
+        <span>
+          <b>{personName(chosen)}</b>
+          <small>
+            {[chosen.properties?.[0]?.address_line1, chosen.properties?.[0]?.city].filter(Boolean).join(", ") || "No address on file"} ·{" "}
+            {chosen.email}
+          </small>
+        </span>
+        <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => onChange("", "")}>
+          Change
+        </button>
+      </div>
+    );
+  return (
+    <div className="sales-customer">
+      <div className="ds-seg" role="group" aria-label="Customer">
+        <button type="button" aria-pressed={mode === "pick"} onClick={() => setMode("pick")}>
+          Existing customer
+        </button>
+        <button type="button" aria-pressed={mode === "new"} onClick={() => setMode("new")}>
+          New customer
+        </button>
+      </div>
+      {mode === "pick" ? (
+        <>
+          <input className="ds-search" placeholder="Search name, email, phone or address" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="sales-customer-list">
+            {matches.length ? (
+              matches.map((c) => (
+                <button type="button" key={c.id} onClick={() => onChange(c.id, c.properties?.[0]?.id || "")}>
+                  <b>{personName(c)}</b>
+                  <small>{c.properties?.[0]?.address_line1 || c.email}</small>
+                </button>
+              ))
+            ) : (
+              <p className="ds-note">No match. Add them as a new customer.</p>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="ds-form-grid">
+          <label className="ds-field">First name<input value={form.first_name} onChange={(e) => set("first_name", e.target.value)} /></label>
+          <label className="ds-field">Last name<input value={form.last_name} onChange={(e) => set("last_name", e.target.value)} /></label>
+          <label className="ds-field">Email<input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></label>
+          <label className="ds-field">Mobile phone<input type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} /></label>
+          <label className="ds-field wide">Service address<input value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
+          <label className="ds-field">City<input value={form.city} onChange={(e) => set("city", e.target.value)} /></label>
+          <div className="sales-two">
+            <label className="ds-field">State<input value={form.state} maxLength={2} onChange={(e) => set("state", e.target.value.toUpperCase())} /></label>
+            <label className="ds-field">ZIP<input inputMode="numeric" value={form.zip} onChange={(e) => set("zip", e.target.value)} /></label>
+          </div>
+          <div className="wide">
+            <button type="button" className="ds-btn ds-btn-primary" disabled={busy} onClick={create}>
+              {busy ? "Adding…" : "Add customer"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Services on an option, job or invoice. One-time items can be marked
+ * optional (the customer ticks them). Plan items have "times a year".
+ */
+export function ItemsEditor({
+  items,
+  onChange,
+  catalog,
+  mode = "one_time",
+}: {
+  items: EstimateItem[];
+  onChange: (items: EstimateItem[]) => void;
+  catalog: CatalogService[];
+  mode?: "one_time" | "plan" | "invoice";
+}) {
+  const update = (id: string, changes: Partial<EstimateItem>) => onChange(items.map((i) => (i.id === id ? { ...i, ...changes } : i)));
+  const remove = (id: string) => onChange(items.filter((i) => i.id !== id));
+  const add = (catalogId: string) => {
+    const from = catalog.find((c) => c.id === catalogId);
+    onChange([...items, newItem(from, mode === "plan")]);
+  };
+  return (
+    <div className="sales-items">
+      {items.map((item) => {
+        const unit = (item.unit || "flat") as Unit;
+        const line = lineCents(item);
+        return (
+          <div className="sales-item" key={item.id}>
+            <div className="sales-item-main">
+              <input
+                aria-label="Service"
+                className="sales-item-name"
+                placeholder="Service"
+                value={item.name}
+                onChange={(e) => update(item.id, { name: e.target.value })}
+              />
+              <input
+                aria-label="Description"
+                className="sales-item-desc"
+                placeholder="Description the customer sees (optional)"
+                value={item.description || ""}
+                onChange={(e) => update(item.id, { description: e.target.value })}
+              />
+            </div>
+            <div className="sales-item-nums">
+              <label className="sales-mini">
+                <span>Pricing</span>
+                <select value={unit} onChange={(e) => update(item.id, { unit: e.target.value as Unit, quantity: e.target.value === "flat" ? 1 : item.quantity })}>
+                  {Object.entries(UNITS).map(([k, u]) => (
+                    <option key={k} value={k}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {unit !== "flat" && (
+                <label className="sales-mini sales-qty">
+                  <span>{unit === "each" ? "How many" : UNITS[unit].short}</span>
+                  <input type="number" min="0" step="any" inputMode="decimal" value={item.quantity ?? 1} onChange={(e) => update(item.id, { quantity: e.target.value })} />
+                </label>
+              )}
+              <label className="sales-mini sales-price">
+                <span>{unit === "flat" ? "Price" : `$ per ${UNITS[unit].short}`}</span>
+                <input type="number" min="0" step="0.01" inputMode="decimal" value={item.unit_price ?? ""} onChange={(e) => update(item.id, { unit_price: e.target.value })} />
+              </label>
+              {mode === "plan" && (
+                <label className="sales-mini sales-qty">
+                  <span>Times a year</span>
+                  <select value={String(item.times_per_year || 1)} onChange={(e) => update(item.id, { times_per_year: Number(e.target.value) })}>
+                    {Array.from({ length: MAX_TIMES_PER_YEAR }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n}×
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <span className="sales-line-total" title={Number(item.minimum || 0) * 100 > Math.round(Number(item.quantity ?? 1) * Number(item.unit_price || 0) * 100) ? "Minimum charge" : undefined}>
+                {formatMoney(line)}
+                {mode === "plan" && <small>per visit</small>}
+              </span>
+              <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label={`Remove ${item.name || "service"}`} onClick={() => remove(item.id)}>
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+            <div className="sales-item-flags">
+              {Number(item.minimum || 0) > 0 && <span className="ds-note">Minimum {money(item.minimum)}</span>}
+              {mode !== "plan" && (
+                <label className="ds-check">
+                  <input type="checkbox" checked={Boolean(item.taxable)} onChange={(e) => update(item.id, { taxable: e.target.checked })} />
+                  Taxable
+                </label>
+              )}
+              {mode === "one_time" && (
+                <label className="ds-check">
+                  <input type="checkbox" checked={Boolean(item.optional)} onChange={(e) => update(item.id, { optional: e.target.checked })} />
+                  Optional add-on (customer can tick it)
+                </label>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <div className="sales-add-row">
+        <select
+          aria-label="Add a service from your price book"
+          value=""
+          onChange={(e) => {
+            if (e.target.value) add(e.target.value);
+          }}
+        >
+          <option value="">+ Add from price book…</option>
+          {catalog.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} · {formatMoney(c.base_price_cents)}
+              {(c as any).unit && (c as any).unit !== "flat" ? ` per ${UNITS[(c as any).unit as Unit]?.short}` : ""}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="ds-btn ds-btn-sm" onClick={() => onChange([...items, newItem(undefined, mode === "plan")])}>
+          <Icon name="plus" size={14} />
+          Custom line
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Choose how to send an estimate or invoice, then show the result and link. */
+export function SendDialog({
+  title,
+  customer,
+  send,
+  onClose,
+}: {
+  title: string;
+  customer: any;
+  send: (how: "email" | "text" | "both" | "link") => Promise<{ url?: string; message?: string; error?: string; warning?: boolean }>;
+  onClose: () => void;
+}) {
+  const [how, setHow] = useState<"email" | "text" | "both" | "link">(customer?.phone ? "both" : "email"),
+    [busy, setBusy] = useState(false),
+    [result, setResult] = useState<{ url?: string; message?: string; error?: string; warning?: boolean } | null>(null);
+  const go = async () => {
+    setBusy(true);
+    const r = await send(how);
+    if (how === "link" && r.url) {
+      try {
+        await navigator.clipboard.writeText(r.url);
+      } catch {
+        // the link is shown below to copy by hand
+      }
+    }
+    setResult(r);
+    setBusy(false);
+  };
+  return (
+    <div className="ds-modal-layer">
+      <button className="ds-modal-backdrop" aria-label="Close" onClick={() => !busy && onClose()} />
+      <div className="ds-modal sales-send" role="dialog" aria-modal="true" aria-labelledby="sales-send-title">
+        <div className="ds-modal-head">
+          <h2 id="sales-send-title">{title}</h2>
+          <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Close" onClick={() => !busy && onClose()}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        {!result ? (
+          <>
+            <p className="ds-note">
+              To {personName(customer)} · {customer?.email || "no email"} · {customer?.phone || "no phone"}
+            </p>
+            <div className="sales-send-options">
+              {(
+                [
+                  ["both", "Email and text", "Texts only go to customers who agreed to texts."],
+                  ["email", "Email only", ""],
+                  ["text", "Text only", ""],
+                  ["link", "Copy a link", "Send it yourself from your phone."],
+                ] as const
+              ).map(([k, label, hint]) => (
+                <label key={k} className={`sales-send-option ${how === k ? "is-on" : ""}`}>
+                  <input type="radio" name="sales-how" checked={how === k} onChange={() => setHow(k)} />
+                  <span>
+                    <b>{label}</b>
+                    {hint && <small>{hint}</small>}
+                  </span>
+                </label>
+              ))}
+            </div>
+            <div className="ds-form-actions">
+              <button className="ds-btn" onClick={onClose} disabled={busy}>
+                Cancel
+              </button>
+              <button className="ds-btn ds-btn-primary" onClick={go} disabled={busy}>
+                {busy ? "Sending…" : how === "link" ? "Create link" : "Send"}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className={`sales-send-result ${result.error ? "is-bad" : result.warning ? "is-warn" : "is-ok"}`}>
+              {result.error || result.message}
+            </p>
+            {result.url && (
+              <label className="ds-field">
+                Private link
+                <input readOnly value={result.url} onFocus={(e) => e.currentTarget.select()} />
+              </label>
+            )}
+            <div className="ds-form-actions">
+              <button className="ds-btn ds-btn-primary" onClick={onClose}>
+                Done
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
