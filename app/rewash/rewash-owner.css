@@ -31,3 +31,8 @@
 .ow-billing-kv { margin: 14px 0; }
 .ow-billing-actions { flex-wrap: wrap; justify-content: flex-start; }
 .ow .crm-banner { margin-bottom: 16px; }
+@media (max-width: 720px) {
+  /* Stacked rows must not size to their longest line. */
+  .ow-table, .ow-table tbody { display: block; width: 100%; }
+  .ow-table tr { grid-template-columns: minmax(0, 1fr); }
+}

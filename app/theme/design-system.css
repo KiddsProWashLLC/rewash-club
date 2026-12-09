@@ -673,6 +673,68 @@ html select:not([multiple]):not([size]):invalid, html select:not([multiple]):not
 /* 16px on phones so iOS doesn't zoom the page when a dropdown is tapped. */
 @media (max-width: 600px) { html select:not([multiple]):not([size]) { font-size: 16px !important; min-height: 44px; } }
 
+/* ---------- Phone fit: keep words inside their boxes ----------
+ * Long names, emails, addresses, links and money amounts used to push past
+ * their card or off the right edge on phones. Long words now wrap, flex and
+ * grid children may shrink, and dense tables tighten up. */
+.app-shell, .ds-drawer, .ds-modal { overflow-wrap: break-word; }
+.ds-item-body b, .ds-item-body small, .ds-item-body p, .ds-bubble, .ds-stat small, .ds-stat-label,
+.ds-page-head h1, .ds-card-head h2, .ds-card-head h3 { overflow-wrap: anywhere; }
+.ds-thread { overflow-x: hidden; }
+.ds-bubble { max-width: min(80%, 520px); }
+.ds-route-pick > *, .ds-row > *, .ds-card-head > * { min-width: 0; }
+.ds-stat b { max-width: 100%; overflow-wrap: anywhere; }
+.ds-only-sm { display: none !important; }
+@media (max-width: 700px) { .ds-cell-sub.ds-only-sm { display: block !important; } }
+@media (max-width: 800px) {
+  .ds-inbox3 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  /* Money and counts shrink a little instead of running past the card. */
+  .ds-stat { padding: 14px; }
+  .ds-stat b { font-size: clamp(18px, 6.4vw, 26px); }
+  .ds-kpi b { font-size: clamp(18px, 6.4vw, 24px); }
+  /* Tables: tighter cells, and the name column (names, emails, plan titles)
+   * wraps so the table fits the card. It keeps a sensible minimum width so
+   * words don't break letter by letter. */
+  .ds-table th, .ds-table td { padding: 10px 8px; }
+  .ds-table th:first-child, .ds-table td:first-child { padding-left: 14px; }
+  .ds-table td:first-child { min-width: 8rem; }
+  /* Names break only between words; emails and long titles may break anywhere. */
+  .ds-table td:first-child :is(small, .ds-cell-sub) { overflow-wrap: anywhere; }
+  .ds-table .ds-who > .ds-avatar { display: none; }
+  .ds-table td:first-child .ds-who small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  /* Tab rows and filter buttons wrap onto a second line instead of hiding off the edge. */
+  .ds-tabs { flex-wrap: wrap; column-gap: 16px; row-gap: 0; overflow-x: visible; }
+  .ds-seg { display: flex; flex-wrap: wrap; max-width: 100%; }
+  .ds-seg button { flex: 1 0 auto; }
+  /* Month grid "+2 more" fits a narrow day cell. */
+  .app-shell .ds-more { white-space: normal !important; line-height: 1.15; text-align: center; }
+}
+@media (max-width: 600px) {
+  /* Texting setup steps wrap instead of scrolling off the card. */
+  .app-shell .admin-settings .comm-progress { flex-wrap: wrap; overflow-x: visible; }
+  .app-shell .admin-settings .comm-progress button { flex: 1 1 96px; min-width: 0; }
+}
+@media (max-width: 600px) {
+  /* Service-by-visit checkbox grids: narrow visit columns so the grid fits. */
+  .ds-table th.ds-center { white-space: normal; padding: 8px 4px; font-size: 11px; }
+  .ds-table td.ds-center { padding: 8px 4px; }
+  .app-shell .ds-table th.ds-center small { font-size: 10px !important; line-height: 1.2; }
+  .ds-matrix td:first-child { min-width: 6.5rem; }
+}
+@media (max-width: 600px) {
+  .app-shell .admin-settings .comm-progress button span { white-space: normal; line-height: 1.2; }
+}
+@media (max-width: 360px) {
+  .ds-table td:first-child { min-width: 7rem; }
+  .ds-matrix td:first-child { min-width: 6rem; }
+  .ds-table th, .ds-table td { padding-left: 6px; padding-right: 6px; }
+  .ds-table td.ds-num { font-size: 13px; }
+  .ds-table .ds-pill { padding-left: 6px; padding-right: 6px; }
+  .ds-table th.ds-center, .ds-table td.ds-center { padding-left: 2px; padding-right: 2px; }
+}
+
 /* iPhone Safari gives date and time inputs a fixed native width, so they
    stuck out past cards on phones. Let them shrink to their box like other
    inputs, and keep the value left-aligned. */
