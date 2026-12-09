@@ -1,0 +1,45 @@
+/* Technician "My day" (app/technician-app.tsx). No sidebar: one column on
+   phones, list + job side by side on wider screens. */
+.tech-shell .content { margin-left: 0; width: 100%; }
+.tech-shell .tech-top { justify-content: space-between; gap: 12px; }
+.tech-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tech-brand img { width: 36px; height: 36px; object-fit: contain; border-radius: 8px; }
+.tech-brand span { display: flex; flex-direction: column; min-width: 0; }
+.tech-brand strong { font: 600 15px var(--ds-font); color: var(--ds-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tech-brand small { font: 500 12px var(--ds-font); color: var(--ds-ink-2); }
+.tech-page { max-width: 1180px; }
+.tech-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.tech-head h1 { font: 700 26px var(--ds-font); margin: 0; color: var(--ds-ink); }
+.tech-head p { margin: 4px 0 0; color: var(--ds-ink-2); font: 500 14px var(--ds-font); }
+.tech-grid { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.tech-route { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; }
+.tech-week-head { border-top: 1px solid var(--ds-line-soft); }
+.tech-job { min-width: 0; }
+.tech-actions .ds-btn { min-height: 44px; }
+.tech-pending { margin: 0 20px 12px; }
+.tech-photo-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.app-shell textarea.tech-note { width: 100%; box-sizing: border-box; border: 1px solid var(--ds-line); border-radius: 10px; padding: 10px 12px; font: 400 15px var(--ds-font); color: var(--ds-ink); background: #fff; resize: vertical; }
+.app-shell textarea.tech-note:focus { outline: none; box-shadow: var(--ds-focus); border-color: var(--brand); }
+.tech-sheet { display: flex; flex-direction: column; gap: 12px; }
+.tech-sheet h2 { margin: 0; }
+.tech-sheet p { margin: 0; }
+.tech-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.tech-days { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.tech-days .rs-day.active { border-color: var(--brand); background: var(--brand-50, #eef7fa); }
+@media (max-width: 860px) {
+  .tech-grid { grid-template-columns: 1fr; }
+  .tech-route { position: static; max-height: none; }
+  .tech-shell .page { padding: 18px 14px 32px; }
+  .tech-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .tech-actions .ds-btn-primary { grid-column: 1 / -1; }
+  .tech-days { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Settings > Team */
+.team-list { margin-top: 14px; }
+.team-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; flex-wrap: wrap; }
+.team-row + .team-row { border-top: 1px solid var(--ds-line-soft); }
+.team-row .ds-item-body { flex: 1 1 200px; min-width: 0; }
+.team-row .ds-item-body small { overflow-wrap: anywhere; }
+.team-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.team-edit { display: block; }
+.app-shell .tech-sheet input[type="date"] { width: 100%; box-sizing: border-box; height: 44px; border: 1px solid var(--ds-line); border-radius: 10px; padding: 0 12px; font: 400 15px var(--ds-font); color: var(--ds-ink); background: #fff; }

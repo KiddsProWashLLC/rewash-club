@@ -11,6 +11,7 @@ import { StatusPill } from "./theme/ui";
 import { alertMember } from "./member-alert";
 import { touchupChangeCopy, visitChangeCopy } from "./member-change-copy";
 import { formatCareDateTime } from "./local-date-time-input";
+import { TechnicianSelect } from "./technicians";
 import {
   addDays,
   dayKeyOf,
@@ -26,7 +27,10 @@ import {
 } from "./schedule-helpers";
 
 export type ScheduleKind = "visit" | "touchup";
-export type ScheduleTarget = { kind: ScheduleKind; id: string };
+// request: a technician's "Can't make it" request being approved from
+// Schedule > Needs attention. The panel starts on their suggested day.
+export type TechRequest = { id: string; suggested_day: string | null; reason: string | null; technician_name: string | null };
+export type ScheduleTarget = { kind: ScheduleKind; id: string; request?: TechRequest };
 
 const OPEN_EVENT = "rewash:reschedule",
   CHANGED_EVENT = "rewash:schedule-changed",
@@ -218,20 +222,23 @@ export function Drawer({ children, close, label }: { children: React.ReactNode; 
   );
 }
 
-export function ReschedulePanel({ kind, row, organizationId, showToast, close }: { kind: ScheduleKind; row: any; organizationId: string; showToast: (s: string) => void; close: () => void }) {
+export function ReschedulePanel({ kind, row, organizationId, showToast, close, request }: { kind: ScheduleKind; row: any; organizationId: string; showToast: (s: string) => void; close: () => void; request?: TechRequest }) {
   const today = dayKeyOf(new Date()),
     current = dayKeyOf(row.scheduled_start),
     missed = isMissed(row, today),
     booked = useBookedDays(organizationId, today),
     initialFrom = timeOf(row.scheduled_start) || "09:00",
     initialTo = timeOf(row.scheduled_end) || (row.scheduled_start ? "" : "11:00");
-  const [day, setDay] = useState(current && current >= today ? current : ""),
+  const [day, setDay] = useState(
+      request?.suggested_day && request.suggested_day >= today ? request.suggested_day : current && current >= today ? current : "",
+    ),
     [from, setFrom] = useState(initialFrom),
     [to, setTo] = useState(initialTo),
     [tech, setTech] = useState(techOf(kind, row)),
     [notify, setNotify] = useState(true),
     [saving, setSaving] = useState(false);
-  const technicians = useMemo(() => [...new Set(booked.map((job) => job.tech).filter(Boolean))].sort(), [booked]);
+  // Saving any new date settles the technician's request (a database trigger
+  // marks it approved), so nothing else is needed here.
   const finish = (result: { ok: boolean; message: string }) => {
     setSaving(false);
     showToast(result.message);
@@ -267,6 +274,18 @@ export function ReschedulePanel({ kind, row, organizationId, showToast, close }:
           <b>{personName(row)}</b> · {itemTitle(kind, row)}
         </p>
         {row.properties?.address_line1 && <p>{[row.properties.address_line1, row.properties.city].filter(Boolean).join(", ")}</p>}
+        {request && (
+          <div className="ds-callout rs-request">
+            <Icon name="calendar" size={16} />
+            <div>
+              <b>{request.technician_name || "Your technician"} can&apos;t make it</b>
+              <p>
+                {request.suggested_day ? `Suggests ${dayLabel(request.suggested_day, "long")}. ` : "No day suggested. "}
+                {request.reason || ""}
+              </p>
+            </div>
+          </div>
+        )}
         <div className="rs-now">
           <span>Now: {row.scheduled_start ? `${formatCareDateTime(row.scheduled_start, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET` : "No date yet"}</span>
           {missed ? <StatusPill status="missed" label="Missed" tone="bad" /> : <StatusPill status={row.status} />}
@@ -285,12 +304,7 @@ export function ReschedulePanel({ kind, row, organizationId, showToast, close }:
         </label>
         <label className="ds-field rs-wide">
           Technician
-          <input list="rs-techs" placeholder="Assign technician" value={tech} onChange={(e) => setTech(e.target.value)} />
-          <datalist id="rs-techs">
-            {technicians.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
+          <TechnicianSelect organizationId={organizationId} value={tech} onChange={setTech} />
         </label>
       </div>
       <label className="rs-notify">
@@ -320,7 +334,7 @@ export function RescheduleHost({ organizationId, showToast }: { organizationId: 
   const [target, setTarget] = useState<(ScheduleTarget & { row: any }) | null>(null);
   useEffect(() => {
     const listener = async (event: Event) => {
-      const { kind, id } = (event as CustomEvent<ScheduleTarget>).detail || ({} as ScheduleTarget);
+      const { kind, id, request } = (event as CustomEvent<ScheduleTarget>).detail || ({} as ScheduleTarget);
       if (!id) return;
       const { data, error } = await db
         .from(kind === "visit" ? "visits" : "touchup_requests")
@@ -329,7 +343,7 @@ export function RescheduleHost({ organizationId, showToast }: { organizationId: 
         .eq("members.organization_id", organizationId)
         .maybeSingle();
       if (error || !data) return showToast(`That ${kind === "visit" ? "visit" : "touch-up"} could not be opened.`);
-      setTarget({ kind, id, row: data });
+      setTarget({ kind, id, request, row: data });
     };
     window.addEventListener(OPEN_EVENT, listener);
     return () => window.removeEventListener(OPEN_EVENT, listener);
@@ -338,7 +352,7 @@ export function RescheduleHost({ organizationId, showToast }: { organizationId: 
   const close = () => setTarget(null);
   return (
     <Drawer close={close} label="Close reschedule">
-      <ReschedulePanel key={target.id} kind={target.kind} row={target.row} organizationId={organizationId} showToast={showToast} close={close} />
+      <ReschedulePanel key={target.id} kind={target.kind} row={target.row} request={target.request} organizationId={organizationId} showToast={showToast} close={close} />
     </Drawer>
   );
 }

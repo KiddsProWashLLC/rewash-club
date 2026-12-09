@@ -57,3 +57,5 @@
   .rs-queue-row { flex-wrap: wrap; }
   .rs-queue-row .ds-btn { width: 100%; justify-content: center; }
 }
+.rs-request { margin-top: 12px; }
+.rs-request-row .rs-request-actions { display: flex; gap: 6px; flex-wrap: wrap; }

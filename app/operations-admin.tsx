@@ -46,7 +46,7 @@ export default function OperationsAdmin({organizationId,showToast,programName="S
      <div className="ds-chips">{t.scheduled_start?<span className="ds-chip ds-chip-ok"><Icon name="calendar" size={14}/> Scheduled {when(t)}</span>:!["completed","declined","paid_service_recommended"].includes(t.status)&&<span className="ds-chip ds-chip-warn">Not scheduled yet</span>}<span className="ds-chip">Requested {fmt(t.created_at)}</span><span className="ds-chip">Prefers {t.preferred_day||"any day"} · {t.preferred_time||"anytime"}</span><span className="ds-chip">{t.consumes_benefit===false?"Not counted toward monthly benefit":"Included monthly touch-up"}</span>{t.assigned_staff_name&&<span className="ds-chip">Assigned to {t.assigned_staff_name}</span>}</div>
     </div>
    </div>
-   <div className="ds-touch-side"><TouchupAdminCard key={`${t.id}:${t.updated_at}`} touchup={t} showToast={showToast} technicians={technicians} onSaved={()=>void load()}/></div>
+   <div className="ds-touch-side"><TouchupAdminCard key={`${t.id}:${t.updated_at}`} touchup={t} organizationId={organizationId} showToast={showToast} technicians={technicians} onSaved={()=>void load()}/></div>
   </section>):<section className="ds-card"><div className="ds-empty-state"><b>No touch-up requests yet</b><br/>Requests members send from their portal show up here.</div></section>}</div>
   :<div className="ds-split ds-inbox">
    <section className="ds-card ds-split-list" aria-label="Conversations">
