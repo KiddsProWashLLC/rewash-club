@@ -6,6 +6,7 @@ import { useAuthSession } from "../use-auth-session";
 import AdminWorkspace from "../admin-workspace";
 import HealthAdmin from "../health-admin";
 import AdminDashboard from "../admin-dashboard";
+import CeoDashboard from "../ceo-dashboard";
 import VisitsAdmin from "../visits-admin";
 import OperationsAdmin from "../operations-admin";
 import AgreementsAdmin from "../agreements-admin";
@@ -38,6 +39,7 @@ import { PageHead } from "../theme/ui";
 const NAV = [
   ["Getting Started", "Getting started", "start", "Workspace"],
   ["Dashboard", "Dashboard", "dashboard", "Workspace"],
+  ["CEO", "CEO dashboard", "chart", "Workspace"],
   ["Today", "Today", "today", "Workspace"],
   ["Schedule", "Schedule", "calendar", "Workspace"],
   ["Inbox", "Inbox", "inbox", "Workspace"],
@@ -431,6 +433,13 @@ export default function AdminPage() {
         navigate={go}
         programName={brand.program_name}
         companyName={brand.name}
+      />
+    ) : section === "CEO" ? (
+      <CeoDashboard
+        organizationId={brand.id}
+        showToast={showToast}
+        navigate={go}
+        programName={brand.program_name}
       />
     ) : section === "Today" ? (
       <TodayOperations
