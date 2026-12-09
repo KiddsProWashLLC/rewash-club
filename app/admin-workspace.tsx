@@ -312,7 +312,7 @@ export default function AdminWorkspace({
                   <th className="ds-hide-sm">Property</th>
                   <th className="ds-hide-sm">Member #</th>
                   <th>Status</th>
-                  <th aria-label="Actions" />
+                  <th className="ds-hide-sm" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
@@ -337,7 +337,8 @@ export default function AdminWorkspace({
                     <td>
                       <StatusPill status={m.status} />
                     </td>
-                    <td className="ds-num">
+                    {/* The whole row opens the member, so phones drop the button to give the name room. */}
+                    <td className="ds-num ds-hide-sm">
                       <button
                         className="ds-btn ds-btn-sm"
                         onClick={(event) => {

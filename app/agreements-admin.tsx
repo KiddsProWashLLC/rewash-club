@@ -699,7 +699,7 @@ export default function AgreementsAdmin({
                   <th className="ds-num">Monthly</th>
                   <th className="ds-num ds-hide-sm">Yearly</th>
                   <th>Status</th>
-                  <th aria-label="Actions" />
+                  <th className="ds-hide-sm" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
@@ -739,7 +739,8 @@ export default function AgreementsAdmin({
                         </small>
                       )}
                     </td>
-                    <td>
+                    {/* On phones the whole row opens the agreement, so the buttons hide to give the name room. */}
+                    <td className="ds-hide-sm">
                       <div className="ds-item-actions">
                         {a.status === "draft" && (
                           <button

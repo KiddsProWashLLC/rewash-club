@@ -386,7 +386,7 @@ export default function ReWashOwner() {
                     <th className="ds-num">Monthly</th>
                     <th className="ds-hide-sm">Members</th>
                     <th className="ds-hide-sm">Companies on it</th>
-                    <th>Status</th>
+                    <th className="ds-hide-sm">Status</th>
                     <th aria-label="Actions" />
                   </tr>
                 </thead>
@@ -396,13 +396,14 @@ export default function ReWashOwner() {
                       <td>
                         <b>{p.name}</b>
                         {p.description && <small className="ds-cell-sub">{p.description}</small>}
+                        {!p.active && <small className="ds-cell-sub ds-only-sm">Hidden</small>}
                       </td>
                       <td className="ds-num">${Number(p.monthly_price).toLocaleString("en-US")}</td>
                       <td className="ds-hide-sm">{p.member_limit ? `Up to ${p.member_limit}` : "Unlimited"}</td>
                       <td className="ds-hide-sm">
                         {crm.companies.filter((c) => c.subscription?.plan_key === p.key && c.access.has_plan).length}
                       </td>
-                      <td>
+                      <td className="ds-hide-sm">
                         <span className={`ds-pill ${p.active ? "ds-pill-ok" : "ds-pill-idle"}`}>{p.active ? "Offered" : "Hidden"}</span>
                       </td>
                       <td>
