@@ -6,6 +6,7 @@ import { supabase as db } from "./supabase";
 import { careInputToIso, formatCareDateTime } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
 import { publishVisitReport } from "./visit-report";
+import { MoveDayDialog, openReschedule, useScheduleChanged } from "./reschedule";
 
 const EASTERN = "America/New_York";
 const TODAY_WORK_KEY = "rewash:today-work";
@@ -84,7 +85,8 @@ export default function TodayOperations({
     [photoStage, setPhotoStage] = useState(
       () => readTodayWork().photoStage || "before",
     ),
-    [uploading, setUploading] = useState(false);
+    [uploading, setUploading] = useState(false),
+    [movingDay, setMovingDay] = useState(false);
   const load = async (preferred?: string) => {
     setLoading(true);
     // Midnight to midnight Eastern, with the right offset in both summer and winter.
@@ -114,6 +116,7 @@ export default function TodayOperations({
   useEffect(() => {
     void load();
   }, [day, organizationId]);
+  useScheduleChanged(() => void load());
   useEffect(() => {
     sessionStorage.setItem(
       TODAY_WORK_KEY,
@@ -342,6 +345,11 @@ export default function TodayOperations({
         subtitle={isToday ? dateLabel(day) : "Work day"}
         actions={
           <div className="ds-day-picker">
+            {visits.some((v) => !["completed", "cancelled", "in_progress"].includes(v.status)) && (
+              <button className="ds-btn ds-btn-sm" onClick={() => setMovingDay(true)}>
+                Rain day? Move this day
+              </button>
+            )}
             <button className="ds-btn ds-btn-sm" onClick={() => setDay(shiftDay(day, -1))} aria-label="Previous day">
               <Icon name="back" size={16} />
             </button>
@@ -457,6 +465,11 @@ export default function TodayOperations({
                   <a className="ds-btn" href={`tel:${selected.members.phone}`}>
                     Call member
                   </a>
+                )}
+                {!["in_progress", "completed", "cancelled"].includes(selected.status) && (
+                  <button className="ds-btn" onClick={() => openReschedule({ kind: "visit", id: selected.id })}>
+                    Reschedule
+                  </button>
                 )}
                 {["on_the_way", "in_progress", "completed"].includes(selected.status) && (
                   <button className="ds-btn ds-btn-ghost" disabled={working} onClick={() => setUndoing(true)}>
@@ -638,6 +651,15 @@ export default function TodayOperations({
           showToast={showToast}
           onClose={() => setDeferService(null)}
           onMoved={() => load(selected.id)}
+        />
+      )}
+      {movingDay && (
+        <MoveDayDialog
+          fromDay={day}
+          visits={visits}
+          organizationId={organizationId}
+          showToast={showToast}
+          close={() => setMovingDay(false)}
         />
       )}
     </section>

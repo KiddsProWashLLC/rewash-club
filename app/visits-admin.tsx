@@ -17,6 +17,7 @@ import { type CatalogService } from "./service-library";
 import ServiceMovementHistory from "./service-movement-history";
 import { Icon } from "./theme/icons";
 import { Card, PageHead, StatusPill, humanize as statusLabel } from "./theme/ui";
+import { openReschedule, useScheduleChanged } from "./reschedule";
 const STATUSES = [
   "unscheduled",
   "scheduled",
@@ -137,6 +138,7 @@ export default function VisitsAdmin({
       list,
     );
   };
+  useScheduleChanged(() => void load());
   useEffect(() => {
     void load();
     db.from("organization_service_catalog")
@@ -581,6 +583,13 @@ function VisitDetails({
     <Card
       title="Visit details"
       meta={`${draft.members?.first_name || ""} ${draft.members?.last_name || ""} · Year ${draft.service_year || 1}, visit ${draft.quarter}`}
+      actions={
+        !["completed", "cancelled"].includes(draft.status) && (
+          <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={() => openReschedule({ kind: "visit", id: draft.id })}>
+            {draft.scheduled_start ? "Reschedule" : "Schedule"}
+          </button>
+        )
+      }
     >
       <div className="ds-card-body">
         <div className="ds-form-grid">
