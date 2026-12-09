@@ -75,6 +75,14 @@ grant select, insert, update, delete on public.technicians to authenticated;
 -- technician_note, which goes into the member's report when it's published).
 alter table public.touchup_requests add column if not exists technician_note text;
 
+-- Touch-up columns from earlier updates (20261208170000, 20261212100000), in
+-- case those weren't run. Adding them again does nothing.
+alter table public.touchup_requests add column if not exists assigned_staff_name text;
+alter table public.touchup_requests add column if not exists scheduled_start timestamptz;
+alter table public.touchup_requests add column if not exists scheduled_end timestamptz;
+alter table public.touchup_requests add column if not exists completed_at timestamptz;
+alter table public.touchup_requests add column if not exists updated_at timestamptz not null default now();
+
 -- 2. "Can't make it" requests -----------------------------------------------
 
 create table if not exists public.schedule_change_requests (
