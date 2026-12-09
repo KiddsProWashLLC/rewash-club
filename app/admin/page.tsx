@@ -21,6 +21,7 @@ import NotificationSettings from "../notification-settings";
 import PaymentSettings from "../payment-settings";
 import CrmBillingSettings, { loadCrmState, type CrmState } from "../crm-billing-settings";
 import AdminNotificationBell from "../admin-notification-bell";
+import { RescheduleHost } from "../reschedule";
 import {
   FALLBACK_BRAND,
   initials,
@@ -603,6 +604,7 @@ export default function AdminPage() {
         <div className="page">
           {billingBanner}
           {content}
+          {!locked && <RescheduleHost organizationId={brand.id} showToast={showToast} />}
         </div>
       </section>
       {toast && (

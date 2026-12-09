@@ -3,6 +3,7 @@ import "./admin-dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
+import { openReschedule, useScheduleChanged } from "./reschedule";
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -74,6 +75,7 @@ export default function AdminDashboard({
     setMessages(msg.data || []);
     setLoading(false);
   };
+  useScheduleChanged(() => void load());
   useEffect(() => {
     void load();
     const c = db
@@ -322,6 +324,7 @@ export default function AdminDashboard({
                 title={name(v.members)}
                 copy={`Q${v.quarter} · ${v.title}`}
                 status={v.status}
+                act={["Reschedule", () => openReschedule({ kind: "visit", id: v.id })]}
               />
             ))}
           </Panel>
@@ -338,7 +341,7 @@ export default function AdminDashboard({
                 tag={["Missed", "bad"]}
                 title={name(v.members)}
                 copy={`${v.title} was due ${day(v.scheduled_start)}`}
-                act={["Reschedule", () => navigate("Schedule")]}
+                act={["Reschedule", () => openReschedule({ kind: "visit", id: v.id })]}
               />
             ))}
             {open.slice(0, 4).map((t) => (
@@ -347,7 +350,11 @@ export default function AdminDashboard({
                 tag={["Touch-up", "info"]}
                 title={t.issue_type || "Touch-up request"}
                 copy={`${name(t.members)} · ${t.properties?.address_line1 || "Property"}`}
-                act={["Open", () => navigate("Operations")]}
+                act={
+                  !t.scheduled_start && ["received", "reviewing", "approved"].includes(t.status)
+                    ? ["Schedule", () => openReschedule({ kind: "touchup", id: t.id })]
+                    : ["Open", () => navigate("Operations")]
+                }
               />
             ))}
             {gaps.slice(0, 3).map((x) => (

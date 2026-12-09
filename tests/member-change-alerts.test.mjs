@@ -80,7 +80,8 @@ test("service and plan changes", () => {
 test("every staff change point alerts the member", async () => {
   const checks = {
     "app/visits-admin.tsx": ["visitChangeCopy(original, draft)", "visitRemovedCopy(", "serviceAddedCopy(", "serviceRemovedCopy("],
-    "app/schedule-admin.tsx": ["visitChangeCopy(visit,", "visitChangeCopy(old,"],
+    "app/schedule-admin.tsx": ["saveScheduleChange(", "visitChangeCopy(old,"],
+    "app/reschedule.tsx": ["visitChangeCopy(row, after)", "touchupChangeCopy(row, after)", "alertMember("],
     "app/defer-service-dialog.tsx": ["serviceMovedCopy("],
     "app/touchup-admin-card.tsx": ["alertMember(", "touchupChangeCopy("],
     "app/visit-report.ts": ["alertMember("],

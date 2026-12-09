@@ -5,6 +5,7 @@ import { humanize as statusLabel } from "./theme/ui";
 import { alertMember } from "./member-alert";
 import { touchupChangeCopy } from "./member-change-copy";
 import { careInputToIso, toCareInputValue } from "./local-date-time-input";
+import { openReschedule } from "./reschedule";
 
 export const TOUCH_STATUSES = [
   "received",
@@ -128,6 +129,13 @@ export default function TouchupAdminCard({
   return (
     <form onSubmit={save} className="ds-touch-form">
       <div className="ds-form-grid">
+        {!["completed", "declined"].includes(touchup.status) && (
+          <div className="wide rs-detail-actions" style={{ margin: 0 }}>
+            <button type="button" className="ds-btn ds-btn-sm" onClick={() => openReschedule({ kind: "touchup", id: touchup.id })}>
+              {touchup.scheduled_start ? "Reschedule with calendar view" : "Pick a day with calendar view"}
+            </button>
+          </div>
+        )}
         <label className="ds-field wide">
           Schedule date
           <input
