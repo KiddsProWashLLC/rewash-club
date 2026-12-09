@@ -12,6 +12,7 @@ import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from ".
 import { pickPhotoVisit } from "./plan-helpers";
 import { alertMember, alertMemberWhenSettled } from "./member-alert";
 import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
+import { openReschedule, useScheduleChanged } from "./reschedule";
 const SERVICES = [
   "House washing",
   "Inside gutter cleaning",
@@ -478,6 +479,7 @@ function MemberWorkspace({
         .eq("sender_type", "member")
         .is("read_at", null);
   };
+  useScheduleChanged(() => void load());
   useEffect(() => {
     void load();
     const refresh = () => void load(),
@@ -1049,6 +1051,11 @@ function MemberWorkspace({
                     <span className="ds-visit-num">{q}</span>
                     <b>{v?.title || QUARTERS[q - 1]}</b>
                     {v ? <StatusPill status={v.status} /> : <StatusPill status="unscheduled" label="Not created" />}
+                    {v && !["completed", "cancelled"].includes(v.status) && (
+                      <button className="ds-btn ds-btn-sm" style={{ marginLeft: "auto" }} onClick={() => openReschedule({ kind: "visit", id: v.id })}>
+                        <Icon name="calendar" size={14} /> {v.scheduled_start ? "Reschedule" : "Schedule"}
+                      </button>
+                    )}
                     {!v && (
                       <button className="ds-btn ds-btn-sm" style={{ marginLeft: "auto" }} onClick={() => addVisit(q)}>
                         <Icon name="plus" size={14} /> Create visit
