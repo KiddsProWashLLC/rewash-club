@@ -113,3 +113,84 @@ export function planStatusCopy(input: { programName: string; status: string }): 
   if (input.status === "active") return { title: `Your ${input.programName} plan is active`, body: "Your visits will be scheduled as usual." };
   return null;
 }
+
+export type TouchupSnapshot = {
+  issue_type?: string | null;
+  status?: string | null;
+  scheduled_start?: string | null;
+  scheduled_end?: string | null;
+  assigned_staff_name?: string | null;
+  member_note?: string | null;
+  recommended_price?: number | string | null;
+};
+
+const TOUCHUP_STATUS_WORDS: Record<string, string> = {
+  received: "received",
+  reviewing: "being reviewed",
+  approved: "approved",
+  scheduled: "scheduled",
+  on_the_way: "on the way",
+  in_progress: "in progress",
+  completed: "completed",
+  declined: "declined",
+  cancelled: "cancelled",
+  paid_service_recommended: "a paid service recommendation",
+};
+const price = (value?: number | string | null) =>
+  value == null || value === "" ? null : Number(value);
+const usd = (value: number) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+
+// Describes what the member would notice between two versions of a touch-up
+// request: a new or changed appointment, technician, status or team update.
+// Returns null when nothing member-facing changed.
+export function touchupChangeCopy(before: TouchupSnapshot, after: TouchupSnapshot): MemberChange | null {
+  const issue = text(after.issue_type) || text(before.issue_type) || "touch-up";
+  const startChanged = time(before.scheduled_start) !== time(after.scheduled_start);
+  const endChanged = time(before.scheduled_end) !== time(after.scheduled_end);
+  const statusChanged = (before.status || "") !== (after.status || "");
+  const techChanged = text(before.assigned_staff_name) !== text(after.assigned_staff_name);
+  const noteChanged = text(before.member_note) !== text(after.member_note);
+  const priceChanged =
+    after.status === "paid_service_recommended" && price(before.recommended_price) !== price(after.recommended_price);
+  if (!startChanged && !endChanged && !statusChanged && !techChanged && !noteChanged && !priceChanged) return null;
+
+  const note = text(after.member_note);
+  const withNote = (body: string) => (noteChanged && note ? `${body} Note from your team: ${note}` : body).trim();
+
+  if (statusChanged && (after.status === "declined" || after.status === "cancelled"))
+    return { title: `Your touch-up was ${after.status}`, body: withNote(`Touch-up: ${issue}. Contact us with any questions.`) };
+  if (after.status === "paid_service_recommended" && (statusChanged || priceChanged)) {
+    const price = after.recommended_price == null || after.recommended_price === "" ? "" : ` for ${usd(Number(after.recommended_price))}`;
+    return { title: "We recommend a paid service", body: withNote(`For your ${issue} request, we recommend a paid service${price}.`) };
+  }
+  if (statusChanged && after.status === "completed")
+    return { title: "Your touch-up is complete", body: withNote(`Touch-up: ${issue}. Photos and notes are in your portal.`) };
+
+  const parts: string[] = [`Touch-up: ${issue}.`];
+  const windowLine =
+    after.scheduled_start && after.scheduled_end
+      ? `Arrival window: ${careTime(after.scheduled_start)} to ${careTime(after.scheduled_end)}.`
+      : "";
+  if (startChanged && after.scheduled_start) {
+    parts.push(`Date: ${careWhen(after.scheduled_start)}${before.scheduled_start ? ` (was ${careWhen(before.scheduled_start)})` : ""}.`);
+    if (windowLine) parts.push(windowLine);
+  } else if (startChanged && !after.scheduled_start) parts.push("We'll send you a new time as soon as it's set.");
+  else if (endChanged && windowLine) parts.push(windowLine);
+  if (techChanged)
+    parts.push(text(after.assigned_staff_name) ? `Your technician: ${text(after.assigned_staff_name)}.` : "Your technician is being reassigned.");
+  if (statusChanged && !(startChanged && after.status === "scheduled"))
+    parts.push(`Status: ${TOUCHUP_STATUS_WORDS[after.status || ""] || String(after.status || "").replaceAll("_", " ")}.`);
+
+  const title =
+    startChanged && after.scheduled_start
+      ? before.scheduled_start
+        ? "Your touch-up has a new time"
+        : "Your touch-up is scheduled"
+      : startChanged
+        ? "Your touch-up is being rescheduled"
+        : statusChanged && after.status === "on_the_way"
+          ? "Your technician is on the way"
+          : "Your touch-up was updated";
+  return { title, body: withNote(parts.join(" ")) };
+}
