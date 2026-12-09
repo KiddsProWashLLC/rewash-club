@@ -12,6 +12,7 @@ import {
 import { chunk, cycleMonths, quarterCaption } from "./plan-helpers";
 import { emailAgreement } from "./agreement-actions";
 import AgreementDetail from "./agreement-detail";
+import { useOpenTarget } from "./admin-links";
 import NewPlan from "./new-plan";
 const scheduleFromTemplate = (visits: Record<string, string[]> = {}) => {
   const schedule: Record<string, number[]> = {};
@@ -109,6 +110,7 @@ export default function AgreementsAdmin({
     [memberSearch, setMemberSearch] = useState(""),
     [search, setSearch] = useState(""),
     [detailId, setDetailId] = useState(""),
+    [loaded, setLoaded] = useState(false),
     [planFor, setPlanFor] = useState<string | null>(null);
   const CARE_SERVICES = serviceDefinitions;
   const builderRef = useRef<HTMLFormElement>(null),
@@ -148,6 +150,7 @@ export default function AgreementsAdmin({
     };
     setMembers(memberRows);
     setAgreements(a.data || []);
+    setLoaded(true);
     const pending = sessionStorage.getItem("rewash:new-agreement-member"),
       target = memberRows.find((x) => x.id === pending);
     if (target) {
@@ -227,6 +230,14 @@ export default function AgreementsAdmin({
       }),
     [agreements, filter, planFilter, minArr, maxArr, search],
   );
+  // Links from a member page or an alert open that member's newest agreement.
+  useOpenTarget("Agreements", loaded, (target) => {
+    const match =
+      agreements.find((a) => a.id === target.agreementId) ||
+      agreements.find((a) => a.member_id === target.memberId);
+    if (match) setDetailId(match.id);
+    else if (target.memberId) showToast("That member has no agreement yet. Use New plan to send one.");
+  });
   const detail = agreements.find((a) => a.id === detailId);
   const accepted = visible.filter((a) => a.status === "accepted"),
     decided = visible.filter((a) =>

@@ -7,6 +7,7 @@ import { careInputToIso, formatCareDateTime } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
 import { publishVisitReport } from "./visit-report";
 import { MoveDayDialog, openReschedule, useScheduleChanged } from "./reschedule";
+import { openRecord } from "./admin-links";
 
 const EASTERN = "America/New_York";
 const TODAY_WORK_KEY = "rewash:today-work";
@@ -577,7 +578,7 @@ export default function TodayOperations({
               </div>
               <div className="ds-card-foot">
                 <span className="ds-card-meta">Notes, recommendations and the full report live in the visit.</span>
-                <button className="ds-btn ds-btn-sm" onClick={() => navigate("Visits")}>
+                <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Visits", visitId: selected.id, memberId: selected.member_id })}>
                   Open full visit
                 </button>
               </div>

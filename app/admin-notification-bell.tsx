@@ -3,14 +3,28 @@ import "./admin-notifications.css";
 import { useEffect, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
+import { openRecord } from "./admin-links";
 
 type Row = {
   id: string;
   title: string;
   body: string | null;
   section: string | null;
+  member_id: string | null;
+  event_type: string | null;
   created_at: string;
 };
+
+// Where an alert about one member should land: that member's record, not
+// just the section the alert belongs to.
+function alertTarget(r: Row) {
+  const memberId = r.member_id;
+  if (r.section === "Operations")
+    return { section: "Operations", memberId, tab: r.event_type === "member_message" ? "Messages" : "Touch-Ups" };
+  if (r.section === "Schedule") return { section: "Members", memberId, tab: "Visits" };
+  if (r.section === "Agreements" || r.section === "Inbox") return { section: r.section, memberId };
+  return { section: "Members", memberId, tab: r.event_type === "referral_submitted" ? "Rewards" : "Overview" };
+}
 
 const ago = (value: string) => {
   const minutes = Math.round((Date.now() - Date.parse(value)) / 60000);
@@ -38,7 +52,7 @@ export default function AdminNotificationBell({
   const load = async () => {
     const { data } = await db
       .from("admin_notifications")
-      .select("id,title,body,section,created_at")
+      .select("id,title,body,section,member_id,event_type,created_at")
       .eq("organization_id", organizationId)
       .order("created_at", { ascending: false })
       .limit(30);
@@ -146,7 +160,8 @@ export default function AdminNotificationBell({
                     onClick={() => {
                       void markRead([r.id]);
                       setOpen(false);
-                      if (r.section) navigate(r.section);
+                      if (r.member_id) openRecord(navigate, alertTarget(r));
+                      else if (r.section) navigate(r.section);
                     }}
                   >
                     <b>{r.title}</b>

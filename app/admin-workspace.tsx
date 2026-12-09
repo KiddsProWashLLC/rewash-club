@@ -14,6 +14,7 @@ import { pickPhotoVisit, planQuarter } from "./plan-helpers";
 import { alertMember, alertMemberWhenSettled } from "./member-alert";
 import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
 import { openReschedule, useScheduleChanged } from "./reschedule";
+import { openRecord, useOpenTarget } from "./admin-links";
 const SERVICES = [
   "House washing",
   "Inside gutter cleaning",
@@ -78,7 +79,8 @@ export default function AdminWorkspace({
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState("all"),
     [templateRewards, setTemplateRewards] = useState<string[]>([]),
-    [queue, setQueue] = useState({ touchups: 0, visits: 0, messages: 0 });
+    [queue, setQueue] = useState({ touchups: 0, visits: 0, messages: 0 }),
+    [openTab, setOpenTab] = useState("Overview");
   const [form, setForm] = useState(initialDraft?.form || defaultForm);
   const load = async () => {
     setLoading(true);
@@ -142,6 +144,18 @@ export default function AdminWorkspace({
   useEffect(() => {
     void load();
   }, [organizationId]);
+  // A link from another screen (Fix, a bell alert, Open member) opens that
+  // exact member, on the tab it asks for.
+  useOpenTarget("Members", !loading, (target) => {
+    const member = members.find((m) => m.id === target.memberId);
+    if (!member) {
+      if (target.memberId) showToast("That member could not be found.");
+      return;
+    }
+    setAdding(false);
+    setOpenTab(target.tab || "Overview");
+    setSelected(member);
+  });
   useEffect(() => {
     if (adding)
       sessionStorage.setItem(draftKey, JSON.stringify({ open: true, form }));
@@ -190,10 +204,15 @@ export default function AdminWorkspace({
   if (selected)
     return (
       <MemberWorkspace
+        key={`${selected.id}:${openTab}`}
+        initialTab={openTab}
         organizationId={organizationId}
         member={selected}
         navigate={navigate}
-        back={() => setSelected(null)}
+        back={() => {
+          setSelected(null);
+          setOpenTab("Overview");
+        }}
         showToast={showToast}
         reload={load}
         onMemberUpdated={(changes: any) => {
@@ -317,7 +336,7 @@ export default function AdminWorkspace({
               </thead>
               <tbody>
                 {visible.map((m) => (
-                  <tr className="ds-clickable" key={m.id} onClick={() => setSelected(m)}>
+                  <tr className="ds-clickable" key={m.id} onClick={() => { setOpenTab("Overview"); setSelected(m); }}>
                     <td>
                       <div className="ds-who">
                         <div className="ds-avatar">{initialsOf(m.first_name, m.last_name)}</div>
@@ -343,6 +362,7 @@ export default function AdminWorkspace({
                         className="ds-btn ds-btn-sm"
                         onClick={(event) => {
                           event.stopPropagation();
+                          setOpenTab("Overview");
                           setSelected(m);
                         }}
                       >
@@ -374,8 +394,9 @@ function MemberWorkspace({
   templateRewards = [],
   navigate = () => {},
   organizationId,
+  initialTab = "Overview",
 }: any) {
-  const [tab, setTab] = useState("Overview"),
+  const [tab, setTab] = useState(initialTab),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
@@ -1148,7 +1169,7 @@ function MemberWorkspace({
         <Card
           title="Agreements"
           actions={
-            <button className="ds-btn ds-btn-sm" onClick={() => navigate("Agreements")}>
+            <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Agreements", memberId: member.id })}>
               Open Agreements
             </button>
           }
@@ -1190,7 +1211,7 @@ function MemberWorkspace({
               : "Home health not assessed"
           }
           actions={
-            <button className="ds-btn ds-btn-sm" onClick={() => navigate("Home Health")}>
+            <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Home Health", memberId: member.id })}>
               Edit in Home health
             </button>
           }

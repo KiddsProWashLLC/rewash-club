@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { openReschedule, useScheduleChanged } from "./reschedule";
+import { openRecord } from "./admin-links";
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -64,7 +65,7 @@ export default function AdminDashboard({
       db
         .from("service_agreements")
         .select(
-          "id,status,recurring_amount,billing_frequency,sent_at,accepted_at,members!inner(organization_id)",
+          "id,member_id,status,recurring_amount,billing_frequency,sent_at,accepted_at,members!inner(organization_id)",
         )
         .eq("members.organization_id", organizationId),
     ]);
@@ -162,8 +163,15 @@ export default function AdminDashboard({
         ),
     ).length,
     needsHealth = members.filter((m) => !m.properties?.[0]?.home_health),
-    active = members.filter((m) =>
-      m.memberships?.some((x: any) => x.status === "active"),
+    signed = new Set(
+      agreements.filter((a) => a.status === "accepted").map((a) => a.member_id),
+    ),
+    // A plan gap only counts once the member has signed: before that they
+    // have no visits on purpose.
+    active = members.filter(
+      (m) =>
+        signed.has(m.id) &&
+        m.memberships?.some((x: any) => x.status === "active"),
     ),
     gaps = useMemo(
       () =>
@@ -353,7 +361,7 @@ export default function AdminDashboard({
                 act={
                   !t.scheduled_start && ["received", "reviewing", "approved"].includes(t.status)
                     ? ["Schedule", () => openReschedule({ kind: "touchup", id: t.id })]
-                    : ["Open", () => navigate("Operations")]
+                    : ["Open", () => openRecord(navigate, { section: "Operations", touchupId: t.id, memberId: t.member_id, tab: "Touch-Ups" })]
                 }
               />
             ))}
@@ -363,7 +371,7 @@ export default function AdminDashboard({
                 tag={["Plan gap", "warn"]}
                 title={name(x.member)}
                 copy={`Missing ${x.missing.map((q: number) => `Q${q}`).join(", ")} visit`}
-                act={["Fix", () => navigate("Visits")]}
+                act={["Fix", () => openRecord(navigate, { section: "Members", memberId: x.member.id, tab: "Visits" })]}
               />
             ))}
           </Panel>
