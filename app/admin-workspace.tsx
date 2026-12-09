@@ -2,7 +2,8 @@
 import "./rewards-polish.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
-import LocalDateTimeInput from "./local-date-time-input";
+import LocalDateTimeInput, { formatCareDateTime } from "./local-date-time-input";
+import TouchupAdminCard from "./touchup-admin-card";
 import RewardsAdmin from "./rewards-admin";
 import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
@@ -657,32 +658,6 @@ function MemberWorkspace({
     await db.from("visit_services").update({ completed: !value }).eq("id", id);
     void load();
   };
-  const setTouchup = async (id: string, status: string) => {
-    const { error } = await db
-      .from("touchup_requests")
-      .update({
-        status,
-        completed_at: status === "completed" ? new Date().toISOString() : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", id);
-    if (error)
-      return showToast(`Touch-up could not be updated: ${error.message}`);
-    const touchup = touchups.find((t) => t.id === id);
-    const delivery =
-      touchup && touchup.status !== status
-        ? await alertMember({
-            memberId: member.id,
-            change: {
-              title: `Touch-up ${humanize(status)}`,
-              body: `${touchup.issue_type} is now ${humanize(status).toLowerCase()}.`,
-            },
-            portal: { kind: "touchup", target_type: "touchup", target_id: id },
-          })
-        : "";
-    showToast(`Touch-up updated. ${delivery}`.trim());
-    void load();
-  };
   const send = async () => {
     if (!note.trim()) return;
     const body = note.trim(),
@@ -850,14 +825,6 @@ function MemberWorkspace({
     "in_progress",
     "completed",
     "cancelled",
-  ];
-  const touchupStatuses = [
-    "received",
-    "reviewing",
-    "approved",
-    "scheduled",
-    "completed",
-    "declined",
   ];
   const agreementStatus = (a: any) =>
     ["sent", "viewed"].includes(a.status) &&
@@ -1244,27 +1211,42 @@ function MemberWorkspace({
           {touchups.length ? (
             <div className="ds-list">
               {touchups.map((t) => (
-                <div className="ds-item" key={t.id}>
-                  <div className="ds-item-body">
-                    <b>{t.issue_type}</b>
-                    <small>
-                      {t.description} · {t.preferred_day || "Any day"}{" "}
-                      {t.preferred_time || ""}
-                    </small>
+                <div className="ds-touch" key={t.id}>
+                  <div className="ds-touch-main">
+                    <div className="ds-touch-req">
+                      <div className="ds-touch-title">
+                        <b>{t.issue_type}</b>
+                        <StatusPill status={t.status} />
+                      </div>
+                      {t.description && <p>{t.description}</p>}
+                      <div className="ds-chips">
+                        {t.scheduled_start && (
+                          <span className="ds-chip ds-chip-ok">
+                            Scheduled {formatCareDateTime(t.scheduled_start, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                            {t.scheduled_end ? ` to ${formatCareDateTime(t.scheduled_end, { hour: "numeric", minute: "2-digit" })}` : ""} ET
+                          </span>
+                        )}
+                        <span className="ds-chip">
+                          Prefers {t.preferred_day || "any day"} · {t.preferred_time || "anytime"}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <StatusPill status={t.status} />
-                  <select
-                    aria-label="Touch-up status"
-                    style={{ width: 150 }}
-                    value={t.status}
-                    onChange={(e) => setTouchup(t.id, e.target.value)}
-                  >
-                    {touchupStatuses.map((s) => (
-                      <option key={s} value={s}>
-                        {humanize(s)}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="ds-touch-side">
+                    <TouchupAdminCard
+                      key={`${t.id}:${t.updated_at}`}
+                      touchup={t}
+                      showToast={showToast}
+                      onSaved={() => void load()}
+                      technicians={[
+                        ...new Set(
+                          [...visits.map((v: any) => v.technician_name), ...touchups.map((x: any) => x.assigned_staff_name)]
+                            .map((n) => String(n || "").trim())
+                            .filter(Boolean),
+                        ),
+                      ]}
+                    />
+                  </div>
                 </div>
               ))}
             </div>

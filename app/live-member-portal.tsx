@@ -1006,6 +1006,12 @@ function TouchUps({ member, requests, reload, show }: any) {
                 <span className="ds-item-body">
                   <b>{r.issue_type}</b>
                   {r.description && <small>{r.description}</small>}
+                  {r.scheduled_start && !["completed", "declined", "cancelled"].includes(r.status) && (
+                    <small className="mp-update">
+                      Scheduled {new Date(r.scheduled_start).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      {r.scheduled_end ? ` to ${new Date(r.scheduled_end).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}` : ""} ET
+                    </small>
+                  )}
                   {r.member_note && <small className="mp-update">Update from your team: {r.member_note}</small>}
                   <small>
                     {r.status === "paid_service_recommended"

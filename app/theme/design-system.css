@@ -88,6 +88,8 @@ html:has(.app-shell), body:has(.app-shell) { background: var(--ds-bg) !important
 .ds-tone-bad { color: var(--ds-bad) !important; }
 .app-shell .ds-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .app-shell .ds-chip { font: 500 12px/1.4 var(--ds-font); color: var(--ds-ink-2); background: var(--ds-idle-bg); border-radius: 6px; padding: 2px 8px; }
+.app-shell .ds-chip-ok { background: var(--ds-ok-bg); color: var(--ds-ok); display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.app-shell .ds-chip-warn { background: var(--ds-warn-bg); color: var(--ds-warn); font-weight: 600; }
 .app-shell .ds-count { font: 600 12px var(--ds-font); color: var(--ds-muted); background: var(--ds-idle-bg); border-radius: 999px; padding: 2px 8px; }
 .app-shell .ds-avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--ds-idle-bg); color: var(--ds-ink-2); font: 600 12px var(--ds-font); flex: none; }
 
