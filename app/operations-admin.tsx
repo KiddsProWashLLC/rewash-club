@@ -6,6 +6,7 @@ import {Empty,PageHead,Stat,StatusPill,initialsOf} from "./theme/ui";
 import TouchupAdminCard from "./touchup-admin-card";
 import {formatCareDateTime} from "./local-date-time-input";
 import { useScheduleChanged } from "./reschedule";
+import { useOpenTarget } from "./admin-links";
 
 const fmt=(d:string)=>d?new Date(d).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"—";
 
@@ -14,6 +15,10 @@ export default function OperationsAdmin({organizationId,showToast,programName="S
  const load=async()=>{const[t,m]=await Promise.all([db.from("touchup_requests").select("*,members!inner(first_name,last_name,email,organization_id),properties(address_line1)").eq("members.organization_id",organizationId).order("created_at",{ascending:false}),db.from("messages").select("*,members!inner(first_name,last_name,email,organization_id)").eq("members.organization_id",organizationId).eq("channel","portal").order("created_at",{ascending:true})]);setTouches(t.data||[]);setMessages(m.data||[]);setLoading(false);if(!selectedMember){const unread=(m.data||[]).find((x:any)=>x.sender_type==="member"&&!x.read_at);setSelectedMember(unread?.member_id||(m.data||[]).at(-1)?.member_id||"")}};
  useEffect(()=>{void db.from("visits").select("technician_name,members!inner(organization_id)").eq("members.organization_id",organizationId).not("technician_name","is",null).limit(500).then(({data})=>setVisitTechs((data||[]).map((v:any)=>String(v.technician_name).trim()).filter(Boolean)))},[organizationId]);
  useScheduleChanged(()=>void load());
+ // Links land on one touch-up (or that member's newest open one), or on that member's messages.
+ const[focusId,setFocusId]=useState("");
+ useOpenTarget("Operations",!loading,target=>{if(target.tab==="Messages"&&target.memberId){setTab("Messages");void openConversation(target.memberId);return}const mine=touches.filter(t=>t.member_id===target.memberId),pick=touches.find(t=>t.id===target.touchupId)||mine.find(t=>!["completed","declined"].includes(t.status))||mine[0];setTab("Touch-Ups");if(pick)setFocusId(pick.id);else if(target.memberId)showToast("That member has no touch-up requests.")});
+ useEffect(()=>{if(!focusId)return;const el=document.getElementById(`touchup-${focusId}`);el?.scrollIntoView({behavior:"smooth",block:"start"});const timer=setTimeout(()=>setFocusId(""),4000);return()=>clearTimeout(timer)},[focusId]);
  useEffect(()=>{void load();const channel=db.channel("admin-operations").on("postgres_changes",{event:"*",schema:"public",table:"touchup_requests"},()=>void load()).on("postgres_changes",{event:"*",schema:"public",table:"messages"},()=>void load()).subscribe();return()=>{void db.removeChannel(channel)}},[]);
  const conversations=useMemo(()=>{const map=new Map<string,any>();messages.forEach(m=>{const c=map.get(m.member_id)||{member_id:m.member_id,member:m.members,items:[],unread:0,last:m};c.items.push(m);c.last=m;if(m.sender_type==="member"&&!m.read_at)c.unread++;map.set(m.member_id,c)});return [...map.values()].sort((a,b)=>String(b.last.created_at).localeCompare(String(a.last.created_at)))},[messages]);
  const active=conversations.find(c=>c.member_id===selectedMember);
@@ -37,7 +42,7 @@ export default function OperationsAdmin({organizationId,showToast,programName="S
    <button role="tab" aria-selected={tab==="Touch-Ups"} className={tab==="Touch-Ups"?"active":""} onClick={()=>setTab("Touch-Ups")}>Touch-up requests <span className="ds-count">{openTouches.length}</span></button>
    <button role="tab" aria-selected={tab==="Messages"} className={tab==="Messages"?"active":""} onClick={()=>setTab("Messages")}>Portal messages <span className="ds-count">{unread}</span></button>
   </div>
-  {loading?<section className="ds-card"><Empty>Loading…</Empty></section>:tab==="Touch-Ups"?<div className="ds-stack">{touches.length?touches.map(t=><section className="ds-card ds-touch" key={t.id}>
+  {loading?<section className="ds-card"><Empty>Loading…</Empty></section>:tab==="Touch-Ups"?<div className="ds-stack">{touches.length?touches.map(t=><section className={`ds-card ds-touch ${focusId===t.id?"is-focus":""}`} id={`touchup-${t.id}`} key={t.id}>
    <div className="ds-touch-main">
     <div className="ds-who"><span className="ds-avatar">{initialsOf(t.members?.first_name,t.members?.last_name)}</span><span className="ds-item-body"><b>{name(t.members)}</b><small>{t.properties?.address_line1||t.members?.email}</small></span></div>
     <div className="ds-touch-req">

@@ -59,3 +59,4 @@
 }
 .rs-request { margin-top: 12px; }
 .rs-request-row .rs-request-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ds-card.ds-touch.is-focus { box-shadow: 0 0 0 3px var(--brand-200), var(--ds-shadow); transition: box-shadow .3s; }
