@@ -78,7 +78,8 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           from:
             Deno.env.get("RESEND_FROM_EMAIL") ||
-            "ReWash Club <hello@rewashclub.com>",
+            Deno.env.get("VISIT_EMAIL_FROM") ||
+            "ReWash Club <info@kiddsprowash.com>",
           to: [email],
           subject: `Create your ${companyName} admin password`,
           html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#12303a"><h1>Your ReWash workspace is ready</h1><p>Create your password once, then use your email and password for future admin sign-ins.</p><p><a href="${link.properties.action_link}" style="display:inline-block;background:#0797b4;color:white;text-decoration:none;padding:15px 24px;border-radius:12px;font-weight:700">Create admin password</a></p><p>${companyName} · Powered by ReWash Club</p></div>`,

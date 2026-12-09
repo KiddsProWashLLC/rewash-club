@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
         const configured =
           Deno.env.get("AGREEMENT_EMAIL_FROM") ||
           Deno.env.get("VISIT_EMAIL_FROM") ||
-          "ReWash Club <hello@rewashclub.com>";
+          "ReWash Club <info@kiddsprowash.com>";
         const address = configured.match(/<([^>]+)>/)?.[1] || configured;
         await fetch("https://api.resend.com/emails", {
           method: "POST",
