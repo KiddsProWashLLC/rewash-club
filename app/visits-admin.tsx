@@ -549,7 +549,7 @@ function VisitPicker({
               onClick={() => selectVisit(v.id)}
             >
               <span className="ds-visit-tab-top">
-                <b>Visit {v.quarter}</b>
+                <b>Visit {v.quarter}{v.calendar_quarter ? ` · Q${v.calendar_quarter}` : ""}</b>
                 {v.scheduled_start ? (
                   <StatusPill status={v.status} />
                 ) : (

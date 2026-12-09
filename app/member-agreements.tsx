@@ -9,7 +9,7 @@ import {
   DEFAULT_BENEFITS,
   DEFAULT_SCHEDULE,
 } from "./agreement-content";
-import { billingSummary, termsParagraphs } from "./plan-helpers";
+import { billingSummary, quarterCaption, termsParagraphs } from "./plan-helpers";
 import AgreementBilling from "./agreement-billing";
 import { FALLBACK_BRAND, type TenantBrand } from "./tenant-brand";
 const money = (n: number) =>
@@ -157,7 +157,7 @@ export default function MemberAgreements({
                       {[1, 2, 3, 4].map((q) => (
                         <th className="ds-center" key={q}>
                           {agreementLabels(selected)[q - 1]}
-                          <small>{(selected.visit_months || {})[String(q)] || ["January", "April", "July", "October"][q - 1]}</small>
+                          <small>{selected.starts_on ? quarterCaption(selected.starts_on, q) : (selected.visit_months || {})[String(q)] || ["January", "April", "July", "October"][q - 1]}</small>
                         </th>
                       ))}
                     </tr>

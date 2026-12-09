@@ -8,7 +8,7 @@ import { Icon } from "../theme/icons";
 import { StatusPill } from "../theme/ui";
 import { applyBrandColors } from "../tenant-brand";
 import { supabase } from "../supabase";
-import { billingSummary, termsParagraphs } from "../plan-helpers";
+import { billingSummary, quarterCaption, termsParagraphs } from "../plan-helpers";
 import "../payments.css";
 import { billingCall, cardLabel, cents, longDate, takeCheckoutReturn, type BillingState } from "../payments";
 const money = (n: any) =>
@@ -235,7 +235,7 @@ export default function PublicAgreement() {
     p = data.property,
     schedule = a.service_schedule || {},
     billing = billingSummary(a),
-    labels = [0, 1, 2, 3].map((i) => schedule?._labels?.[i] || ["Initial visit", "Second visit", "Third visit", "Fourth visit"][i]),
+    labels = [0, 1, 2, 3].map((i) => schedule?._labels?.[i] || `Q${i + 1}`),
     services = Object.entries(schedule).filter(([service, visits]) => service !== "_labels" && Array.isArray(visits)) as [string, number[]][],
     mark = String(o.name || "").split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase(),
     open = ["sent", "viewed"].includes(a.status);
@@ -277,7 +277,7 @@ export default function PublicAgreement() {
                     <thead>
                       <tr>
                         <th>Service</th>
-                        {labels.map((label) => <th className="ds-center" key={label}>{label}</th>)}
+                        {labels.map((label, i) => <th className="ds-center" key={label}>{label}{a.starts_on && <small style={{ display: "block", fontWeight: 400 }}>{quarterCaption(a.starts_on, i + 1)}</small>}</th>)}
                       </tr>
                     </thead>
                     <tbody>

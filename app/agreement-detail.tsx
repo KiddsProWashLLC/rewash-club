@@ -12,6 +12,7 @@ import {
   billingSummary,
   cycleMonths,
   EDITABLE_AGREEMENT,
+  planQuarter,
   RESENDABLE_AGREEMENT,
   servicesByVisit,
   termsParagraphs,
@@ -302,15 +303,18 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
               <section className="ad-section">
                 <h3 className="ds-section-title">Visits</h3>
                 <ol className="ad-visits">
-                  {[1, 2, 3, 4].map((visit) => (
-                    <li key={visit}>
-                      <b>
-                        {visitLabels[visit - 1] || `Visit ${visit}`}
-                        <small>{(a.visit_months || {})[String(visit)] || cycleMonths(a.starts_on || "")[String(visit)]}</small>
-                      </b>
-                      <span>{visits[visit].length ? visits[visit].join(", ") : "No services"}</span>
-                    </li>
-                  ))}
+                  {[1, 2, 3, 4].map((visitNumber) => {
+                    const q = planQuarter(a.starts_on || "", visitNumber);
+                    return (
+                      <li key={visitNumber}>
+                        <b>
+                          Visit {visitNumber} · {visitLabels[q - 1] || `Q${q}`}
+                          <small>{a.starts_on ? cycleMonths(a.starts_on)[String(q)] : (a.visit_months || {})[String(q)] || cycleMonths("")[String(q)]}</small>
+                        </b>
+                        <span>{visits[q].length ? visits[q].join(", ") : "No services"}</span>
+                      </li>
+                    );
+                  })}
                 </ol>
               </section>
               {a.internal_notes && (
