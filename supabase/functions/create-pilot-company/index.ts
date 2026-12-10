@@ -14,6 +14,23 @@ const json = (body: unknown, status = 200) =>
 
 const PROTECTED_SLUG = "kidds-prowash";
 
+async function findUserByEmail(admin: any, email: string) {
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({
+      page,
+      perPage: 1000,
+    });
+    if (error) return null;
+    const users = data?.users || [];
+    const match = users.find(
+      (u: any) => (u.email || "").toLowerCase() === email,
+    );
+    if (match) return match;
+    if (users.length < 1000) return null;
+  }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -61,7 +78,8 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           from:
             Deno.env.get("RESEND_FROM_EMAIL") ||
-            "ReWash Club <hello@rewashclub.com>",
+            Deno.env.get("VISIT_EMAIL_FROM") ||
+            "ReWash Club <info@kiddsprowash.com>",
           to: [email],
           subject: `Create your ${companyName} admin password`,
           html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#12303a"><h1>Your ReWash workspace is ready</h1><p>Create your password once, then use your email and password for future admin sign-ins.</p><p><a href="${link.properties.action_link}" style="display:inline-block;background:#0797b4;color:white;text-decoration:none;padding:15px 24px;border-radius:12px;font-weight:700">Create admin password</a></p><p>${companyName} · Powered by ReWash Club</p></div>`,
@@ -346,6 +364,15 @@ Deno.serve(async (req) => {
       await admin.from("organizations").delete().eq("id", org.id);
       return json({ error: templateError.message }, 400);
     }
+    // The owner may already have a login (a past test, a member account, or a
+    // company that was removed). Reuse it instead of failing, unless it already
+    // runs another company, because an admin login works in one company.
+    const rollback = async (createdUserId?: string) => {
+      if (createdUserId) await admin.auth.admin.deleteUser(createdUserId);
+      await admin.from("organizations").delete().eq("id", org.id);
+    };
+    let ownerUser: any = null;
+    let createdUserId: string | undefined;
     const { data: invite, error: inviteError } =
       await admin.auth.admin.createUser({
         email: ownerEmail,
@@ -353,50 +380,82 @@ Deno.serve(async (req) => {
         password: `${crypto.randomUUID()}${crypto.randomUUID()}`,
         user_metadata: { company_name: name, organization_id: org.id },
       });
-    if (inviteError || !invite.user) {
-      await admin.from("organizations").delete().eq("id", org.id);
-      return json(
-        {
-          error:
-            inviteError?.message || "Owner invitation could not be created.",
-        },
-        400,
-      );
+    if (invite?.user) {
+      ownerUser = invite.user;
+      createdUserId = invite.user.id;
+    } else {
+      ownerUser = await findUserByEmail(admin, ownerEmail);
+      if (!ownerUser) {
+        await rollback();
+        return json(
+          {
+            error:
+              inviteError?.message || "Owner invitation could not be created.",
+          },
+          400,
+        );
+      }
+      if (ownerUser.app_metadata?.platform_role === "owner") {
+        await rollback();
+        return json(
+          {
+            error:
+              "That email is your own ReWash Club owner login. Use the new company owner's email instead.",
+          },
+          400,
+        );
+      }
+      const { data: staffRows } = await admin
+        .from("organization_users")
+        .select("organization_id, organizations(name)")
+        .eq("auth_user_id", ownerUser.id)
+        .neq("organization_id", org.id);
+      if (staffRows && staffRows.length) {
+        await rollback();
+        const other = (staffRows[0] as any).organizations?.name || "another company";
+        return json(
+          {
+            error: `${ownerEmail} already runs ${other} on ReWash Club. Use a different email for this company's owner.`,
+          },
+          400,
+        );
+      }
     }
     const { error: metaError } = await admin.auth.admin.updateUserById(
-      invite.user.id,
-      { app_metadata: { role: "admin", organization_id: org.id } },
+      ownerUser.id,
+      {
+        app_metadata: {
+          ...(ownerUser.app_metadata || {}),
+          role: "admin",
+          organization_id: org.id,
+        },
+      },
     );
     const { error: staffError } = await admin
       .from("organization_users")
       .insert({
         organization_id: org.id,
-        auth_user_id: invite.user.id,
+        auth_user_id: ownerUser.id,
         role: "owner",
       });
     if (metaError || staffError) {
-      await admin.auth.admin.deleteUser(invite.user.id);
-      await admin.from("organizations").delete().eq("id", org.id);
+      await rollback(createdUserId);
       return json({ error: metaError?.message || staffError?.message }, 400);
     }
+    // The workspace is ready even if the email fails; the console's
+    // "Resend invite" button can send it again.
+    let emailWarning = "";
     try {
       await sendPasswordSetup(ownerEmail, name);
     } catch (error) {
-      await admin.auth.admin.deleteUser(invite.user.id);
-      await admin.from("organizations").delete().eq("id", org.id);
-      return json(
-        {
-          error:
-            error instanceof Error
-              ? error.message
-              : "Password setup email failed.",
-        },
-        400,
-      );
+      emailWarning =
+        error instanceof Error ? error.message : "Password setup email failed.";
     }
     return json({
       organization: org,
       owner_email: ownerEmail,
+      existing_login: !createdUserId,
+      email_warning: emailWarning,
       portal_url: `${origin}/portal/${slug}`,
     });
   } catch (error) {

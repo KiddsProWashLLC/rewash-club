@@ -72,3 +72,12 @@ test("Stripe statuses map to ReWash statuses", () => {
   assert.equal(billingStatusFromStripe("unpaid"), "past_due");
   assert.equal(billingStatusFromStripe("canceled"), "canceled");
 });
+
+test("a 3-month first payment: monthly billing still starts the next month", () => {
+  const plan = billingPlan(
+    { starts_on: "2027-01-10", setup_amount: 540, recurring_amount: 180, billing_frequency: "monthly", prepaid_months: 3 },
+    "2027-01-01",
+  );
+  assert.equal(plan.firstRecurringOn, "2027-02-10");
+  assert.equal(plan.dueNowCents, 54000);
+});

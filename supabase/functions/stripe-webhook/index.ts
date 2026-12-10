@@ -5,12 +5,17 @@
 // Stripe Dashboard > Developers > Webhooks > Add endpoint
 //   URL:    https://<project>.supabase.co/functions/v1/stripe-webhook
 //   Listen: Events on Connected accounts
-//   Events: checkout.session.completed, invoice.paid, invoice.payment_failed,
+//   Events: checkout.session.completed (card setups and invoice payments), invoice.paid, invoice.payment_failed,
 //           invoice.voided, customer.subscription.updated,
-//           customer.subscription.deleted, account.updated
+//           customer.subscription.deleted, account.updated, charge.refunded
+//
+// Test mode and live mode each need their own endpoint and signing secret.
+// Events from the other mode are ignored, so a leftover test endpoint can
+// never touch live data.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, json } from "../_shared/messaging.ts";
 import { billingStatusFromStripe } from "../_shared/billing-schedule.mjs";
+import { completeInvoiceCheckout } from "../_shared/sales.ts";
 import {
   type Admin,
   completeCardSetup,
@@ -21,6 +26,7 @@ import {
   refreshAccount,
   Stripe,
   stripeClient,
+  stripeLivemode,
 } from "../_shared/stripe.ts";
 
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
@@ -97,6 +103,90 @@ async function recordInvoice(admin: Admin, accountId: string, invoice: any, outc
   return { recorded: outcome };
 }
 
+/**
+ * A charge was refunded in Stripe (fully or in part). Lower the saved payment
+ * to what the company kept, mark it refunded when nothing is left, and take
+ * the refund off a one-time invoice's paid amount. Safe to run twice.
+ */
+async function recordRefund(admin: Admin, accountId: string, charge: any) {
+  const paymentIntentId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+  if (!paymentIntentId) return { skipped: "no_payment_intent" };
+  const find = async (key: string) => {
+    const { data } = await admin
+      .from("payments")
+      .select("*")
+      .eq("stripe_account_id", accountId)
+      .eq("stripe_invoice_id", key)
+      .maybeSingle();
+    return data;
+  };
+  // One-time invoices are saved by payment id; plan payments by Stripe invoice id.
+  let row: any = await find(paymentIntentId);
+  if (!row) {
+    const list: any = await stripeClient()
+      .invoicePayments.list(
+        { payment: { type: "payment_intent", payment_intent: paymentIntentId }, limit: 1 } as any,
+        { stripeAccount: accountId },
+      )
+      .catch(() => null);
+    const invoice = list?.data?.[0]?.invoice;
+    const invoiceId = typeof invoice === "string" ? invoice : invoice?.id;
+    if (invoiceId) row = await find(invoiceId);
+  }
+  if (!row) return { skipped: "unknown_payment" };
+
+  const chargedCents = Number(charge.amount_captured ?? charge.amount ?? 0);
+  const refundedCents = Number(charge.amount_refunded || 0);
+  const keptCents = Math.max(0, chargedCents - refundedCents);
+  const savedCents = Math.round(Number(row.amount || 0) * 100);
+  if (row.status === "refunded" || keptCents >= savedCents) return { skipped: "already_recorded" };
+  const newlyRefunded = savedCents - keptCents;
+  const baseDescription = String(row.description || "Payment").replace(/ \(refunded \$[0-9.,]+\)$/, "");
+  const { error } = await admin
+    .from("payments")
+    .update({
+      amount: keptCents / 100,
+      status: keptCents === 0 ? "refunded" : row.status,
+      description: `${baseDescription} (refunded ${dollarsText(refundedCents)})`,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", row.id);
+  if (error) throw new Error(`refund not saved: ${error.message}`);
+
+  if (row.invoice_id) {
+    const { data: invoice } = await admin
+      .from("invoices")
+      .select("id,status,total,amount_paid")
+      .eq("id", row.invoice_id)
+      .maybeSingle();
+    if (invoice) {
+      const paidCents = Math.max(0, Math.round(Number(invoice.amount_paid || 0) * 100) - newlyRefunded);
+      const stillPaid = paidCents >= Math.round(Number(invoice.total || 0) * 100);
+      await admin
+        .from("invoices")
+        .update({
+          amount_paid: paidCents / 100,
+          ...(invoice.status === "paid" && !stillPaid ? { status: "sent", paid_at: null, paid_method: null } : {}),
+        })
+        .eq("id", invoice.id);
+    }
+  }
+
+  const { data: member } = row.member_id
+    ? await admin.from("members").select("first_name,last_name").eq("id", row.member_id).maybeSingle()
+    : { data: null };
+  await notifyCompany(
+    admin,
+    row.organization_id,
+    "payment_refunded",
+    `${memberLabel(member)} was refunded ${dollarsText(newlyRefunded)}`,
+    keptCents === 0 ? "The whole payment was refunded." : `${dollarsText(keptCents)} of the payment is kept.`,
+    row.member_id,
+    `payment_refunded:${charge.id}:${refundedCents}`,
+  );
+  return { refunded_cents: newlyRefunded, kept_cents: keptCents };
+}
+
 async function syncSubscription(admin: Admin, accountId: string, subscription: any) {
   const agreementId = subscription.metadata?.agreement_id;
   if (!agreementId) return { skipped: "not_a_rewash_subscription" };
@@ -140,8 +230,11 @@ Deno.serve(async (req) => {
       cryptoProvider,
     );
   } catch (error) {
-    return json({ error: `Bad signature: ${error instanceof Error ? error.message : error}` }, 400);
+    console.error("stripe-webhook signature check failed", error instanceof Error ? error.message : error);
+    return json({ error: "Bad signature." }, 400);
   }
+  // A test-mode event can never change live data (and the other way round).
+  if (Boolean(event.livemode) !== stripeLivemode()) return json({ ignored: "other_mode" });
   const admin = adminClient();
   const accountId = String(event.account || "");
   // Only events from connected accounts are ours.
@@ -156,7 +249,10 @@ Deno.serve(async (req) => {
     let result: unknown = { ignored: event.type };
     switch (event.type) {
       case "checkout.session.completed":
-        result = await completeCardSetup(admin, accountId, object.id);
+        result =
+          object.mode === "payment" && object.metadata?.rewash_invoice_id
+            ? await completeInvoiceCheckout(admin, accountId, object)
+            : await completeCardSetup(admin, accountId, object.id);
         break;
       case "invoice.paid":
         result = await recordInvoice(admin, accountId, object, "paid");
@@ -171,6 +267,9 @@ Deno.serve(async (req) => {
       case "customer.subscription.updated":
       case "customer.subscription.deleted":
         result = await syncSubscription(admin, accountId, object);
+        break;
+      case "charge.refunded":
+        result = await recordRefund(admin, accountId, object);
         break;
       case "account.updated": {
         const { data } = await admin
@@ -188,6 +287,6 @@ Deno.serve(async (req) => {
     console.error(event.type, error);
     // Let Stripe retry: forget that we saw it.
     await admin.from("stripe_webhook_events").delete().eq("id", event.id);
-    return json({ error: error instanceof Error ? error.message : "Webhook failed." }, 500);
+    return json({ error: "Webhook failed." }, 500);
   }
 });

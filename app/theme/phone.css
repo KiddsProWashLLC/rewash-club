@@ -1,0 +1,90 @@
+/*
+ * Phone usability. Loaded after the rest of the admin styles.
+ * - Inputs are 16px so iPhone Safari doesn't zoom the page when you tap a field.
+ * - Buttons, tabs and filters are at least 40px tall so they're easy to hit.
+ * - Drawers fill the screen, keep the close button and the Save/Send row in
+ *   reach while you scroll, and don't scroll the page behind them.
+ * - Works inside an iOS app wrapper too (safe areas, no tap flash, no bounce
+ *   of the page behind an open drawer).
+ */
+
+.top-label-short { display: none; }
+
+/* Everywhere: no grey flash on tap, no double-tap zoom delay on controls. */
+.app-shell, .ds-drawer-layer, .ds-modal-layer {
+  -webkit-tap-highlight-color: transparent;
+}
+.app-shell :is(button, a, select, label, [role="button"]), .ds-drawer :is(button, a, select, label) {
+  touch-action: manipulation;
+}
+
+/* Keep scrolling inside an open drawer or dialog. */
+.ds-drawer, .ds-modal, .app-shell .ds-sidebar.mobile-open { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+html:has(.ds-drawer-layer), html:has(.ds-modal-layer), html:has(.ds-sidebar.mobile-open) { overflow: hidden; }
+body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobile-open) { overflow: hidden; }
+
+@media (max-width: 700px) {
+  /* 16px fields: anything smaller makes iPhone zoom in on focus and stay zoomed. */
+  html body .app-shell :is(.page, .ds-drawer, .ds-modal, .content) input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
+  html body .app-shell :is(.page, .ds-drawer, .ds-modal, .content) select,
+  html body .app-shell :is(.page, .ds-drawer, .ds-modal, .content) textarea,
+  html body .ds-drawer-layer :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]), select, textarea),
+  html body .ds-modal-layer :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]), select, textarea) {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+  html body .app-shell textarea { min-height: 88px; }
+
+  /* Bigger tap targets. */
+  .app-shell .ds-btn { min-height: 44px; }
+  .app-shell .ds-btn-sm { height: auto !important; min-height: 40px; padding: 0 12px; }
+  .app-shell .ds-icon-btn { min-width: 40px; min-height: 40px; }
+  .app-shell .ds-seg button { height: 40px; padding: 0 14px; }
+  .app-shell .ds-tabs button { min-height: 44px; padding: 10px 4px; }
+  .app-shell .ds-link, .app-shell .ds-card-head a, .app-shell .ds-card-head button:not(.ds-btn) { min-height: 40px; display: inline-flex; align-items: center; }
+  .app-shell input[type="checkbox"], .app-shell input[type="radio"] { width: 20px; height: 20px; }
+
+  /* Filters: one swipeable row instead of a two-line block. */
+  .app-shell .ds-seg { display: flex; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; max-width: 100%; -webkit-overflow-scrolling: touch; }
+  .app-shell .ds-seg::-webkit-scrollbar { display: none; }
+  .app-shell .ds-seg button { flex: none; }
+
+  /* Top bar: the add button keeps its icon and drops its words. */
+  .app-shell .ds-topbar { position: sticky; top: 0; z-index: 40; padding-top: env(safe-area-inset-top) !important; height: calc(56px + env(safe-area-inset-top)) !important; }
+  .app-shell .ds-topbar .top-actions .ds-btn-primary { height: 40px !important; min-height: 40px; padding: 0 12px !important; gap: 4px; }
+  .app-shell .ds-topbar .top-actions .ds-btn-primary .top-label { display: none; }
+  .app-shell .ds-topbar .top-actions .ds-btn-primary .top-label-short { display: inline; }
+
+  /* Stat cards: smaller, so the list shows without a full screen of scrolling. */
+  .app-shell .ds-stats { gap: 8px; }
+  .app-shell .ds-stat { padding: 10px 12px; gap: 2px; }
+  .app-shell .ds-stat-label { font-size: 12px; }
+  .app-shell .ds-stat b { font-size: 20px !important; }
+  .app-shell .ds-stat small { font-size: 12px; }
+  .app-shell .ds-page-head { gap: 10px; }
+  .app-shell .ds-page-head p { font-size: 13px; }
+
+  /* Drawers: full screen, close button stays put, actions stay in reach. */
+  .ds-drawer, .ds-drawer.sales-drawer { width: 100% !important; max-width: 100%; height: 100%; height: 100dvh; box-shadow: none; }
+  .ds-drawer-body { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .app-shell .ds-drawer > .ds-drawer-close {
+    position: sticky; top: calc(8px + env(safe-area-inset-top)); left: 100%; z-index: 6;
+    display: grid; place-items: center; width: 44px; height: 44px; margin: calc(8px + env(safe-area-inset-top)) 8px -52px auto;
+    background: rgba(255, 255, 255, .94); border: 1px solid var(--ds-line); border-radius: 999px; box-shadow: 0 1px 4px rgba(15, 30, 42, .12);
+  }
+  .ds-drawer-head { padding-right: 48px; padding-top: env(safe-area-inset-top); }
+  .ds-drawer .ds-sticky-actions {
+    position: sticky; bottom: 0; z-index: 5;
+    margin: 18px 0 0; padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
+    background: #fff; border-top: 1px solid var(--ds-line);
+    box-shadow: 0 -10px 12px -8px rgba(15, 30, 42, .10);
+  }
+  .ds-drawer .ds-sticky-actions .ds-btn { flex: 1 1 auto; }
+  .ds-drawer .ds-sticky-actions .sales-spacer { display: none; }
+
+  /* Dialogs sit above the keyboard area and scroll on their own. */
+  .ds-modal { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; }
+
+  /* Toasts clear the home indicator. */
+  .toast { bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
+}

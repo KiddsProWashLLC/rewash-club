@@ -3,15 +3,17 @@ import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
+import { draftKey as formDraftKey, readDraft } from "./form-draft";
 import {
   CARE_SERVICES as DEFAULT_CARE_SERVICES,
   CARE_TERMS,
   DEFAULT_BENEFITS,
   DEFAULT_SCHEDULE,
 } from "./agreement-content";
-import { chunk, cycleMonths } from "./plan-helpers";
+import { chunk, cycleMonths, quarterCaption } from "./plan-helpers";
 import { emailAgreement } from "./agreement-actions";
 import AgreementDetail from "./agreement-detail";
+import { useOpenTarget } from "./admin-links";
 import NewPlan from "./new-plan";
 const scheduleFromTemplate = (visits: Record<string, string[]> = {}) => {
   const schedule: Record<string, number[]> = {};
@@ -109,6 +111,7 @@ export default function AgreementsAdmin({
     [memberSearch, setMemberSearch] = useState(""),
     [search, setSearch] = useState(""),
     [detailId, setDetailId] = useState(""),
+    [loaded, setLoaded] = useState(false),
     [planFor, setPlanFor] = useState<string | null>(null);
   const CARE_SERVICES = serviceDefinitions;
   const builderRef = useRef<HTMLFormElement>(null),
@@ -148,11 +151,15 @@ export default function AgreementsAdmin({
     };
     setMembers(memberRows);
     setAgreements(a.data || []);
+    setLoaded(true);
     const pending = sessionStorage.getItem("rewash:new-agreement-member"),
       target = memberRows.find((x) => x.id === pending);
     if (target) {
       sessionStorage.removeItem("rewash:new-agreement-member");
       setPlanFor(target.id);
+    } else if (readDraft(formDraftKey("new-plan", organizationId))) {
+      // A new plan was left half done: open it again where it was.
+      setPlanFor((current) => current ?? "");
     }
   };
   useEffect(() => {
@@ -227,6 +234,14 @@ export default function AgreementsAdmin({
       }),
     [agreements, filter, planFilter, minArr, maxArr, search],
   );
+  // Links from a member page or an alert open that member's newest agreement.
+  useOpenTarget("Agreements", loaded, (target) => {
+    const match =
+      agreements.find((a) => a.id === target.agreementId) ||
+      agreements.find((a) => a.member_id === target.memberId);
+    if (match) setDetailId(match.id);
+    else if (target.memberId) showToast("That member has no agreement yet. Use New plan to send one.");
+  });
   const detail = agreements.find((a) => a.id === detailId);
   const accepted = visible.filter((a) => a.status === "accepted"),
     decided = visible.filter((a) =>
@@ -507,7 +522,7 @@ export default function AgreementsAdmin({
             <div>
               <h3 className="ds-section-title">Visit schedule</h3>
               <p className="ds-note" style={{ marginBottom: 12 }}>
-                Visits follow every three months from the start date. Exact dates can be changed later in Visits &amp; services.
+                Each column is a calendar quarter. The start month picks visit 1 and the plan goes around the year from there, so an April start does Q2, Q3, Q4, then Q1. Exact dates can be changed later in Visits &amp; services.
               </p>
               <div className="ds-table-wrap ds-bordered">
                 <table className="ds-table ds-matrix">
@@ -517,7 +532,7 @@ export default function AgreementsAdmin({
                       {[1, 2, 3, 4].map((q) => (
                         <th key={q} className="ds-center">
                           {visitLabels[q - 1]}
-                          <small>{cycleMonths(form.starts_on)[String(q)]}</small>
+                          <small>{quarterCaption(form.starts_on, q)}</small>
                         </th>
                       ))}
                     </tr>
@@ -699,7 +714,7 @@ export default function AgreementsAdmin({
                   <th className="ds-num">Monthly</th>
                   <th className="ds-num ds-hide-sm">Yearly</th>
                   <th>Status</th>
-                  <th aria-label="Actions" />
+                  <th className="ds-hide-sm" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
@@ -739,7 +754,8 @@ export default function AgreementsAdmin({
                         </small>
                       )}
                     </td>
-                    <td>
+                    {/* On phones the whole row opens the agreement, so the buttons hide to give the name room. */}
+                    <td className="ds-hide-sm">
                       <div className="ds-item-actions">
                         {a.status === "draft" && (
                           <button

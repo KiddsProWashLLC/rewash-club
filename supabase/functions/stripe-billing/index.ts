@@ -23,7 +23,7 @@ import {
   dollarsText,
   ensureBilling,
   fail,
-  paymentAccount,
+  readyPaymentAccount,
   stripeClient,
   stripeConfigured,
   today,
@@ -62,6 +62,8 @@ Deno.serve(async (req) => {
         .eq("public_token_hash", await hash(token))
         .maybeSingle();
       if (!data) return fail("This agreement link is invalid or has been replaced.", 404);
+      if (data.public_token_expires_at && new Date(data.public_token_expires_at) < new Date())
+        return fail("This agreement link has expired. Please ask the company to resend it.", 410);
       agreement = data;
     } else {
       const { data } = await admin
@@ -83,7 +85,7 @@ Deno.serve(async (req) => {
     const member: any = agreement.members,
       org: any = member.organizations;
 
-    const account = stripeConfigured() ? await paymentAccount(admin, org.id) : null;
+    const account = stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
     const enabled = Boolean(account?.charges_enabled);
     const plan = billingPlan(agreement, today());
     const loadBilling = async () => {

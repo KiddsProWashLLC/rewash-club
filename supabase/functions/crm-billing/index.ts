@@ -14,7 +14,7 @@
 //   owner_save_plan    { key, name, description, monthly_price, member_limit, active, sort }
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
-import { companyUser, fail, stripeClient, stripeConfigured, stripeLivemode } from "../_shared/stripe.ts";
+import { companyUser, fail, returnOrigin, stripeClient, stripeConfigured, stripeLivemode } from "../_shared/stripe.ts";
 import {
   activeMemberCount,
   crmCustomer,
@@ -24,15 +24,6 @@ import {
   syncCrmSubscription,
 } from "../_shared/crm-billing.ts";
 import { checkoutTrialEnd, crmAccess } from "../_shared/crm-access.mjs";
-
-const appOrigin = (requested: unknown) => {
-  const fallback = String(Deno.env.get("APP_BASE_URL") || "https://app.rewashclub.com").replace(/\/$/, "");
-  try {
-    const url = new URL(String(requested || ""));
-    if (url.protocol === "https:" || url.hostname === "localhost") return url.origin;
-  } catch {}
-  return fallback;
-};
 
 const publicPlan = (p: any) => ({
   key: p.key,
@@ -44,6 +35,15 @@ const publicPlan = (p: any) => ({
   sort: p.sort,
   ready: Boolean(p.stripe?.[modeKey()]?.price),
 });
+
+/**
+ * A subscription made in the other Stripe mode (a test plan after going live)
+ * is not a real plan: show and judge the company as having no plan.
+ */
+const forThisMode = (s: any) =>
+  s && s.stripe_subscription_id && Boolean(s.livemode) !== stripeLivemode()
+    ? { ...s, status: "incomplete", stripe_subscription_id: null, stripe_customer_id: null, card_brand: null, card_last4: null, monthly_amount: null, current_period_end: null, past_due_since: null }
+    : s;
 
 const publicSub = (s: any) =>
   s && {
@@ -117,7 +117,7 @@ async function ownerList(admin: any) {
     webhook_ready: Boolean(Deno.env.get("STRIPE_CRM_WEBHOOK_SECRET")),
     plans: (plans || []).map(publicPlan),
     companies: (orgs || []).map((o: any) => {
-      const sub = byOrg.get(o.id) || null;
+      const sub = forThisMode(byOrg.get(o.id) || null);
       return { organization_id: o.id, name: o.name, slug: o.slug, subscription: publicSub(sub), access: crmAccess(sub) };
     }),
   };
@@ -230,14 +230,20 @@ Deno.serve(async (req) => {
       if (!stripeConfigured()) return fail("Billing isn't switched on yet. Contact ReWash Club.", 503);
       const row = await subscriptionRow(admin, organizationId);
       if (row?.exempt) return fail("Your workspace is complimentary. There's nothing to pay.");
-      if (row?.stripe_subscription_id && !["canceled", "incomplete"].includes(row.status))
+      // A subscription from the other Stripe mode (e.g. a test plan after going
+      // live) doesn't count: the company picks a real plan again.
+      if (
+        row?.stripe_subscription_id &&
+        row.livemode === stripeLivemode() &&
+        !["canceled", "incomplete"].includes(row.status)
+      )
         return fail("You already have a plan. Use Manage billing to change it.");
       const { data: plan } = await admin.from("crm_plans").select("*").eq("key", String(body.plan_key || "")).maybeSingle();
       if (!plan || !plan.active) return fail("Choose one of the plans shown.");
       const ready = plan.stripe?.[modeKey()]?.price ? plan : await ensureStripePrice(admin, plan);
       const priceId = ready.stripe[modeKey()].price;
       const customer = await crmCustomer(admin, organizationId, who.user.email);
-      const origin = appOrigin(body.origin);
+      const origin = await returnOrigin(admin, body.origin, organizationId);
       const trialEnd = checkoutTrialEnd(row?.trial_ends_at);
       const meta = { organization_id: organizationId, kind: "rewash_crm", plan_key: plan.key };
       const session = await stripeClient().checkout.sessions.create({
@@ -266,17 +272,18 @@ Deno.serve(async (req) => {
       if (!row?.stripe_customer_id || row.livemode !== stripeLivemode()) return fail("Choose a plan first.");
       const portal = await stripeClient().billingPortal.sessions.create({
         customer: row.stripe_customer_id,
-        return_url: `${appOrigin(body.origin)}/admin#billing`,
+        return_url: `${await returnOrigin(admin, body.origin, organizationId)}/admin#billing`,
       });
       return json({ url: portal.url });
     }
 
     // status (and after sync)
-    const [row, { data: plans }, members] = await Promise.all([
+    const [stored, { data: plans }, members] = await Promise.all([
       subscriptionRow(admin, organizationId),
       admin.from("crm_plans").select("*").order("sort"),
       activeMemberCount(admin, organizationId),
     ]);
+    const row = forThisMode(stored);
     return json({
       configured: stripeConfigured(),
       livemode: stripeLivemode(),

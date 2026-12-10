@@ -1,4 +1,5 @@
 "use client";
+import { TechnicianSelect } from "./technicians";
 import { useEffect, useMemo, useState } from "react";
 import { publishVisitReport, unfinishedServices } from "./visit-report";
 import { supabase as db } from "./supabase";
@@ -17,6 +18,8 @@ import { type CatalogService } from "./service-library";
 import ServiceMovementHistory from "./service-movement-history";
 import { Icon } from "./theme/icons";
 import { Card, PageHead, StatusPill, humanize as statusLabel } from "./theme/ui";
+import { openReschedule, useScheduleChanged } from "./reschedule";
+import { useOpenTarget } from "./admin-links";
 const STATUSES = [
   "unscheduled",
   "scheduled",
@@ -49,6 +52,7 @@ export default function VisitsAdmin({
   organizationId: string;
 }) {
   const [visits, setVisits] = useState<any[]>([]),
+    [loaded, setLoaded] = useState(false),
     [selectedId, setSelectedId] = useState(
       () => readVisitWork().selectedId || "",
     ),
@@ -131,12 +135,21 @@ export default function VisitsAdmin({
     }
     const list = data || [];
     setVisits(list);
+    setLoaded(true);
     const next = preferredId || selectedId;
     selectVisit(
       list.some((v) => v.id === next) ? next : list[0]?.id || "",
       list,
     );
   };
+  useScheduleChanged(() => void load());
+  // "Open full visit" and "Edit services" links land on that exact visit.
+  useOpenTarget("Visits", loaded, (target) => {
+    setSearch("");
+    if (target.visitId && visits.some((v) => v.id === target.visitId)) return selectVisit(target.visitId);
+    if (target.memberId && visits.some((v) => v.member_id === target.memberId)) return chooseMember(target.memberId);
+    if (target.visitId || target.memberId) showToast("That member has no visits yet. Add them from the member's Visits tab.");
+  });
   useEffect(() => {
     void load();
     db.from("organization_service_catalog")
@@ -411,6 +424,7 @@ export default function VisitsAdmin({
         <>
           <div className="ds-grid-2 ds-visit-grid">
             <VisitDetails
+              organizationId={organizationId}
               draft={draft}
               setDraft={setDraft}
               saving={saving}
@@ -552,7 +566,7 @@ function VisitPicker({
               onClick={() => selectVisit(v.id)}
             >
               <span className="ds-visit-tab-top">
-                <b>Visit {v.quarter}</b>
+                <b>Visit {v.quarter}{v.calendar_quarter ? ` · Q${v.calendar_quarter}` : ""}</b>
                 {v.scheduled_start ? (
                   <StatusPill status={v.status} />
                 ) : (
@@ -581,11 +595,19 @@ function VisitDetails({
   save,
   resetVisit,
   deleteVisit,
+  organizationId,
 }: any) {
   return (
     <Card
       title="Visit details"
       meta={`${draft.members?.first_name || ""} ${draft.members?.last_name || ""} · Year ${draft.service_year || 1}, visit ${draft.quarter}`}
+      actions={
+        !["completed", "cancelled"].includes(draft.status) && (
+          <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={() => openReschedule({ kind: "visit", id: draft.id })}>
+            {draft.scheduled_start ? "Reschedule" : "Schedule"}
+          </button>
+        )
+      }
     >
       <div className="ds-card-body">
         <div className="ds-form-grid">
@@ -620,11 +642,10 @@ function VisitDetails({
             />
           </Field>
           <Field wide label="Technician">
-            <input
-              value={draft.technician_name || ""}
-              onChange={(e) =>
-                setDraft({ ...draft, technician_name: e.target.value })
-              }
+            <TechnicianSelect
+              organizationId={organizationId}
+              value={draft.technician_name}
+              onChange={(name) => setDraft({ ...draft, technician_name: name })}
             />
           </Field>
           <Field wide label="Preparation instructions for the member">

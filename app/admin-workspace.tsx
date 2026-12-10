@@ -1,16 +1,21 @@
 "use client";
+import { TechnicianSelect } from "./technicians";
 import "./rewards-polish.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
-import LocalDateTimeInput from "./local-date-time-input";
+import LocalDateTimeInput, { formatCareDateTime } from "./local-date-time-input";
+import TouchupAdminCard from "./touchup-admin-card";
 import RewardsAdmin from "./rewards-admin";
 import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
-import { pickPhotoVisit } from "./plan-helpers";
+import { pickPhotoVisit, planQuarter } from "./plan-helpers";
 import { alertMember, alertMemberWhenSettled } from "./member-alert";
 import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
+import { openReschedule, useScheduleChanged } from "./reschedule";
+import { openRecord, useOpenTarget } from "./admin-links";
+import { isOneTime, parseSquareFeet, saveSquareFeet } from "./sales-shared";
 const SERVICES = [
   "House washing",
   "Inside gutter cleaning",
@@ -58,6 +63,7 @@ export default function AdminWorkspace({
     city: "Dacula",
     state: "Georgia",
     zip: "30019",
+    square_feet: "",
   };
   const savedDraft = () => {
     if (typeof window === "undefined") return null;
@@ -75,7 +81,9 @@ export default function AdminWorkspace({
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState("all"),
     [templateRewards, setTemplateRewards] = useState<string[]>([]),
-    [queue, setQueue] = useState({ touchups: 0, visits: 0, messages: 0 });
+    [queue, setQueue] = useState({ touchups: 0, visits: 0, messages: 0 }),
+    [openTab, setOpenTab] = useState("Overview"),
+    [oneTimeIds, setOneTimeIds] = useState<Set<string>>(new Set());
   const [form, setForm] = useState(initialDraft?.form || defaultForm);
   const load = async () => {
     setLoading(true);
@@ -125,7 +133,11 @@ export default function AdminWorkspace({
     if (error) {
       setMembers([]);
       showToast(`Members could not be loaded: ${error.message}`);
-    } else setMembers(data || []);
+    } else {
+      // One-time customers live in Customers, not Members.
+      setOneTimeIds(new Set((data || []).filter(isOneTime).map((m: any) => m.id)));
+      setMembers((data || []).filter((m: any) => !isOneTime(m)));
+    }
     setQueue({ touchups: t || 0, visits: v || 0, messages: msg || 0 });
     setTemplateRewards(
       Array.isArray(template.data?.rewards) ? template.data.rewards : [],
@@ -139,6 +151,20 @@ export default function AdminWorkspace({
   useEffect(() => {
     void load();
   }, [organizationId]);
+  // A link from another screen (Fix, a bell alert, Open member) opens that
+  // exact member, on the tab it asks for.
+  useOpenTarget("Members", !loading, (target) => {
+    if (target.memberId && oneTimeIds.has(target.memberId) && navigate)
+      return openRecord(navigate, { section: "Customers", memberId: target.memberId });
+    const member = members.find((m) => m.id === target.memberId);
+    if (!member) {
+      if (target.memberId) showToast("That member could not be found.");
+      return;
+    }
+    setAdding(false);
+    setOpenTab(target.tab || "Overview");
+    setSelected(member);
+  });
   useEffect(() => {
     if (adding)
       sessionStorage.setItem(draftKey, JSON.stringify({ open: true, form }));
@@ -174,6 +200,12 @@ export default function AdminWorkspace({
           ? `That email already has a ${programName} profile.`
           : `Member could not be created${error?.message ? `: ${error.message}` : "."}`,
       );
+    const size = parseSquareFeet(form.square_feet);
+    if (size) {
+      const { data: home } = await db.from("properties").select("id").eq("member_id", String(data)).limit(1).maybeSingle();
+      const sizeError = home?.id ? await saveSquareFeet(home.id, size) : "";
+      if (sizeError) showToast(`The home size wasn't saved: ${sizeError}`);
+    }
     sessionStorage.removeItem(draftKey);
     setAdding(false);
     setForm(defaultForm);
@@ -187,9 +219,15 @@ export default function AdminWorkspace({
   if (selected)
     return (
       <MemberWorkspace
+        key={`${selected.id}:${openTab}`}
+        initialTab={openTab}
+        organizationId={organizationId}
         member={selected}
         navigate={navigate}
-        back={() => setSelected(null)}
+        back={() => {
+          setSelected(null);
+          setOpenTab("Overview");
+        }}
         showToast={showToast}
         reload={load}
         onMemberUpdated={(changes: any) => {
@@ -243,15 +281,18 @@ export default function AdminWorkspace({
                   ["city", "City"],
                   ["state", "State"],
                   ["zip", "ZIP"],
+                  ["square_feet", "Home size (sq ft)"],
                 ] as const
               ).map(([k, p]) => (
                 <label key={k} className={`ds-field ${k === "address" ? "wide" : ""}`}>
                   {p}
-                  {k === "phone" && <small>Optional</small>}
+                  {(k === "phone" || k === "square_feet") && <small>Optional</small>}
                   <input
-                    required={k !== "phone"}
+                    required={k !== "phone" && k !== "square_feet"}
                     type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
-                    value={form[k]}
+                    inputMode={k === "square_feet" ? "numeric" : undefined}
+                    placeholder={k === "square_feet" ? "e.g. 2,350" : undefined}
+                    value={form[k] ?? ""}
                     onChange={(e) => setForm({ ...form, [k]: e.target.value })}
                   />
                 </label>
@@ -308,12 +349,12 @@ export default function AdminWorkspace({
                   <th className="ds-hide-sm">Property</th>
                   <th className="ds-hide-sm">Member #</th>
                   <th>Status</th>
-                  <th aria-label="Actions" />
+                  <th className="ds-hide-sm" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
                 {visible.map((m) => (
-                  <tr className="ds-clickable" key={m.id} onClick={() => setSelected(m)}>
+                  <tr className="ds-clickable" key={m.id} onClick={() => { setOpenTab("Overview"); setSelected(m); }}>
                     <td>
                       <div className="ds-who">
                         <div className="ds-avatar">{initialsOf(m.first_name, m.last_name)}</div>
@@ -333,11 +374,13 @@ export default function AdminWorkspace({
                     <td>
                       <StatusPill status={m.status} />
                     </td>
-                    <td className="ds-num">
+                    {/* The whole row opens the member, so phones drop the button to give the name room. */}
+                    <td className="ds-num ds-hide-sm">
                       <button
                         className="ds-btn ds-btn-sm"
                         onClick={(event) => {
                           event.stopPropagation();
+                          setOpenTab("Overview");
                           setSelected(m);
                         }}
                       >
@@ -368,8 +411,10 @@ function MemberWorkspace({
   portalSlug,
   templateRewards = [],
   navigate = () => {},
+  organizationId,
+  initialTab = "Overview",
 }: any) {
-  const [tab, setTab] = useState("Overview"),
+  const [tab, setTab] = useState(initialTab),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
@@ -454,7 +499,7 @@ function MemberWorkspace({
       db
         .from("service_agreements")
         .select(
-          "id,title,status,recurring_amount,billing_frequency,starts_on,sent_at,viewed_at,accepted_at,accepted_by_name,public_token_expires_at",
+          "id,title,status,recurring_amount,billing_frequency,starts_on,service_schedule,sent_at,viewed_at,accepted_at,accepted_by_name,public_token_expires_at",
         )
         .eq("member_id", member.id)
         .order("created_at", { ascending: false }),
@@ -476,6 +521,7 @@ function MemberWorkspace({
         .eq("sender_type", "member")
         .is("read_at", null);
   };
+  useScheduleChanged(() => void load());
   useEffect(() => {
     void load();
     const refresh = () => void load(),
@@ -599,7 +645,21 @@ function MemberWorkspace({
       })
       .select()
       .single();
-    if (v) {
+    // Use the member's signed plan: visit q gets the services of its calendar
+    // quarter (an April start does Q2 on visit 1). Older members without a
+    // plan keep the built-in list.
+    const plan = memberAgreements.find((a: any) => a.status === "accepted"),
+      planServices =
+        plan?.service_schedule && plan.starts_on
+          ? Object.entries(plan.service_schedule)
+              .filter(([name, quarters]) => name !== "_labels" && Array.isArray(quarters) && quarters.includes(planQuarter(plan.starts_on, q)))
+              .map(([name]) => name)
+          : [];
+    if (v && planServices.length) {
+      await db.from("visit_services").insert(
+        planServices.map((service_name, n) => ({ visit_id: v.id, service_name, sort_order: n })),
+      );
+    } else if (v) {
       const selected =
         q === 1
           ? [0, 1, 2, 3, 4, 5, 6]
@@ -657,33 +717,6 @@ function MemberWorkspace({
   };
   const toggleService = async (id: string, value: boolean) => {
     await db.from("visit_services").update({ completed: !value }).eq("id", id);
-    void load();
-  };
-  const setTouchup = async (id: string, status: string) => {
-    const { error } = await db
-      .from("touchup_requests")
-      .update({
-        status,
-        completed_at: status === "completed" ? new Date().toISOString() : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", id);
-    if (error)
-      return showToast(`Touch-up could not be updated: ${error.message}`);
-    const touchup = touchups.find((t) => t.id === id);
-    const delivery =
-      touchup && touchup.status !== status
-        ? await alertMember({
-            event: "touchup_updates",
-            memberId: member.id,
-            change: {
-              title: `Touch-up ${humanize(status)}`,
-              body: `${touchup.issue_type} is now ${humanize(status).toLowerCase()}.`,
-            },
-            portal: { kind: "touchup", target_type: "touchup", target_id: id },
-          })
-        : "";
-    showToast(`Touch-up updated. ${delivery}`.trim());
     void load();
   };
   const send = async () => {
@@ -853,14 +886,6 @@ function MemberWorkspace({
     "in_progress",
     "completed",
     "cancelled",
-  ];
-  const touchupStatuses = [
-    "received",
-    "reviewing",
-    "approved",
-    "scheduled",
-    "completed",
-    "declined",
   ];
   const agreementStatus = (a: any) =>
     ["sent", "viewed"].includes(a.status) &&
@@ -1082,8 +1107,13 @@ function MemberWorkspace({
                 <div className="ds-visit-edit" key={q}>
                   <div className="ds-visit-edit-head">
                     <span className="ds-visit-num">{q}</span>
-                    <b>{v?.title || QUARTERS[q - 1]}</b>
+                    <b>{v?.title || QUARTERS[q - 1]}{v?.calendar_quarter ? ` · Q${v.calendar_quarter}` : ""}</b>
                     {v ? <StatusPill status={v.status} /> : <StatusPill status="unscheduled" label="Not created" />}
+                    {v && !["completed", "cancelled"].includes(v.status) && (
+                      <button className="ds-btn ds-btn-sm" style={{ marginLeft: "auto" }} onClick={() => openReschedule({ kind: "visit", id: v.id })}>
+                        <Icon name="calendar" size={14} /> {v.scheduled_start ? "Reschedule" : "Schedule"}
+                      </button>
+                    )}
                     {!v && (
                       <button className="ds-btn ds-btn-sm" style={{ marginLeft: "auto" }} onClick={() => addVisit(q)}>
                         <Icon name="plus" size={14} /> Create visit
@@ -1104,22 +1134,17 @@ function MemberWorkspace({
                         </label>
                         <label className="ds-field">
                           Technician
-                          <input
-                            value={v.technician_name || ""}
-                            onChange={(e) =>
+                          <TechnicianSelect
+                            organizationId={organizationId}
+                            value={v.technician_name}
+                            onChange={(name) => {
                               setVisits((xs) =>
                                 xs.map((x) =>
-                                  x.id === v.id
-                                    ? { ...x, technician_name: e.target.value }
-                                    : x,
+                                  x.id === v.id ? { ...x, technician_name: name } : x,
                                 ),
-                              )
-                            }
-                            onBlur={(e) =>
-                              updateVisit(v.id, {
-                                technician_name: e.target.value || null,
-                              })
-                            }
+                              );
+                              void updateVisit(v.id, { technician_name: name || null });
+                            }}
                           />
                         </label>
                         <label className="ds-field">
@@ -1164,7 +1189,7 @@ function MemberWorkspace({
         <Card
           title="Agreements"
           actions={
-            <button className="ds-btn ds-btn-sm" onClick={() => navigate("Agreements")}>
+            <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Agreements", memberId: member.id })}>
               Open Agreements
             </button>
           }
@@ -1206,7 +1231,7 @@ function MemberWorkspace({
               : "Home health not assessed"
           }
           actions={
-            <button className="ds-btn ds-btn-sm" onClick={() => navigate("Home Health")}>
+            <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Home Health", memberId: member.id })}>
               Edit in Home health
             </button>
           }
@@ -1247,27 +1272,42 @@ function MemberWorkspace({
           {touchups.length ? (
             <div className="ds-list">
               {touchups.map((t) => (
-                <div className="ds-item" key={t.id}>
-                  <div className="ds-item-body">
-                    <b>{t.issue_type}</b>
-                    <small>
-                      {t.description} · {t.preferred_day || "Any day"}{" "}
-                      {t.preferred_time || ""}
-                    </small>
+                <div className="ds-touch" key={t.id}>
+                  <div className="ds-touch-main">
+                    <div className="ds-touch-req">
+                      <div className="ds-touch-title">
+                        <b>{t.issue_type}</b>
+                        <StatusPill status={t.status} />
+                      </div>
+                      {t.description && <p>{t.description}</p>}
+                      <div className="ds-chips">
+                        {t.scheduled_start && (
+                          <span className="ds-chip ds-chip-ok">
+                            Scheduled {formatCareDateTime(t.scheduled_start, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                            {t.scheduled_end ? ` to ${formatCareDateTime(t.scheduled_end, { hour: "numeric", minute: "2-digit" })}` : ""} ET
+                          </span>
+                        )}
+                        <span className="ds-chip">
+                          Prefers {t.preferred_day || "any day"} · {t.preferred_time || "anytime"}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <StatusPill status={t.status} />
-                  <select
-                    aria-label="Touch-up status"
-                    style={{ width: 150 }}
-                    value={t.status}
-                    onChange={(e) => setTouchup(t.id, e.target.value)}
-                  >
-                    {touchupStatuses.map((s) => (
-                      <option key={s} value={s}>
-                        {humanize(s)}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="ds-touch-side">
+                    <TouchupAdminCard
+                      key={`${t.id}:${t.updated_at}`}
+                      touchup={t}
+                      showToast={showToast}
+                      onSaved={() => void load()}
+                      technicians={[
+                        ...new Set(
+                          [...visits.map((v: any) => v.technician_name), ...touchups.map((x: any) => x.assigned_staff_name)]
+                            .map((n) => String(n || "").trim())
+                            .filter(Boolean),
+                        ),
+                      ]}
+                    />
+                  </div>
                 </div>
               ))}
             </div>

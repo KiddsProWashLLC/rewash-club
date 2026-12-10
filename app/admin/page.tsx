@@ -6,6 +6,11 @@ import { useAuthSession } from "../use-auth-session";
 import AdminWorkspace from "../admin-workspace";
 import HealthAdmin from "../health-admin";
 import AdminDashboard from "../admin-dashboard";
+import CeoDashboard from "../ceo-dashboard";
+import EstimatesAdmin from "../estimates-admin";
+import JobsAdmin from "../jobs-admin";
+import CustomersAdmin from "../customers-admin";
+import InvoicesAdmin from "../invoices-admin";
 import VisitsAdmin from "../visits-admin";
 import OperationsAdmin from "../operations-admin";
 import AgreementsAdmin from "../agreements-admin";
@@ -20,8 +25,11 @@ import ServiceLibrary from "../service-library";
 import NotificationSettings from "../notification-settings";
 import CustomerNotificationSettings from "../customer-notification-settings";
 import PaymentSettings from "../payment-settings";
+import TeamSettings from "../team-settings";
+import TechnicianApp from "../technician-app";
 import CrmBillingSettings, { loadCrmState, type CrmState } from "../crm-billing-settings";
 import AdminNotificationBell from "../admin-notification-bell";
+import { RescheduleHost } from "../reschedule";
 import {
   FALLBACK_BRAND,
   initials,
@@ -31,17 +39,23 @@ import {
 import { Icon } from "../theme/icons";
 import "../theme/design-system.css";
 import "../theme/auth.css";
+import "../theme/phone.css";
 import { PageHead } from "../theme/ui";
 
 const NAV = [
   ["Getting Started", "Getting started", "start", "Workspace"],
   ["Dashboard", "Dashboard", "dashboard", "Workspace"],
+  ["CEO", "CEO dashboard", "chart", "Workspace"],
   ["Today", "Today", "today", "Workspace"],
   ["Schedule", "Schedule", "calendar", "Workspace"],
   ["Inbox", "Inbox", "inbox", "Workspace"],
   ["Members", "Members", "members", "Customers"],
   ["Agreements", "Agreements", "agreement", "Customers"],
   ["Visits", "Visits & services", "drop", "Customers"],
+  ["Customers", "Customers", "user", "One-time work"],
+  ["Estimates", "Estimates", "clipboard", "One-time work"],
+  ["Jobs", "One-time jobs", "briefcase", "One-time work"],
+  ["Invoices", "Invoices", "receipt", "One-time work"],
   ["Operations", "Touch-ups", "wrench", "Operations"],
   ["Home Health", "Home health", "heart", "Operations"],
   ["Settings", "Settings", "settings", "Account"],
@@ -53,6 +67,7 @@ const SETTINGS_SECTIONS = new Set([
     "Templates",
     "Price Book",
     "Communications",
+    "Team",
     "Notifications",
     "Customer alerts",
     "Payments",
@@ -67,6 +82,11 @@ const SETTINGS_SECTIONS = new Set([
 export default function AdminPage() {
   const onboardingOpened = useRef(false);
   const { session, loading, callbackError } = useAuthSession();
+  // Reload the company only when the login or its company actually changes.
+  const loginKey = session
+    ? `${session.user.id}:${session.user.app_metadata?.role || ""}:${session.user.app_metadata?.organization_id || ""}`
+    : "";
+  const brandLoadedFor = useRef("");
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [sent, setSent] = useState(false),
@@ -102,7 +122,10 @@ export default function AdminPage() {
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
+    if (!session) brandLoadedFor.current = "";
     if (!session || session.user.app_metadata?.role !== "admin") return;
+    if (brandLoadedFor.current === loginKey) return;
+    brandLoadedFor.current = loginKey;
     setBrandLoading(true);
     void (async () => {
       try {
@@ -159,7 +182,8 @@ export default function AdminPage() {
         setBrandLoading(false);
       }
     })();
-  }, [session]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loginKey]);
   useEffect(() => {
     if (
       brand.id &&
@@ -245,7 +269,9 @@ export default function AdminPage() {
     );
     setMenu(false);
   };
-  if (loading || brandLoading) return <Loading brand={brand} />;
+  // Only cover the screen while the company is loading the first time. Covering
+  // it again later would unmount every open form.
+  if (loading || (brandLoading && !brand.id)) return <Loading brand={brand} />;
   if (!session)
     return (
       <main className="ds-auth">
@@ -264,7 +290,7 @@ export default function AdminPage() {
           <div className="ds-auth-card">
             <h2>{sent ? "Check your email" : "Sign in to your company"}</h2>
             <p className="ds-auth-sub">
-              {sent ? `We sent a password reset link to ${email}.` : "Use your admin email and password."}
+              {sent ? `We sent a password reset link to ${email}.` : "Admins and technicians: use your email and password."}
             </p>
             {!sent ? (
               <form onSubmit={signIn} className="ds-auth-form">
@@ -282,6 +308,9 @@ export default function AdminPage() {
         </section>
       </main>
     );
+  // Technicians get their own "My day" screen and nothing else.
+  if (session.user.app_metadata?.role === "technician")
+    return <TechnicianApp />;
   if (session.user.app_metadata?.role !== "admin")
     return (
       <main className="ds-auth-state">
@@ -322,6 +351,8 @@ export default function AdminPage() {
         showToast={showToast}
         onChange={() => {}}
       />
+    ) : settingsPage === "Team" ? (
+      <TeamSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Notifications" ? (
       <NotificationSettings
         organizationId={brand.id}
@@ -352,14 +383,15 @@ export default function AdminPage() {
     <section className="ds-page admin-settings">
       <PageHead
         title="Settings"
-        subtitle="Your company, brand, services, templates, messaging, payments and billing."
+        subtitle="Your company, brand, services, templates, messaging, team, payments and billing."
       />
       <div className="ds-tabs" role="tablist" aria-label="Settings sections">
         {[
           ["Workspace", "Company & brand"],
           ["Templates", "Service templates"],
-          ["Price Book", "Services & pricing"],
+          ["Price Book", "Price book"],
           ["Communications", "Messaging"],
+          ["Team", "Team"],
           ["Notifications", "Team alerts"],
           ["Customer alerts", "Customer alerts"],
           ["Payments", "Payments"],
@@ -427,6 +459,13 @@ export default function AdminPage() {
         programName={brand.program_name}
         companyName={brand.name}
       />
+    ) : section === "CEO" ? (
+      <CeoDashboard
+        organizationId={brand.id}
+        showToast={showToast}
+        navigate={go}
+        programName={brand.program_name}
+      />
     ) : section === "Today" ? (
       <TodayOperations
         organizationId={brand.id}
@@ -469,6 +508,14 @@ export default function AdminPage() {
         programName={brand.program_name}
         organizationId={brand.id}
       />
+    ) : section === "Customers" ? (
+      <CustomersAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
+    ) : section === "Estimates" ? (
+      <EstimatesAdmin organizationId={brand.id} showToast={showToast} navigate={go} programName={brand.program_name} />
+    ) : section === "Jobs" ? (
+      <JobsAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
+    ) : section === "Invoices" ? (
+      <InvoicesAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
     ) : section === "Operations" ? (
       <OperationsAdmin
         organizationId={brand.id}
@@ -599,8 +646,8 @@ export default function AdminPage() {
             <button className="ds-btn" onClick={() => go("Agreements")}>
               Send agreement
             </button>
-            <button className="ds-btn ds-btn-primary" onClick={addMember}>
-              <Icon name="plus" size={16} /> Add member
+            <button className="ds-btn ds-btn-primary" onClick={addMember} aria-label="Add member">
+              <Icon name="plus" size={16} /> <span className="top-label">Add member</span><span className="top-label-short">Member</span>
             </button>
             </>)}
           </div>
@@ -608,6 +655,7 @@ export default function AdminPage() {
         <div className="page">
           {billingBanner}
           {content}
+          {!locked && <RescheduleHost organizationId={brand.id} showToast={showToast} />}
         </div>
       </section>
       {toast && (

@@ -1,0 +1,610 @@
+"use client";
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
+// Invoices: one-time jobs (drafted when a job is done) and extras for anyone,
+// paid by card from a private link or marked paid by cash/check. Plan
+// payments that Stripe charges automatically are listed on their own tab.
+import { useEffect, useState } from "react";
+import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
+import { supabase as db } from "./supabase";
+import { openRecord, useOpenTarget } from "./admin-links";
+import { Icon } from "./theme/icons";
+import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
+import { balanceCents, formatMoney, invoiceShownStatus, invoiceTotals } from "../supabase/functions/_shared/sales-math.mjs";
+import {
+  addDays,
+  CustomerPicker,
+  ItemsEditor,
+  missingTable,
+  money,
+  NEEDS_SQL,
+  personName,
+  salesCall,
+  SendDialog,
+  shortDate,
+  todayKey,
+  useCatalog,
+  useCustomers,
+  useSalesSettings,
+} from "./sales-shared";
+
+type Props = { organizationId: string; showToast: (s: string) => void; navigate: (s: string) => void };
+
+const FILTERS = [
+  ["unpaid", "Unpaid"],
+  ["overdue", "Overdue"],
+  ["draft", "Drafts"],
+  ["paid", "Paid"],
+  ["void", "Voided"],
+  ["all", "All"],
+] as const;
+
+export default function InvoicesAdmin({ organizationId, showToast, navigate }: Props) {
+  const [tab, setTab] = useState<"invoices" | "plan">("invoices"),
+    [rows, setRows] = useState<any[]>([]),
+    [planPayments, setPlanPayments] = useState<any[]>([]),
+    [loading, setLoading] = useState(true),
+    [needsSql, setNeedsSql] = useState(false),
+    [filter, setFilter] = useState<string>("unpaid"),
+    [search, setSearch] = useState(""),
+    [editing, setEditing] = useState<any>(null);
+  // A link from another screen opens that exact invoice.
+  useOpenTarget("Invoices", !loading, (target) => {
+    const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
+    if (row) setEditing(row);
+  });
+  const { customers, reload } = useCustomers(organizationId);
+  const { settings } = useSalesSettings(organizationId);
+  const catalog = useCatalog(organizationId);
+  const load = async () => {
+    const [inv, pay] = await Promise.all([
+      db
+        .from("invoices")
+        .select("*,members(id,first_name,last_name,email,phone),jobs(title,scheduled_start),payments(id,amount,method,status,paid_at,description,hosted_invoice_url)")
+        .eq("organization_id", organizationId)
+        .order("created_at", { ascending: false }),
+      db
+        .from("payments")
+        .select("*,members(first_name,last_name),service_agreements(title)")
+        .eq("organization_id", organizationId)
+        .is("invoice_id", null)
+        .order("created_at", { ascending: false })
+        .limit(500),
+    ]);
+    if (missingTable(inv.error)) setNeedsSql(true);
+    else if (inv.error) showToast(`Invoices could not be loaded: ${inv.error.message}`);
+    setRows(inv.data || []);
+    setPlanPayments(pay.data || []);
+    setLoading(false);
+    return inv.data || [];
+  };
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+    // Bring back a invoice that was left unsaved.
+    const draft = readDraft(draftKey("invoice", organizationId));
+    if (draft) {
+      setEditing(resumeFrom(draft));
+      showToast("Picked up the invoice you were working on.");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organizationId]);
+  const today = todayKey();
+  const shownStatus = (i: any) => invoiceShownStatus(i, today);
+  const unpaid = rows.filter((i) => ["sent", "viewed", "overdue"].includes(shownStatus(i)));
+  const overdue = rows.filter((i) => shownStatus(i) === "overdue");
+  const month = today.slice(0, 7);
+  const paidMonth = rows.filter((i) => i.status === "paid" && String(i.paid_at || "").slice(0, 7) === month);
+  const planMonth = planPayments.filter((p) => p.status === "paid" && String(p.paid_at || p.created_at).slice(0, 7) === month);
+  const shown = rows.filter((i) => {
+    const s = shownStatus(i);
+    if (filter === "unpaid" && !["sent", "viewed", "overdue"].includes(s)) return false;
+    if (!["all", "unpaid"].includes(filter) && s !== filter) return false;
+    const q = search.trim().toLowerCase();
+    return !q || `${i.number} ${i.title} ${personName(i.members)}`.toLowerCase().includes(q);
+  });
+  if (needsSql)
+    return (
+      <section className="ds-page">
+        <PageHead title="Invoices" />
+        <p className="sales-warn">{NEEDS_SQL}</p>
+      </section>
+    );
+  return (
+    <section className="ds-page sales-page">
+      <PageHead
+        title="Invoices"
+        subtitle="One-time jobs and extras, plus every automatic service plan payment."
+        actions={
+          <button className="ds-btn ds-btn-primary" onClick={() => setEditing({ tax_rate: settings.tax_rate, items: [], message: settings.invoice_message || "" })}>
+            <Icon name="plus" size={16} />
+            New invoice
+          </button>
+        }
+      />
+      <div className="ds-stats">
+        <Stat label="Unpaid" value={money(unpaid.reduce((s, i) => s + balanceCents(i) / 100, 0))} sub={`${unpaid.length} invoice${unpaid.length === 1 ? "" : "s"}`} onClick={() => { setTab("invoices"); setFilter("unpaid"); }} />
+        <Stat label="Overdue" value={money(overdue.reduce((s, i) => s + balanceCents(i) / 100, 0))} sub={`${overdue.length} past due`} tone={overdue.length ? "bad" : undefined} onClick={() => { setTab("invoices"); setFilter("overdue"); }} />
+        <Stat label="Invoices paid this month" value={money(paidMonth.reduce((s, i) => s + Number(i.total || 0), 0))} sub={`${paidMonth.length} paid`} onClick={() => { setTab("invoices"); setFilter("paid"); }} />
+        <Stat label="Plan payments this month" value={money(planMonth.reduce((s, p) => s + Number(p.amount || 0), 0))} sub={`${planMonth.length} charged automatically`} onClick={() => setTab("plan")} />
+      </div>
+      <div className="ds-tabs" role="tablist" aria-label="Invoice type">
+        <button role="tab" aria-selected={tab === "invoices"} className={tab === "invoices" ? "active" : ""} onClick={() => setTab("invoices")}>
+          One-time and extras
+        </button>
+        <button role="tab" aria-selected={tab === "plan"} className={tab === "plan" ? "active" : ""} onClick={() => setTab("plan")}>
+          Service plan payments
+        </button>
+      </div>
+      {tab === "invoices" ? (
+        <section className="ds-card ds-card-flush">
+          <div className="ds-toolbar">
+            <input className="ds-search" placeholder="Search number or customer" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="ds-seg" role="group" aria-label="Filter invoices">
+              {FILTERS.map(([k, label]) => (
+                <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {loading ? (
+            <Empty>Loading invoices…</Empty>
+          ) : shown.length ? (
+            <div className="ds-table-wrap">
+              <table className="ds-table sales-table">
+                <thead>
+                  <tr>
+                    <th>Invoice</th>
+                    <th>Customer</th>
+                    <th>Due</th>
+                    <th className="ds-num">Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((i) => (
+                    <tr key={i.id} className="ds-clickable" onClick={() => setEditing(i)}>
+                      <td>
+                        <b>#{i.number}</b>
+                        <span className="ds-cell-sub">{i.title}</span>
+                      </td>
+                      <td>
+                        {personName(i.members)}
+                        <span className="ds-cell-sub">{i.members?.email}</span>
+                      </td>
+                      <td>
+                        {i.due_date ? shortDate(i.due_date) : "—"}
+                        <span className="ds-cell-sub">{i.sent_at ? `Sent ${shortDate(i.sent_at)}` : "Not sent"}</span>
+                      </td>
+                      <td className="ds-num">
+                        {money(i.total)}
+                        {Number(i.amount_paid) > 0 && i.status !== "paid" && <span className="ds-cell-sub">{money(balanceCents(i) / 100)} left</span>}
+                      </td>
+                      <td>
+                        <StatusPill status={shownStatus(i)} />
+                        {i.status === "paid" && <span className="ds-cell-sub">{i.paid_method === "card" ? "Card" : i.paid_method ? i.paid_method[0].toUpperCase() + i.paid_method.slice(1) : ""} · {shortDate(i.paid_at)}</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty>
+              <b>{rows.length ? "No invoices match." : "No invoices yet"}</b>
+              <br />
+              {rows.length ? "Try another filter." : "When a one-time job is marked done its invoice is drafted here. You can also make one by hand."}
+            </Empty>
+          )}
+        </section>
+      ) : (
+        <section className="ds-card ds-card-flush">
+          {planPayments.length ? (
+            <div className="ds-table-wrap">
+              <table className="ds-table sales-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Member</th>
+                    <th>For</th>
+                    <th className="ds-num">Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {planPayments.map((p) => (
+                    <tr key={p.id}>
+                      <td>{shortDate(p.paid_at || p.created_at)}</td>
+                      <td>{personName(p.members)}</td>
+                      <td>
+                        {p.description || p.service_agreements?.title || "Plan payment"}
+                        {p.failure_message && <span className="ds-cell-sub ds-tone-bad">{p.failure_message}</span>}
+                      </td>
+                      <td className="ds-num">{money(p.amount)}</td>
+                      <td>
+                        <StatusPill status={p.status} />
+                        {p.hosted_invoice_url && (
+                          <a className="ds-cell-sub ds-link" href={p.hosted_invoice_url} target="_blank" rel="noreferrer">
+                            Receipt
+                          </a>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty>
+              <b>No plan payments yet</b>
+              <br />
+              When members add a card to their plan, Stripe charges them automatically and each payment shows here.{" "}
+              <button className="ds-link" onClick={() => navigate("Payments")}>
+                Payment settings
+              </button>
+            </Empty>
+          )}
+        </section>
+      )}
+      {editing && (
+        <InvoiceEditor
+          organizationId={organizationId}
+          initial={editing}
+          customers={customers}
+          reloadCustomers={reload}
+          catalog={catalog}
+          settings={settings}
+          showToast={showToast}
+          onSaved={async (id: string) => {
+            const next = await load();
+            const fresh = next.find((x: any) => x.id === id);
+            if (fresh) setEditing(fresh);
+          }}
+          onClose={() => {
+            setEditing(null);
+            void load();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, catalog, settings, showToast, onSaved, onClose }: any) {
+  const locked = ["paid", "void"].includes(initial.status);
+  const [form, setForm] = useState<any>(() => initial.__draft?.value ?? ({
+    id: initial.id || "",
+    member_id: initial.member_id || "",
+    title: initial.title || "Invoice",
+    items: initial.items || [],
+    discount: Number(initial.discount) || "",
+    tax_rate: initial.tax_rate ?? settings.tax_rate ?? 0,
+    due_date: initial.due_date || "",
+    message: initial.message || "",
+    internal_notes: initial.internal_notes || "",
+  }));
+  const draft = useFormDraft(["paid", "void"].includes(initial.status) ? null : draftKey("invoice", organizationId), form, initial);
+  const [busy, setBusy] = useState(""),
+    [sending, setSending] = useState(false),
+    [paying, setPaying] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !sending && !paying && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  /** Closing on purpose drops the draft; unsaved changes ask first. */
+  const close = (fromBackdrop = false) => {
+    if (busy) return;
+    if (draft.dirty) {
+      if (fromBackdrop) return;
+      if (!window.confirm("Close this invoice? Changes you haven't saved will be lost.")) return;
+    }
+    draft.discard();
+    onClose();
+  };
+  const set = (changes: any) => setForm((f: any) => ({ ...f, ...changes }));
+  const totals = invoiceTotals(form.items, Number(form.tax_rate) || 0, Number(form.discount) || 0);
+  const customer = customers.find((c: any) => c.id === form.member_id) || initial.members;
+  const shown = invoiceShownStatus(initial, todayKey());
+  const save = async (quiet = false) => {
+    if (!form.member_id) {
+      showToast("Choose a customer first.");
+      return "";
+    }
+    const items = form.items.filter((i: any) => String(i.name || "").trim()).map(({ optional: _o, ...i }: any) => i);
+    if (!items.length) {
+      showToast("Add at least one line.");
+      return "";
+    }
+    setBusy("save");
+    const row = {
+      organization_id: organizationId,
+      member_id: form.member_id,
+      title: String(form.title || "").trim() || "Invoice",
+      items,
+      discount: totals.discount / 100,
+      tax_rate: Number(form.tax_rate) || 0,
+      subtotal: totals.subtotal / 100,
+      tax: totals.tax / 100,
+      total: totals.total / 100,
+      due_date: form.due_date || null,
+      message: String(form.message || "").trim() || null,
+      internal_notes: String(form.internal_notes || "").trim() || null,
+    };
+    const { data, error } = form.id
+      ? await db.from("invoices").update(row).eq("id", form.id).select("id").single()
+      : await db.from("invoices").insert(row).select("id").single();
+    setBusy("");
+    if (error || !data) {
+      showToast(`The invoice could not be saved: ${error?.message || "unknown error"}`);
+      return "";
+    }
+    set({ id: data.id });
+    draft.markSaved({ ...form, id: data.id });
+    if (!quiet) showToast("Invoice saved.");
+    await onSaved(data.id);
+    return data.id as string;
+  };
+  const startSend = async () => {
+    if (totals.total <= 0) return showToast("The total has to be above $0.");
+    const id = await save(true);
+    if (id) setSending(true);
+  };
+  const voidIt = async () => {
+    if (!window.confirm(`Void invoice #${initial.number}? The customer's link will say nothing is owed.`)) return;
+    const { error } = await db.from("invoices").update({ status: "void", voided_at: new Date().toISOString() }).eq("id", initial.id);
+    if (error) return showToast(`It could not be voided: ${error.message}`);
+    showToast("Invoice voided.");
+    await onSaved(initial.id);
+  };
+  const remove = async () => {
+    if (!window.confirm(`Delete draft invoice #${initial.number}?`)) return;
+    const { error } = await db.from("invoices").delete().eq("id", initial.id);
+    if (error) return showToast(`It could not be deleted: ${error.message}`);
+    showToast("Draft deleted.");
+    draft.discard();
+    onClose();
+  };
+  return (
+    <div className="ds-drawer-layer">
+      <button className="ds-modal-backdrop" aria-label="Close invoice" onClick={() => close(true)} />
+      <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="invoice-title">
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close invoice" onClick={() => close()}>
+          <Icon name="close" size={18} />
+        </button>
+        <div className="ds-drawer-body">
+          <div className="ds-drawer-head">
+            {initial.status && <StatusPill status={shown} />}
+            <h2 id="invoice-title">{initial.number ? `Invoice #${initial.number}` : "New invoice"}</h2>
+            <p>
+              {initial.jobs?.title ? `For the one-time job "${initial.jobs.title}". ` : ""}
+              {initial.status === "paid"
+                ? `Paid ${shortDate(initial.paid_at)}${initial.paid_method ? ` by ${initial.paid_method}` : ""}.`
+                : initial.sent_at
+                  ? `Sent ${shortDate(initial.sent_at)}${initial.viewed_at ? `, opened ${shortDate(initial.viewed_at)}` : ""}.`
+                  : "Not sent yet."}
+            </p>
+          </div>
+          {!locked && initial.id && (
+            <div className="rs-detail-actions">
+              <button className="ds-btn ds-btn-primary" onClick={startSend} disabled={Boolean(busy)}>
+                <Icon name="inbox" size={16} />
+                {initial.status === "draft" ? "Send" : "Resend"}
+              </button>
+              <button className="ds-btn" onClick={() => setPaying(true)} disabled={Boolean(busy)}>
+                <Icon name="check" size={16} />
+                Mark paid
+              </button>
+            </div>
+          )}
+          <h3 className="sales-section">Customer</h3>
+          {initial.id ? (
+            <p>
+              {personName(customer)} · {customer?.email}
+            </p>
+          ) : (
+            <CustomerPicker
+              organizationId={organizationId}
+              customers={customers}
+              value={form.member_id}
+              reload={reloadCustomers}
+              showToast={showToast}
+              onChange={(member_id: string) => set({ member_id })}
+            />
+          )}
+          <div className="ds-form-grid" style={{ marginTop: 14 }}>
+            <label className="ds-field">
+              Title
+              <input value={form.title} disabled={locked} onChange={(e) => set({ title: e.target.value })} />
+            </label>
+            <label className="ds-field">
+              Due date
+              <input type="date" value={form.due_date || ""} disabled={locked} onChange={(e) => set({ due_date: e.target.value })} />
+              {!form.due_date && !locked && <small>Set when sent: {settings.invoice_due_days ? `${settings.invoice_due_days} days later (${shortDate(addDays(todayKey(), settings.invoice_due_days))})` : "due on receipt"}.</small>}
+            </label>
+          </div>
+          <h3 className="sales-section">Lines</h3>
+          {locked ? (
+            <ul className="sales-readonly-items">
+              {form.items.map((i: any) => (
+                <li key={i.id || i.name}>{i.name}</li>
+              ))}
+            </ul>
+          ) : (
+            <ItemsEditor items={form.items} onChange={(items) => set({ items })} catalog={catalog} mode="invoice" />
+          )}
+          <div className="ds-form-grid sales-plan-fields">
+            <label className="ds-field">
+              Discount ($)
+              <input type="number" min="0" step="0.01" disabled={locked} value={form.discount} onChange={(e) => set({ discount: e.target.value })} />
+            </label>
+            <label className="ds-field">
+              Sales tax (%)
+              <input type="number" min="0" step="0.001" disabled={locked} value={form.tax_rate} onChange={(e) => set({ tax_rate: e.target.value })} />
+            </label>
+            <label className="ds-field wide">
+              Note to the customer
+              <textarea rows={2} disabled={locked} value={form.message} onChange={(e) => set({ message: e.target.value })} />
+            </label>
+            <label className="ds-field wide">
+              Private note (team only)
+              <input value={form.internal_notes} disabled={locked} onChange={(e) => set({ internal_notes: e.target.value })} />
+            </label>
+          </div>
+          <dl className="ds-totals">
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{formatMoney(totals.subtotal)}</dd>
+            </div>
+            {totals.discount > 0 && (
+              <div>
+                <dt>Discount</dt>
+                <dd>−{formatMoney(totals.discount)}</dd>
+              </div>
+            )}
+            {totals.tax > 0 && (
+              <div>
+                <dt>Tax</dt>
+                <dd>{formatMoney(totals.tax)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Total</dt>
+              <dd>{formatMoney(totals.total)}</dd>
+            </div>
+            {Number(initial.amount_paid) > 0 && (
+              <div>
+                <dt>Paid</dt>
+                <dd>{money(initial.amount_paid)}</dd>
+              </div>
+            )}
+          </dl>
+          {(initial.payments || []).length > 0 && (
+            <>
+              <h3 className="sales-section">Payments</h3>
+              <ul className="sales-payments">
+                {initial.payments.map((p: any) => (
+                  <li key={p.id}>
+                    <span>
+                      {shortDate(p.paid_at)} · {p.method === "card" ? "Card" : p.description}
+                    </span>
+                    <b>{money(p.amount)}</b>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <div className="ds-form-actions sales-actions ds-sticky-actions">
+            {initial.id && initial.status === "draft" && (
+              <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={remove}>
+                Delete draft
+              </button>
+            )}
+            {initial.id && ["sent", "viewed"].includes(initial.status) && Number(initial.amount_paid) === 0 && (
+              <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={voidIt}>
+                Void
+              </button>
+            )}
+            <span className="sales-spacer" />
+            {!locked && (
+              <button className="ds-btn ds-btn-primary" onClick={() => void save()} disabled={Boolean(busy)}>
+                {busy === "save" ? "Saving…" : initial.id ? "Save" : "Create invoice"}
+              </button>
+            )}
+          </div>
+        </div>
+      </aside>
+      {sending && (
+        <SendDialog
+          title={`Send invoice #${initial.number || ""}`}
+          customer={customer}
+          onClose={() => {
+            setSending(false);
+            void onSaved(form.id);
+          }}
+          send={async (how, requested) => {
+            const { data, error } = await salesCall({
+              action: "send_invoice",
+              invoice_id: form.id,
+              delivery: how,
+              customer_requested_text: requested,
+              origin: window.location.origin,
+            });
+            return error ? { error } : data;
+          }}
+        />
+      )}
+      {paying && (
+        <MarkPaid
+          invoice={initial}
+          close={() => setPaying(false)}
+          done={async (message: string) => {
+            setPaying(false);
+            showToast(message);
+            await onSaved(initial.id);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function MarkPaid({ invoice, close, done }: any) {
+  const owed = balanceCents(invoice) / 100;
+  const [method, setMethod] = useState("cash"),
+    [amount, setAmount] = useState(String(owed.toFixed(2))),
+    [note, setNote] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const go = async () => {
+    setBusy(true);
+    setError("");
+    const { data, error } = await salesCall({ action: "mark_paid", invoice_id: invoice.id, method, amount: Number(amount), note: note.trim() || undefined });
+    setBusy(false);
+    if (error) return setError(error);
+    await done(data.message);
+  };
+  return (
+    <div className="ds-modal-layer">
+      <button className="ds-modal-backdrop" aria-label="Close" onClick={() => !busy && close()} />
+      <div className="ds-modal sales-send" role="dialog" aria-modal="true" aria-labelledby="mark-paid-title">
+        <div className="ds-modal-head">
+          <h2 id="mark-paid-title">Record a payment</h2>
+          <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Close" onClick={() => !busy && close()}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <p className="ds-note">
+          Invoice #{invoice.number} · {formatMoney(balanceCents(invoice))} owed. Card payments made from the customer&apos;s link are recorded automatically.
+        </p>
+        <div className="ds-form-grid">
+          <label className="ds-field">
+            Paid by
+            <select value={method} onChange={(e) => setMethod(e.target.value)}>
+              <option value="cash">Cash</option>
+              <option value="check">Check</option>
+              <option value="other">Other (Venmo, Zelle…)</option>
+            </select>
+          </label>
+          <label className="ds-field">
+            Amount ($)
+            <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </label>
+          <label className="ds-field wide">
+            Note
+            <input placeholder={method === "check" ? "Check number" : "Optional"} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+        </div>
+        {error && <p className="sales-send-result is-bad">{error}</p>}
+        <div className="ds-form-actions">
+          <button className="ds-btn" onClick={close} disabled={busy}>
+            Cancel
+          </button>
+          <button className="ds-btn ds-btn-primary" onClick={go} disabled={busy || !(Number(amount) > 0)}>
+            {busy ? "Saving…" : "Record payment"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -50,11 +50,12 @@ test("labels and Eastern hour", () => {
 
 test("every staff alert names its kind, and the server checks it", async () => {
   const keys = CUSTOMER_EVENTS.map((e) => e.key);
-  for (const file of ["app/visits-admin.tsx", "app/schedule-admin.tsx", "app/admin-workspace.tsx", "app/touchup-admin-card.tsx", "app/visit-report.ts", "app/defer-service-dialog.tsx"]) {
+  for (const file of ["app/visits-admin.tsx", "app/schedule-admin.tsx", "app/admin-workspace.tsx", "app/touchup-admin-card.tsx", "app/visit-report.ts", "app/defer-service-dialog.tsx", "app/reschedule.tsx"]) {
     const text = await source(file);
     const calls = text.split("alertMember({").length - 1;
-    const named = [...text.matchAll(/alertMember\(\{\s*event: ?"([a-z_]+)"/g)].map((m) => m[1]);
-    assert.equal(named.length, calls, `${file}: every alertMember call names an event`);
+    const withEvent = text.match(/alertMember\(\{\s*event: ?/g) || [];
+    assert.equal(withEvent.length, calls, `${file}: every alertMember call names an event`);
+    const named = [...text.matchAll(/event: ?"([a-z_]+)"/g)].map((m) => m[1]).filter((k) => k !== "*");
     for (const key of named) assert.ok(keys.includes(key), `${file}: unknown event ${key}`);
   }
   assert.match(await source("supabase/functions/notify-member-change/index.ts"), /customerSettings\(settingsRow\)\.channels\[event\]/);

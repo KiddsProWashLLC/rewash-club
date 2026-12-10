@@ -10,6 +10,7 @@ import {
   serviceAddedCopy,
   serviceMovedCopy,
   serviceRemovedCopy,
+  touchupChangeCopy,
   visitChangeCopy,
   visitRemovedCopy,
 } from "../app/member-change-copy.ts";
@@ -79,14 +80,62 @@ test("service and plan changes", () => {
 test("every staff change point alerts the member", async () => {
   const checks = {
     "app/visits-admin.tsx": ["visitChangeCopy(original, draft)", "visitRemovedCopy(", "serviceAddedCopy(", "serviceRemovedCopy("],
-    "app/schedule-admin.tsx": ["visitChangeCopy(visit,", "visitChangeCopy(old,"],
+    "app/schedule-admin.tsx": ["saveScheduleChange(", "visitChangeCopy(old,"],
+    "app/reschedule.tsx": ["visitChangeCopy(row, after)", "touchupChangeCopy(row, after)", "alertMember("],
     "app/defer-service-dialog.tsx": ["serviceMovedCopy("],
-    "app/touchup-admin-card.tsx": ["alertMember("],
+    "app/touchup-admin-card.tsx": ["alertMember(", "touchupChangeCopy("],
     "app/visit-report.ts": ["alertMember("],
-    "app/admin-workspace.tsx": ["planStatusCopy(", "visitAddedCopy(", "alertMemberWhenSettled(", "Touch-up ${humanize(status)}"],
+    "app/admin-workspace.tsx": ["planStatusCopy(", "visitAddedCopy(", "alertMemberWhenSettled(", "<TouchupAdminCard"],
   };
   for (const [file, needles] of Object.entries(checks)) {
     const text = await source(file);
     for (const needle of needles) assert.ok(text.includes(needle), `${file} is missing ${needle}`);
   }
+});
+
+const touchup = { issue_type: "Green algae", status: "approved", scheduled_start: null, scheduled_end: null, assigned_staff_name: null, member_note: null };
+
+test("scheduling a touch-up tells the member the date, window and technician", () => {
+  const c = touchupChangeCopy(touchup, {
+    ...touchup,
+    status: "scheduled",
+    scheduled_start: "2027-03-08T14:00:00Z",
+    scheduled_end: "2027-03-08T16:00:00Z",
+    assigned_staff_name: "Sam",
+  });
+  assert.equal(c.title, "Your touch-up is scheduled");
+  assert.equal(
+    c.body,
+    "Touch-up: Green algae. Date: Mon, Mar 8, 2027, 9:00 AM ET. Arrival window: 9:00 AM to 11:00 AM. Your technician: Sam.",
+  );
+});
+
+test("moving a touch-up names the new and old time", () => {
+  const booked = { ...touchup, status: "scheduled", scheduled_start: "2027-03-08T14:00:00Z", scheduled_end: "2027-03-08T16:00:00Z" };
+  const c = touchupChangeCopy(booked, { ...booked, scheduled_start: "2027-03-09T18:00:00Z", scheduled_end: "2027-03-09T20:00:00Z" });
+  assert.equal(c.title, "Your touch-up has a new time");
+  assert.match(c.body, /Date: Tue, Mar 9, 2027, 1:00 PM ET \(was Mon, Mar 8, 2027, 9:00 AM ET\)\. Arrival window: 1:00 PM to 3:00 PM\./);
+});
+
+test("touch-up status, note and paid recommendation changes alert; no change does not", () => {
+  assert.equal(touchupChangeCopy(touchup, { ...touchup }), null);
+  assert.equal(touchupChangeCopy({ ...touchup, recommended_price: "45.00", status: "paid_service_recommended" }, { ...touchup, recommended_price: 45, status: "paid_service_recommended" }), null);
+  assert.equal(touchupChangeCopy(touchup, { ...touchup, status: "completed" }).title, "Your touch-up is complete");
+  assert.equal(touchupChangeCopy(touchup, { ...touchup, status: "on_the_way" }).title, "Your technician is on the way");
+  const paid = touchupChangeCopy(touchup, { ...touchup, status: "paid_service_recommended", recommended_price: 120 });
+  assert.equal(paid.body, "For your Green algae request, we recommend a paid service for $120.00.");
+  const note = touchupChangeCopy(touchup, { ...touchup, member_note: "Bringing the soft-wash rig." });
+  assert.equal(note.body, "Touch-up: Green algae. Note from your team: Bringing the soft-wash rig.");
+  const cleared = touchupChangeCopy({ ...touchup, status: "scheduled", scheduled_start: "2027-03-08T14:00:00Z" }, { ...touchup, status: "approved" });
+  assert.equal(cleared.title, "Your touch-up is being rescheduled");
+});
+
+test("the touch-up card schedules, alerts with the shared wording and handles the missing columns", async () => {
+  const card = await source("app/touchup-admin-card.tsx");
+  assert.match(card, /type="date"/);
+  assert.match(card, /scheduled_start,\s*scheduled_end,/);
+  assert.match(card, /touchupChangeCopy\(touchup/);
+  assert.match(card, /20261212100000_touchup_scheduling\.sql/);
+  const sql = await source("supabase/migrations/20261212100000_touchup_scheduling.sql");
+  assert.match(sql, /add column if not exists scheduled_start timestamptz/);
 });

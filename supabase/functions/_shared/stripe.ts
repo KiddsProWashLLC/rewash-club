@@ -39,6 +39,32 @@ export const platformFeePercent = () => {
   return Number.isFinite(n) && n > 0 && n < 50 ? n : 0;
 };
 
+/**
+ * Where to send someone back after a Stripe page. Only our own app hosts
+ * (plus any extra host given, such as a company's custom domain) are allowed,
+ * so a Stripe link can never bounce a user to someone else's site.
+ */
+export async function returnOrigin(admin: Admin | null, requested: unknown, organizationId?: string) {
+  const base = String(Deno.env.get("APP_BASE_URL") || "https://app.rewashclub.com").replace(/\/$/, "");
+  let url: URL;
+  try {
+    url = new URL(String(requested || ""));
+  } catch {
+    return base;
+  }
+  const host = url.hostname.toLowerCase();
+  const baseHost = new URL(base).hostname;
+  if (host === "localhost" || host === "127.0.0.1") return url.origin;
+  if (url.protocol !== "https:") return base;
+  if (host === baseHost || host === "rewashclub.com" || host.endsWith(".rewashclub.com")) return url.origin;
+  if (admin && organizationId) {
+    const { data } = await admin.from("organizations").select("custom_domain").eq("id", organizationId).maybeSingle();
+    const custom = String(data?.custom_domain || "").toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    if (custom && host === custom) return url.origin;
+  }
+  return base;
+}
+
 export const today = () => new Date().toISOString().slice(0, 10);
 const unixNoon = (isoDate: string) =>
   Math.floor(new Date(`${isoDate}T17:00:00Z`).getTime() / 1000);
@@ -77,6 +103,22 @@ export async function paymentAccount(admin: Admin, organizationId: string) {
     .maybeSingle();
   if (!data || data.livemode !== stripeLivemode()) return null;
   return data;
+}
+
+/**
+ * The company's account, re-checked with Stripe while it can't take cards yet.
+ * Stripe sends no webhook to this app when a new company's account is
+ * approved, so this is how a customer page sees "payments on" straight away.
+ */
+export async function readyPaymentAccount(admin: Admin, organizationId: string) {
+  const account = await paymentAccount(admin, organizationId);
+  if (!account || account.charges_enabled) return account;
+  try {
+    return (await refreshAccount(admin, organizationId, account.stripe_account_id)) || account;
+  } catch (error) {
+    console.error("Stripe account refresh failed", error instanceof Error ? error.message : error);
+    return account;
+  }
 }
 
 /** Read the account's status from Stripe and save it. */
