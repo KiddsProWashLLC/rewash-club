@@ -10,6 +10,8 @@ import "./tenant-theme.css";
 import "./onboarding-guide.css";
 import "./template-settings.css";
 import "./admin-consistency-fixes.css";
+import "./theme/native-app.css";
+import NativeAppBridge from "./native-app-bridge";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://rewashclub.com"),
@@ -79,7 +81,10 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <NativeAppBridge />
+      </body>
     </html>
   );
 }

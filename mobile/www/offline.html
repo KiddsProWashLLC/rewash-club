@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ReWash Club</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #f5f6f8; }
+  body {
+    display: grid; place-items: center;
+    padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif; color: #17262c;
+    -webkit-user-select: none; user-select: none;
+  }
+  main { width: 100%; max-width: 360px; text-align: center; }
+  img { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 6px 20px rgba(23, 38, 44, .12); }
+  h1 { font-size: 22px; margin: 22px 0 8px; letter-spacing: -.01em; }
+  p { font-size: 15px; line-height: 1.5; color: #5b6b72; margin: 0 0 26px; }
+  button {
+    width: 100%; min-height: 50px; border: 0; border-radius: 14px; background: #17262c; color: #fff;
+    font: 600 16px/1 inherit; font-family: inherit; cursor: pointer;
+  }
+  button:active { opacity: .85; }
+  small { display: block; margin-top: 14px; font-size: 13px; color: #8a979c; min-height: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="mark.png" alt="">
+  <h1>You're offline</h1>
+  <p>ReWash Club needs an internet connection. Check your Wi-Fi or cell signal, then try again.</p>
+  <button id="retry" type="button">Try again</button>
+  <small id="note" aria-live="polite"></small>
+</main>
+<script>
+  var APP = "https://app.rewashclub.com/";
+  var note = document.getElementById("note");
+  function retry() {
+    note.textContent = "Connecting…";
+    fetch(APP, { method: "HEAD", cache: "no-store", mode: "no-cors" })
+      .then(function () { location.replace(APP); })
+      .catch(function () { note.textContent = "Still offline. We'll keep trying."; });
+  }
+  document.getElementById("retry").addEventListener("click", retry);
+  window.addEventListener("online", retry);
+  setInterval(function () { if (navigator.onLine) retry(); }, 15000);
+</script>
+</body>
+</html>
