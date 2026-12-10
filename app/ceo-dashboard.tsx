@@ -157,7 +157,7 @@ export default function CeoDashboard({
     const org = (q: any) => q.eq("organization_id", organizationId);
     const viaMember = (q: any) => q.eq("members.organization_id", organizationId);
     const [m, ag, v, t, pay, bill, ref, req, prob, tech, hist, goals, est, inv, user] = await Promise.all([
-      org(db.from("members").select("id,status,created_at,first_name,last_name")),
+      org(db.from("members").select("*")),
       viaMember(
         db
           .from("service_agreements")
@@ -185,7 +185,8 @@ export default function CeoDashboard({
     setUserId(uid);
     setNeedsSql(Boolean(goals.error || hist.error));
     setData({
-      members: m.data || [],
+      // One-time customers (no plan) are not members.
+      members: (m.data || []).filter((x: any) => x.customer_type !== "one_time"),
       agreements: ag.data || [],
       visits: v.data || [],
       touchups: t.data || [],

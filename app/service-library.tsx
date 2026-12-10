@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
-import { formatMoney, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
+import { cleanTiers, DEFAULT_SIZE_TIERS, formatMoney, MAX_TIMES_PER_YEAR, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
 import "./sales.css";
 
 export type CatalogService = {
@@ -260,6 +260,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
           </div>
         </section>
       </div>
+      <PlanSizePricing organizationId={organizationId} showToast={showToast} services={rows.map((r) => r.name)} />
       <SalesDefaults organizationId={organizationId} showToast={showToast} />
     </div>
   );
@@ -368,6 +369,212 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
         <div className="ds-form-actions">
           <button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>
             {saving ? "Saving…" : "Save settings"}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Service plan price by home size, and what the plan includes. Estimates use
+ * these to fill in the service plan option from the customer's square footage.
+ */
+function PlanSizePricing({ organizationId, showToast, services }: { organizationId: string; showToast: (s: string) => void; services: string[] }) {
+  type TierRow = { min: string; max: string; monthly: string };
+  const toRows = (tiers: unknown): TierRow[] =>
+    cleanTiers(tiers).map((t) => ({ min: String(t.min), max: t.max === null ? "" : String(t.max), monthly: t.monthly === null ? "" : String(t.monthly) }));
+  const [tiers, setTiers] = useState<TierRow[] | null>(null),
+    [prepay, setPrepay] = useState("3"),
+    [included, setIncluded] = useState<{ name: string; times_per_year: number }[]>([]),
+    [template, setTemplate] = useState<any>(null),
+    [missing, setMissing] = useState(false),
+    [saving, setSaving] = useState(false);
+  useEffect(() => {
+    Promise.all([
+      db.from("organization_sales_settings").select("*").eq("organization_id", organizationId).maybeSingle(),
+      db.from("organization_templates").select("visit_services").eq("organization_id", organizationId).maybeSingle(),
+    ]).then(([{ data, error }, t]) => {
+      setMissing(Boolean(error) || (data ? !("plan_size_tiers" in data) : false));
+      setTiers(toRows(Array.isArray(data?.plan_size_tiers) ? data.plan_size_tiers : DEFAULT_SIZE_TIERS));
+      setPrepay(String(data?.plan_prepay_months ?? 3));
+      setIncluded(Array.isArray(data?.plan_services) ? data.plan_services : []);
+      setTemplate(t.data?.visit_services || null);
+    });
+  }, [organizationId]);
+  if (!tiers) return null;
+  const fromTemplate = () => {
+    const counts = new Map<string, { name: string; times_per_year: number }>();
+    for (const q of ["1", "2", "3", "4"])
+      for (const raw of template?.[q] || []) {
+        const name = String(raw || "").trim();
+        if (!name) continue;
+        const row = counts.get(name.toLowerCase()) || { name, times_per_year: 0 };
+        row.times_per_year = Math.min(MAX_TIMES_PER_YEAR, row.times_per_year + 1);
+        counts.set(name.toLowerCase(), row);
+      }
+    return [...counts.values()];
+  };
+  const templateServices = fromTemplate();
+  const setTier = (i: number, k: keyof TierRow, v: string) => setTiers((rows) => rows!.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const months = Math.min(12, Math.max(0, Math.round(Number(prepay) || 0)));
+  const save = async () => {
+    const clean = cleanTiers(tiers.filter((t) => t.min !== "" || t.max !== "" || t.monthly !== ""));
+    for (let i = 1; i < clean.length; i++)
+      if (clean[i - 1].max === null || clean[i].min <= clean[i - 1].max!)
+        return showToast(`The size ranges overlap: ${tierLabel(clean[i - 1])} and ${tierLabel(clean[i])}.`);
+    setSaving(true);
+    const { error } = await db.from("organization_sales_settings").upsert(
+      {
+        organization_id: organizationId,
+        plan_size_tiers: clean,
+        plan_prepay_months: months,
+        plan_services: included
+          .map((x) => ({ name: x.name.trim(), times_per_year: Math.min(MAX_TIMES_PER_YEAR, Math.max(1, Math.round(Number(x.times_per_year) || 1))) }))
+          .filter((x) => x.name),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "organization_id" },
+    );
+    setSaving(false);
+    if (error) return showToast(`Plan prices could not be saved: ${error.message}`);
+    setTiers(toRows(clean));
+    showToast("Plan prices by home size saved.");
+  };
+  const shown = included.length ? included : templateServices;
+  return (
+    <section className="ds-card sales-defaults sales-size-card">
+      <div className="ds-card-head">
+        <h2>Service plan prices by home size</h2>
+      </div>
+      <div className="ds-card-body">
+        {missing && (
+          <p className="sales-warn">
+            Saving these needs the home-size database update (supabase/migrations/20261217100000_plan_size_pricing.sql). Until then estimates use the prices below.
+          </p>
+        )}
+        <p className="ds-note">
+          When you add the service plan option to an estimate, it uses the customer&apos;s home size to pick the monthly price. Leave &quot;To&quot; blank for
+          &quot;and up&quot;. Leave the price blank for &quot;quote needed&quot;.
+        </p>
+        <div className="ds-table-wrap">
+          <table className="ds-table sales-size-table">
+            <thead>
+              <tr>
+                <th>From (sq ft)</th>
+                <th>To (sq ft)</th>
+                <th>Monthly</th>
+                <th>First payment</th>
+                <th>Per year</th>
+                <th aria-label="Remove" />
+              </tr>
+            </thead>
+            <tbody>
+              {tiers.map((t, i) => {
+                const monthly = Number(t.monthly) || 0;
+                return (
+                  <tr key={i}>
+                    <td>
+                      <input aria-label="From square feet" inputMode="numeric" value={t.min} onChange={(e) => setTier(i, "min", e.target.value.replace(/[^\d]/g, ""))} />
+                    </td>
+                    <td>
+                      <input aria-label="To square feet" inputMode="numeric" placeholder="and up" value={t.max} onChange={(e) => setTier(i, "max", e.target.value.replace(/[^\d]/g, ""))} />
+                    </td>
+                    <td>
+                      <input aria-label="Monthly price" inputMode="decimal" placeholder="Quote" value={t.monthly} onChange={(e) => setTier(i, "monthly", e.target.value.replace(/[^\d.]/g, ""))} />
+                    </td>
+                    <td className="sales-size-calc">{monthly ? formatMoney(Math.round(monthly * 100 * (months || 1))) : "Quote needed"}</td>
+                    <td className="sales-size-calc">{monthly ? formatMoney(Math.round(monthly * 1200)) : "–"}</td>
+                    <td>
+                      <button className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label="Remove this size" onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>
+                        <Icon name="close" size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="sales-size-actions">
+          <button
+            className="ds-btn ds-btn-sm"
+            onClick={() => {
+              const last = cleanTiers(tiers).slice(-1)[0];
+              const start = last ? (last.max === null ? last.min + 500 : last.max + 1) : 0;
+              setTiers([...tiers, { min: String(start), max: "", monthly: "" }]);
+            }}
+          >
+            <Icon name="plus" size={14} /> Add a size
+          </button>
+          <button className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => setTiers(toRows(DEFAULT_SIZE_TIERS))}>
+            Reset to the standard chart
+          </button>
+        </div>
+        <div className="ds-form-grid ds-form-grid-3" style={{ marginTop: 16 }}>
+          <label className="ds-field">
+            First payment covers (months)
+            <input type="number" min="0" max="12" value={prepay} onChange={(e) => setPrepay(e.target.value)} />
+            <small>
+              {months
+                ? `The first payment is ${months} months paid up front. Monthly billing starts after that. It's part of the yearly price, not extra.`
+                : "0 means the first monthly payment is charged when they sign up."}
+            </small>
+          </label>
+        </div>
+
+        <h3 className="sales-section">What the plan includes</h3>
+        <p className="ds-note">
+          {included.length
+            ? "These services fill the plan option on every estimate."
+            : templateServices.length
+              ? "Using your agreement template's services. Change them here to set a different list for estimates."
+              : "Add the services every plan includes, and how many times a year each is done."}
+        </p>
+        <div className="sales-included">
+          {shown.map((x, i) => (
+            <div className="sales-included-row" key={i}>
+              <input
+                aria-label="Service"
+                list="plan-service-names"
+                value={x.name}
+                onChange={(e) => setIncluded(shown.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)))}
+              />
+              <select
+                aria-label="Times a year"
+                value={x.times_per_year}
+                onChange={(e) => setIncluded(shown.map((r, j) => (j === i ? { ...r, times_per_year: Number(e.target.value) } : r)))}
+              >
+                {[1, 2, 3, 4].map((n) => (
+                  <option key={n} value={n}>
+                    {n}× a year
+                  </option>
+                ))}
+              </select>
+              <button className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label={`Remove ${x.name || "service"}`} onClick={() => setIncluded(shown.filter((_, j) => j !== i))}>
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          ))}
+          <datalist id="plan-service-names">
+            {services.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          <div className="sales-size-actions">
+            <button className="ds-btn ds-btn-sm" onClick={() => setIncluded([...shown, { name: "", times_per_year: 4 }])}>
+              <Icon name="plus" size={14} /> Add a service
+            </button>
+            {included.length > 0 && templateServices.length > 0 && (
+              <button className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => setIncluded([])}>
+                Use the agreement template instead
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="ds-form-actions">
+          <button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>
+            {saving ? "Saving…" : "Save plan prices"}
           </button>
         </div>
       </div>

@@ -93,7 +93,12 @@ export function planTotals(option, defaults = {}) {
     ? toCents(override)
     : Math.round((oneTimeYear * (1 - discountPercent / 100)) / perYear);
   const planYear = periodCents * perYear;
-  const setup = Math.max(0, toCents(option?.setup_amount));
+  // Months paid up front with the first payment (part of the yearly price,
+  // not on top of it). Only for monthly billing.
+  const prepayMonths = frequency === "monthly" ? Math.min(12, Math.max(0, Math.round(num(option?.prepay_months)))) : 0;
+  const setup = prepayMonths ? periodCents * prepayMonths : Math.max(0, toCents(option?.setup_amount));
+  // A setup fee is extra money; a prepayment is already in the yearly price.
+  const extra = prepayMonths ? 0 : setup;
   return {
     lines,
     frequency,
@@ -103,10 +108,56 @@ export function planTotals(option, defaults = {}) {
     periodCents,
     planYear,
     setup,
-    savingsYear: Math.max(0, oneTimeYear - planYear - setup),
+    prepayMonths,
+    firstPaymentCents: setup,
+    savingsYear: Math.max(0, oneTimeYear - planYear - extra),
     monthlyCents: Math.round(planYear / 12),
     visitsPerYear: lines.reduce((m, l) => Math.max(m, l.times), 0),
   };
+}
+
+/**
+ * Plan price by home size. A tier is { min, max, monthly } in square feet and
+ * dollars a month; max null means "and up", monthly null means "quote needed".
+ */
+export const DEFAULT_SIZE_TIERS = [
+  { min: 0, max: 1999, monthly: 180 },
+  { min: 2000, max: 2499, monthly: 200 },
+  { min: 2500, max: 2999, monthly: 220 },
+  { min: 3000, max: 3499, monthly: 240 },
+  { min: 3500, max: 3999, monthly: 260 },
+  { min: 4000, max: 4499, monthly: 280 },
+  { min: 4500, max: null, monthly: null },
+];
+
+const blank = (v) => v === null || v === undefined || v === "";
+
+/** Tiers sorted by size, with numbers cleaned up. Bad rows are dropped. */
+export function cleanTiers(tiers) {
+  return (Array.isArray(tiers) ? tiers : [])
+    .map((t) => ({
+      min: Math.max(0, Math.round(num(t?.min))),
+      max: blank(t?.max) ? null : Math.round(num(t.max)),
+      monthly: blank(t?.monthly) || num(t.monthly) <= 0 ? null : Math.round(num(t.monthly) * 100) / 100,
+    }))
+    .filter((t) => t.max === null || t.max >= t.min)
+    .sort((a, b) => a.min - b.min);
+}
+
+/** The tier a home falls in, or null when the size is unknown or no tier covers it. */
+export function tierFor(squareFeet, tiers) {
+  const size = num(squareFeet, NaN);
+  if (!Number.isFinite(size) || size <= 0) return null;
+  return cleanTiers(tiers).find((t) => size >= t.min && (t.max === null || size <= t.max)) || null;
+}
+
+/** "2,000–2,499 sq ft", "Under 2,000 sq ft" or "4,500 sq ft and up". */
+export function tierLabel(tier) {
+  if (!tier) return "";
+  const n = (v) => Number(v).toLocaleString("en-US");
+  if (tier.max === null) return `${n(tier.min)} sq ft and up`;
+  if (tier.min <= 0) return `Under ${n(tier.max + 1)} sq ft`;
+  return `${n(tier.min)}–${n(tier.max)} sq ft`;
 }
 
 /** The agreement service schedule for a plan option: { "Service name": [quarters] }. */

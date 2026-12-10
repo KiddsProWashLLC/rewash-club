@@ -32,7 +32,8 @@ export function addMonths(isoDate, months) {
  *  - The recurring amount starts on billing_starts_on when the company set one.
  *    Otherwise it starts one billing period after the plan start date when there
  *    is a first payment (that payment covers the first period), or on the plan
- *    start date when there is none.
+ *    start date when there is none. prepaid_months, when set, is how many months
+ *    the first payment covers instead of one billing period.
  *  - A start date that is today or already past means the first recurring
  *    charge happens right away.
  */
@@ -41,10 +42,13 @@ export function billingPlan(agreement, today) {
   const setupCents = toCents(agreement?.setup_amount);
   const recurringCents = toCents(agreement?.recurring_amount);
   const start = isDate(agreement?.starts_on) ? agreement.starts_on : today;
+  // prepaid_months: the first payment covers that many months (for example
+  // 3 months paid up front), so recurring billing starts after them.
+  const prepaid = Math.min(12, Math.max(0, Math.round(Number(agreement?.prepaid_months) || 0)));
   let first = isDate(agreement?.billing_starts_on)
     ? agreement.billing_starts_on
     : setupCents > 0
-      ? addMonths(start, cadence.months)
+      ? addMonths(start, prepaid || cadence.months)
       : start;
   const startsNow = first <= today;
   if (startsNow) first = today;

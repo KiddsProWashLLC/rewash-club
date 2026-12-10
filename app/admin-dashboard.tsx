@@ -70,7 +70,8 @@ export default function AdminDashboard({
         .eq("members.organization_id", organizationId),
     ]);
     setAgreements(ag.data || []);
-    setMembers(m.data || []);
+    // One-time customers (no plan) are not members.
+    setMembers((m.data || []).filter((x: any) => x.customer_type !== "one_time"));
     setVisits(v.data || []);
     setTouchups(t.data || []);
     setMessages(msg.data || []);

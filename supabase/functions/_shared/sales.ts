@@ -213,27 +213,32 @@ export async function approveEstimate(
     const defaults = estimate.plan_defaults || {};
     const labels = Array.isArray(defaults.visit_labels) && defaults.visit_labels.length === 4 ? defaults.visit_labels : ["Q1", "Q2", "Q3", "Q4"];
     if (!estimate.property_id) throw new Error("This customer has no address on file. Ask the company to add it.");
-    const { data: agreement, error } = await admin
-      .from("service_agreements")
-      .insert({
-        member_id: estimate.member_id,
-        property_id: estimate.property_id,
-        title: option.name?.trim() || defaults.title || `${org.program_name || "Service"} Plan`,
-        starts_on: null,
-        expires_on: null,
-        billing_frequency: t.frequency,
-        recurring_amount: fromCents(t.periodCents),
-        setup_amount: fromCents(t.setup),
-        annual_recurring_value: fromCents(t.planYear),
-        terms: defaults.terms || "",
-        included_benefits: defaults.included_benefits || [],
-        terms_version: defaults.terms_version || "2026.1",
-        visit_months: defaults.visit_months || { "1": "Jan–Mar", "2": "Apr–Jun", "3": "Jul–Sep", "4": "Oct–Dec" },
-        service_schedule: { ...planSchedule(option), _labels: labels },
-        internal_notes: `From estimate #${estimate.number}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.`,
-      })
-      .select("id,title")
-      .single();
+    const row: Record<string, unknown> = {
+      member_id: estimate.member_id,
+      property_id: estimate.property_id,
+      title: option.name?.trim() || defaults.title || `${org.program_name || "Service"} Plan`,
+      starts_on: null,
+      expires_on: null,
+      billing_frequency: t.frequency,
+      recurring_amount: fromCents(t.periodCents),
+      setup_amount: fromCents(t.setup),
+      annual_recurring_value: fromCents(t.planYear),
+      terms: defaults.terms || "",
+      included_benefits: defaults.included_benefits || [],
+      terms_version: defaults.terms_version || "2026.1",
+      visit_months: defaults.visit_months || { "1": "Jan–Mar", "2": "Apr–Jun", "3": "Jul–Sep", "4": "Oct–Dec" },
+      service_schedule: { ...planSchedule(option), _labels: labels },
+      internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment covers ${t.prepayMonths} months.` : ""}`,
+      prepaid_months: t.prepayMonths,
+    };
+    const insertAgreement = (r: Record<string, unknown>) =>
+      admin.from("service_agreements").insert(r).select("id,title").single();
+    let { data: agreement, error } = await insertAgreement(row);
+    // Before the home-size database update, the prepaid_months column is missing.
+    if (error && /prepaid_months/.test(error.message || "")) {
+      delete row.prepaid_months;
+      ({ data: agreement, error } = await insertAgreement(row));
+    }
     if (error || !agreement) throw new Error(`The plan could not be created: ${error?.message || "unknown error"}`);
     await admin.from("service_agreement_events").insert({
       agreement_id: agreement.id,

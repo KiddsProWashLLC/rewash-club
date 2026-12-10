@@ -17,11 +17,16 @@ import {
   formatMoney,
   oneTimeTotals,
   planTotals,
+  tierFor,
+  tierLabel,
   type EstimateOption,
 } from "../supabase/functions/_shared/sales-math.mjs";
 import {
   addDays,
   CustomerPicker,
+  newItem,
+  parseSquareFeet,
+  saveSquareFeet,
   ItemsEditor,
   missingTable,
   money,
@@ -261,7 +266,18 @@ function EstimateEditor({
   const [busy, setBusy] = useState(""),
     [sending, setSending] = useState(false),
     [approveFor, setApproveFor] = useState<string>(""),
-    [template, setTemplate] = useState<any>(null);
+    [template, setTemplate] = useState<any>(null),
+    [homeSize, setHomeSize] = useState<string>("");
+  const customer = customers.find((c: any) => c.id === form.member_id);
+  const homeProperty = customer?.properties?.find((x: any) => x.id === form.property_id) || customer?.properties?.[0];
+  const savedSize = homeProperty?.square_feet ? String(homeProperty.square_feet) : "";
+  // Show the customer's saved home size when they are picked.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setHomeSize(savedSize ? Number(savedSize).toLocaleString("en-US") : "");
+  }, [form.member_id, savedSize]);
+  const squareFeet = parseSquareFeet(homeSize);
+  const tier = tierFor(squareFeet, settings.plan_size_tiers);
   useEffect(() => {
     db.from("organization_templates")
       .select("agreement_terms,included_benefits,visit_services")
@@ -284,32 +300,74 @@ function EstimateEditor({
     set({ options: next });
   };
   const oneTimeOptions = form.options.filter((o: EstimateOption) => o.kind !== "plan");
-  const addPlan = () => {
-    // Start the plan with every service from the one-time options, once a year.
-    const seen = new Map<string, any>();
+  /** What the plan includes: Settings first, then the agreement template, then the one-time options. */
+  const includedServices = (): { name: string; times_per_year: number }[] => {
+    if (settings.plan_services?.length) return settings.plan_services;
+    const counts = new Map<string, { name: string; times_per_year: number }>();
+    for (const q of ["1", "2", "3", "4"])
+      for (const raw of template?.visit_services?.[q] || []) {
+        const name = String(raw || "").trim();
+        if (!name) continue;
+        const key = name.toLowerCase();
+        const row = counts.get(key) || { name, times_per_year: 0 };
+        row.times_per_year = Math.min(4, row.times_per_year + 1);
+        counts.set(key, row);
+      }
+    if (counts.size) return [...counts.values()];
+    const seen = new Map<string, { name: string; times_per_year: number }>();
     for (const o of oneTimeOptions)
       for (const i of o.items || [])
-        if (i.name?.trim() && !seen.has(i.name.trim().toLowerCase()))
-          seen.set(i.name.trim().toLowerCase(), { ...i, id: uid(), optional: false, times_per_year: 1 });
+        if (i.name?.trim() && !seen.has(i.name.trim().toLowerCase())) seen.set(i.name.trim().toLowerCase(), { name: i.name.trim(), times_per_year: 1 });
+    return [...seen.values()];
+  };
+  /** Plan services priced from the price book (to show the one-time value) or from this estimate's one-time options. */
+  const planItems = () =>
+    includedServices().map((svc) => {
+      const key = svc.name.trim().toLowerCase();
+      const fromOptions = oneTimeOptions.flatMap((o: EstimateOption) => o.items || []).find((i: any) => i.name?.trim().toLowerCase() === key);
+      if (fromOptions) return { ...fromOptions, id: uid(), optional: false, times_per_year: svc.times_per_year };
+      const fromBook = catalog.find((c: any) => c.name?.trim().toLowerCase() === key);
+      const item = fromBook ? newItem(fromBook, true) : { ...newItem(undefined, true), name: svc.name, unit_price: 0 };
+      // A per-sq-ft service uses the home's size as the quantity.
+      if (item.unit === "sqft" && squareFeet) item.quantity = squareFeet;
+      return { ...item, times_per_year: svc.times_per_year };
+    });
+  /** The plan's price from the home-size tier. */
+  const sizePricing = () => ({
+    billing_frequency: "monthly" as const,
+    price_override: tier?.monthly ?? "",
+    prepay_months: settings.plan_prepay_months ?? 3,
+    square_feet: squareFeet,
+  });
+  const addPlan = () => {
+    const sized = Boolean(tier?.monthly);
     set({
       options: [
-        ...form.options,
+        ...form.options.map((o: EstimateOption) => ({ ...o, recommended: false })),
         {
           id: uid(),
           kind: "plan",
           name: `${programName}`,
           description: "Everything below, done for you on a schedule all year.",
-          recommended: false,
-          items: [...seen.values()],
-          billing_frequency: settings.plan_billing_frequency || "monthly",
+          recommended: true,
+          items: planItems(),
           plan_discount_percent: settings.plan_discount_percent,
-          price_override: "",
           setup_amount: "",
+          ...(sized
+            ? sizePricing()
+            : {
+                billing_frequency: settings.plan_billing_frequency || "monthly",
+                price_override: "",
+                square_feet: squareFeet,
+                prepay_months: settings.plan_prepay_months ?? 3,
+              }),
         },
       ],
     });
+    if (!squareFeet) showToast("Add the home size to price the plan from your size chart.");
+    else if (tier && !tier.monthly) showToast(`${tierLabel(tier)} needs a quote. Enter the plan price.`);
+    else if (!tier) showToast("No size price covers this home. Enter the plan price, or add a tier in Settings > Price book.");
   };
-  const customer = customers.find((c: any) => c.id === form.member_id);
   const planDefaults = () => {
     const labels = [0, 1, 2, 3].map((i) => template?.visit_services?._labels?.[i]?.trim() || `Q${i + 1}`);
     return {
@@ -326,6 +384,12 @@ function EstimateEditor({
       return "";
     }
     setBusy("save");
+    const propertyId = form.property_id || customer?.properties?.[0]?.id || "";
+    if (propertyId && String(squareFeet || "") !== String(savedSize || "")) {
+      const sizeError = await saveSquareFeet(propertyId, squareFeet);
+      if (sizeError) showToast(`The home size wasn't saved: ${sizeError}`);
+      else await reloadCustomers();
+    }
     const row = {
       organization_id: organizationId,
       member_id: form.member_id,
@@ -430,6 +494,21 @@ function EstimateEditor({
                   Good until
                   <input type="date" value={form.valid_until || ""} onChange={(e) => set({ valid_until: e.target.value })} />
                 </label>
+                {form.member_id && (
+                  <label className="ds-field">
+                    Home size (sq ft)
+                    <input inputMode="numeric" placeholder="e.g. 2,350" value={homeSize} onChange={(e) => setHomeSize(e.target.value)} />
+                    <small className="ds-note">
+                      {tier
+                        ? tier.monthly
+                          ? `${tierLabel(tier)}: plan is ${money(tier.monthly)}/month`
+                          : `${tierLabel(tier)}: quote needed`
+                        : squareFeet
+                          ? "No size price covers this home."
+                          : "Saved to their home. Sets the service plan price."}
+                    </small>
+                  </label>
+                )}
                 <label className="ds-field wide">
                   Note to the customer
                   <textarea rows={2} value={form.message || ""} onChange={(e) => set({ message: e.target.value })} placeholder="Shown at the top of their estimate" />
@@ -449,6 +528,9 @@ function EstimateEditor({
                     catalog={catalog}
                     settings={settings}
                     oneTimeOptions={oneTimeOptions}
+                    tier={tier}
+                    squareFeet={squareFeet}
+                    applySize={() => setOption(o.id, { ...sizePricing(), items: planItems() })}
                     change={(changes: Partial<EstimateOption>) => setOption(o.id, changes)}
                     move={(by: number) => move(index, by)}
                     remove={() => set({ options: form.options.filter((x: EstimateOption) => x.id !== o.id) })}
@@ -548,7 +630,7 @@ function EstimateEditor({
   );
 }
 
-function OptionEditor({ option, index, count, taxRate, catalog, settings, change, move, remove, copy }: any) {
+function OptionEditor({ option, index, count, taxRate, catalog, settings, change, move, remove, copy, tier, squareFeet, applySize }: any) {
   const plan = option.kind === "plan";
   const one = !plan ? oneTimeTotals(option, taxRate, option.items.filter((i: any) => i.optional).map((i: any) => i.id)) : null;
   const base = !plan ? oneTimeTotals(option, taxRate) : null;
@@ -585,6 +667,24 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
           <input value={option.description || ""} onChange={(e) => change({ description: e.target.value })} />
         </label>
       </div>
+      {plan && (
+        <div className="sales-size-note">
+          <span>
+            {squareFeet
+              ? tier?.monthly
+                ? `${Number(squareFeet).toLocaleString("en-US")} sq ft home (${tierLabel(tier)}): ${formatMoney(Math.round(tier.monthly * 100))}/month from your size chart.`
+                : tier
+                  ? `${Number(squareFeet).toLocaleString("en-US")} sq ft home: quote needed. Set the plan price below.`
+                  : `${Number(squareFeet).toLocaleString("en-US")} sq ft home: no size price covers it. Set the plan price below.`
+              : "Add the home size above to price this plan from your size chart."}
+          </span>
+          {squareFeet && tier?.monthly && (Number(option.price_override) !== tier.monthly || Number(option.square_feet) !== squareFeet) ? (
+            <button type="button" className="ds-btn ds-btn-sm" onClick={applySize}>
+              Use size price and plan services
+            </button>
+          ) : null}
+        </div>
+      )}
       {plan && <p className="ds-note">Plan visits happen once per season (up to 4 a year). Set how many times a year each service is done.</p>}
       <ItemsEditor items={option.items} onChange={(items: any) => change({ items })} catalog={catalog} mode={plan ? "plan" : "one_time"} />
       {plan ? (
@@ -606,10 +706,18 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
               Or set the price ($/{FREQUENCIES[(option.billing_frequency || "monthly") as "monthly"].label})
               <input type="number" min="0" step="0.01" value={option.price_override ?? ""} placeholder={(p!.periodCents / 100).toFixed(2)} onChange={(e) => change({ price_override: e.target.value })} />
             </label>
-            <label className="ds-field">
-              Sign-up fee ($)
-              <input type="number" min="0" step="0.01" value={option.setup_amount ?? ""} placeholder="None" onChange={(e) => change({ setup_amount: e.target.value })} />
-            </label>
+            {(option.billing_frequency || "monthly") === "monthly" && (
+              <label className="ds-field">
+                First payment covers (months)
+                <input type="number" min="0" max="12" value={option.prepay_months ?? ""} placeholder="0" onChange={(e) => change({ prepay_months: e.target.value })} />
+              </label>
+            )}
+            {!(Number(option.prepay_months) > 0 && (option.billing_frequency || "monthly") === "monthly") && (
+              <label className="ds-field">
+                Sign-up fee ($)
+                <input type="number" min="0" step="0.01" value={option.setup_amount ?? ""} placeholder="None" onChange={(e) => change({ setup_amount: e.target.value })} />
+              </label>
+            )}
           </div>
           <dl className="ds-totals sales-plan-totals">
             <div>
@@ -622,6 +730,12 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
                 {formatMoney(p!.periodCents)}/{FREQUENCIES[p!.frequency].label}
               </dd>
             </div>
+            {p!.prepayMonths > 0 && (
+              <div>
+                <dt>First payment ({p!.prepayMonths} months up front)</dt>
+                <dd>{formatMoney(p!.firstPaymentCents)}</dd>
+              </div>
+            )}
             <div>
               <dt>Customer saves</dt>
               <dd className="sales-save">{formatMoney(p!.savingsYear)}/yr</dd>
