@@ -153,6 +153,36 @@ export async function markOneTimeCustomer(memberId: string) {
 }
 
 export const isOneTime = (m: any) => m?.customer_type === "one_time";
+export const kindLabel = (m: any) => (isOneTime(m) ? "Customer" : "Member");
+
+const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "").slice(-10);
+const norm = (v: unknown) => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * Someone already on file who looks like the person being added: same email,
+ * same 10-digit phone, or same name at the same street address.
+ */
+export function findExistingPerson(
+  people: any[],
+  p: { email?: string; phone?: string; first_name?: string; last_name?: string; address?: string },
+) {
+  const email = norm(p.email),
+    phone = digits(p.phone),
+    name = norm(`${p.first_name || ""} ${p.last_name || ""}`),
+    street = norm(p.address);
+  return (
+    people.find((m) => email && norm(m.email) === email) ||
+    people.find((m) => phone.length === 10 && digits(m.phone) === phone) ||
+    people.find(
+      (m) =>
+        name &&
+        street &&
+        norm(`${m.first_name || ""} ${m.last_name || ""}`) === name &&
+        (m.properties || []).some((h: any) => norm(h.address_line1) === street),
+    ) ||
+    null
+  );
+}
 
 export const newItem = (from?: Partial<CatalogService>, plan = false): EstimateItem => ({
   id: uid(),
@@ -202,11 +232,11 @@ export function CustomerPicker({
     if (!form.first_name.trim() || !form.last_name.trim()) return showToast("Enter the customer's first and last name.");
     if (!/^\S+@\S+\.\S+$/.test(email)) return showToast("Enter the customer's email so they can get the estimate.");
     if (!form.address.trim() || !form.city.trim()) return showToast("Enter the service address.");
-    const existing = customers.find((c) => String(c.email || "").toLowerCase() === email);
+    const existing = findExistingPerson(customers, form);
     if (existing) {
       onChange(existing.id, existing.properties?.[0]?.id || "");
       setMode("pick");
-      return showToast(`${personName(existing)} already uses that email, so they were picked.`);
+      return showToast(`${personName(existing)} is already a ${kindLabel(existing).toLowerCase()}, so they were picked instead of adding them again.`);
     }
     setBusy(true);
     const { data, error } = await db.rpc("care_admin_create_member", {
@@ -223,8 +253,9 @@ export function CustomerPicker({
       setBusy(false);
       return showToast(`The customer could not be added: ${error?.message || "unknown error"}`);
     }
-    // New customers from an estimate are one-time customers until they sign a plan.
-    await markOneTimeCustomer(String(data));
+    // New customers from an estimate are one-time customers until they sign a
+    // plan. Never relabel someone who was already on file.
+    if (!customers.some((c) => c.id === String(data))) await markOneTimeCustomer(String(data));
     let rows = await reload();
     let row = rows.find((c: any) => c.id === String(data));
     const size = parseSquareFeet(form.square_feet);
@@ -244,7 +275,9 @@ export function CustomerPicker({
       <div className="sales-customer-chosen">
         <span className="sales-avatar">{`${chosen.first_name?.[0] || ""}${chosen.last_name?.[0] || ""}`.toUpperCase()}</span>
         <span>
-          <b>{personName(chosen)}</b>
+          <b>
+            {personName(chosen)} <span className={`sales-kind ${isOneTime(chosen) ? "is-customer" : "is-member"}`}>{kindLabel(chosen)}</span>
+          </b>
           <small>
             {[chosen.properties?.[0]?.address_line1, chosen.properties?.[0]?.city].filter(Boolean).join(", ") || "No address on file"} ·{" "}
             {chosen.properties?.[0]?.square_feet ? `${Number(chosen.properties[0].square_feet).toLocaleString("en-US")} sq ft · ` : ""}
@@ -273,8 +306,10 @@ export function CustomerPicker({
             {matches.length ? (
               matches.map((c) => (
                 <button type="button" key={c.id} onClick={() => onChange(c.id, c.properties?.[0]?.id || "")}>
-                  <b>{personName(c)}</b>
-                  <small>{c.properties?.[0]?.address_line1 || c.email}</small>
+                  <b>
+                    {personName(c)} <span className={`sales-kind ${isOneTime(c) ? "is-customer" : "is-member"}`}>{kindLabel(c)}</span>
+                  </b>
+                  <small>{[c.properties?.[0]?.address_line1, c.email].filter(Boolean).join(" · ")}</small>
                 </button>
               ))
             ) : (
