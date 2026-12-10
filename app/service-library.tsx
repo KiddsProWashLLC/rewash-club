@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
-import { cleanTiers, DEFAULT_SIZE_TIERS, formatMoney, MAX_TIMES_PER_YEAR, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
+import { cleanTiers, DEFAULT_PLAN_SERVICES, DEFAULT_SIZE_TIERS, formatMoney, withDefaultValues, MAX_TIMES_PER_YEAR, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
 import "./sales.css";
 
 export type CatalogService = {
@@ -381,9 +381,9 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
  * these to fill in the service plan option from the customer's square footage.
  */
 function PlanSizePricing({ organizationId, showToast, services }: { organizationId: string; showToast: (s: string) => void; services: string[] }) {
-  type TierRow = { min: string; max: string; monthly: string };
+  type TierRow = { min: string; max: string; monthly: string; value: string };
   const toRows = (tiers: unknown): TierRow[] =>
-    cleanTiers(tiers).map((t) => ({ min: String(t.min), max: t.max === null ? "" : String(t.max), monthly: t.monthly === null ? "" : String(t.monthly) }));
+    cleanTiers(tiers).map((t) => ({ min: String(t.min), max: t.max === null ? "" : String(t.max), monthly: t.monthly === null ? "" : String(t.monthly), value: t.value == null ? "" : String(t.value) }));
   const [tiers, setTiers] = useState<TierRow[] | null>(null),
     [prepay, setPrepay] = useState("3"),
     [included, setIncluded] = useState<{ name: string; times_per_year: number }[]>([]),
@@ -396,7 +396,7 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
       db.from("organization_templates").select("visit_services").eq("organization_id", organizationId).maybeSingle(),
     ]).then(([{ data, error }, t]) => {
       setMissing(Boolean(error) || (data ? !("plan_size_tiers" in data) : false));
-      setTiers(toRows(Array.isArray(data?.plan_size_tiers) ? data.plan_size_tiers : DEFAULT_SIZE_TIERS));
+      setTiers(toRows(Array.isArray(data?.plan_size_tiers) ? withDefaultValues(data.plan_size_tiers) : DEFAULT_SIZE_TIERS));
       setPrepay(String(data?.plan_prepay_months ?? 3));
       setIncluded(Array.isArray(data?.plan_services) ? data.plan_services : []);
       setTemplate(t.data?.visit_services || null);
@@ -419,7 +419,7 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
   const setTier = (i: number, k: keyof TierRow, v: string) => setTiers((rows) => rows!.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const months = Math.min(12, Math.max(0, Math.round(Number(prepay) || 0)));
   const save = async () => {
-    const clean = cleanTiers(tiers.filter((t) => t.min !== "" || t.max !== "" || t.monthly !== ""));
+    const clean = cleanTiers(tiers.filter((t) => t.min !== "" || t.max !== "" || t.monthly !== "" || t.value !== ""));
     for (let i = 1; i < clean.length; i++)
       if (clean[i - 1].max === null || clean[i].min <= clean[i - 1].max!)
         return showToast(`The size ranges overlap: ${tierLabel(clean[i - 1])} and ${tierLabel(clean[i])}.`);
@@ -441,7 +441,7 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
     setTiers(toRows(clean));
     showToast("Plan prices by home size saved.");
   };
-  const shown = included.length ? included : templateServices;
+  const shown = included.length ? included : templateServices.length ? templateServices : DEFAULT_PLAN_SERVICES;
   return (
     <section className="ds-card sales-defaults sales-size-card">
       <div className="ds-card-head">
@@ -455,7 +455,8 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
         )}
         <p className="ds-note">
           When you add the service plan option to an estimate, it uses the customer&apos;s home size to pick the monthly price. Leave &quot;To&quot; blank for
-          &quot;and up&quot;. Leave the price blank for &quot;quote needed&quot;.
+          &quot;and up&quot;. Leave the price blank for &quot;quote needed&quot;. &quot;One-time value&quot; is what a home that size would typically pay in a year to
+          book every plan service one time. Customers see it on the estimate with what they save, so you don&apos;t need a price for every service.
         </p>
         <div className="ds-table-wrap">
           <table className="ds-table sales-size-table">
@@ -466,6 +467,8 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
                 <th>Monthly</th>
                 <th>First payment</th>
                 <th>Per year</th>
+                <th>One-time value / year</th>
+                <th>They save</th>
                 <th aria-label="Remove" />
               </tr>
             </thead>
@@ -486,6 +489,10 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
                     <td className="sales-size-calc">{monthly ? formatMoney(Math.round(monthly * 100 * (months || 1))) : "Quote needed"}</td>
                     <td className="sales-size-calc">{monthly ? formatMoney(Math.round(monthly * 1200)) : "–"}</td>
                     <td>
+                      <input aria-label="One-time value per year" inputMode="decimal" placeholder="Not set" value={t.value} onChange={(e) => setTier(i, "value", e.target.value.replace(/[^\d.]/g, ""))} />
+                    </td>
+                    <td className="sales-size-calc">{monthly && Number(t.value) > monthly * 12 ? formatMoney(Math.round((Number(t.value) - monthly * 12) * 100)) : "–"}</td>
+                    <td>
                       <button className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label="Remove this size" onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>
                         <Icon name="close" size={14} />
                       </button>
@@ -502,7 +509,7 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
             onClick={() => {
               const last = cleanTiers(tiers).slice(-1)[0];
               const start = last ? (last.max === null ? last.min + 500 : last.max + 1) : 0;
-              setTiers([...tiers, { min: String(start), max: "", monthly: "" }]);
+              setTiers([...tiers, { min: String(start), max: "", monthly: "", value: "" }]);
             }}
           >
             <Icon name="plus" size={14} /> Add a size
@@ -529,7 +536,7 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
             ? "These services fill the plan option on every estimate."
             : templateServices.length
               ? "Using your agreement template's services. Change them here to set a different list for estimates."
-              : "Add the services every plan includes, and how many times a year each is done."}
+              : "Starting list of what every plan includes. Change it, then Save."}
         </p>
         <div className="sales-included">
           {shown.map((x, i) => (

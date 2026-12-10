@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DEFAULT_SIZE_TIERS,
+  DEFAULT_PLAN_SERVICES,
+  withDefaultValues,
   tierFor,
   tierLabel,
   balanceCents,
@@ -130,4 +132,26 @@ test("first payment of 3 months up front is part of the yearly price", () => {
   // Savings are not reduced by the prepayment.
   const big = planTotals({ price_override: 180, prepay_months: 3, items: [{ unit_price: 700, times_per_year: 4 }] });
   assert.equal(big.savingsYear, 280000 - 216000);
+});
+
+test("plan value from home size wins over service prices", () => {
+  const t = planTotals({ kind: "plan", items: [{ name: "House washing", unit_price: 400, quantity: 1, unit: "each", times_per_year: 2 }], price_override: 200, value_year: 6276, prepay_months: 3 });
+  assert.equal(t.valueFromSize, true);
+  assert.equal(t.pricedYear, 80000);
+  assert.equal(t.oneTimeYear, 627600);
+  assert.equal(t.planYear, 240000);
+  assert.equal(t.savingsYear, 387600);
+  const noValue = planTotals({ kind: "plan", items: [], price_override: 200 });
+  assert.equal(noValue.valueFromSize, false);
+  assert.equal(noValue.savingsYear, 0);
+});
+
+test("old size charts get the standard one-time values", () => {
+  const old = [{ min: 0, max: 1999, monthly: 190 }, { min: 2000, max: 2499, monthly: 210 }, { min: 2600, max: null, monthly: null }];
+  const filled = withDefaultValues(old);
+  assert.deepEqual(filled.map((t) => t.value), [5168, 6276, null]);
+  assert.equal(tierFor(2100, filled).value, 6276);
+  const custom = [{ min: 0, max: null, monthly: 100, value: null }];
+  assert.equal(withDefaultValues(custom), custom);
+  assert.equal(DEFAULT_PLAN_SERVICES.length, 11);
 });

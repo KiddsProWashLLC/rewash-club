@@ -29,8 +29,10 @@ export type EstimateOption = {
   prepay_months?: number | string | null;
   /** Home size the plan price came from. */
   square_feet?: number | string | null;
+  /** What a home this size typically pays a year for all of it one time (dollars). */
+  value_year?: number | string | null;
 };
-export type SizeTier = { min: number; max: number | null; monthly: number | null };
+export type SizeTier = { min: number; max: number | null; monthly: number | null; value?: number | null };
 export type Line = EstimateItem & { cents: number };
 export const UNITS: Record<Unit, { label: string; short: string }>;
 export const FREQUENCIES: Record<Frequency, { label: string; perYear: number }>;
@@ -54,6 +56,8 @@ export function planTotals(
   perYear: number;
   discountPercent: number;
   oneTimeYear: number;
+  pricedYear: number;
+  valueFromSize: boolean;
   periodCents: number;
   planYear: number;
   setup: number;
@@ -64,7 +68,9 @@ export function planTotals(
   visitsPerYear: number;
 };
 export const DEFAULT_SIZE_TIERS: SizeTier[];
+export const DEFAULT_PLAN_SERVICES: { name: string; times_per_year: number }[];
 export function cleanTiers(tiers: unknown): SizeTier[];
+export function withDefaultValues<T>(tiers: T): T;
 export function tierFor(squareFeet: unknown, tiers: unknown): SizeTier | null;
 export function tierLabel(tier: SizeTier | null): string;
 export function planSchedule(option: Partial<EstimateOption>): Record<string, number[]>;

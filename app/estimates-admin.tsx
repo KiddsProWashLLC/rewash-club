@@ -18,6 +18,7 @@ import {
   oneTimeTotals,
   planTotals,
   tierFor,
+  DEFAULT_PLAN_SERVICES,
   tierLabel,
   type EstimateOption,
 } from "../supabase/functions/_shared/sales-math.mjs";
@@ -314,11 +315,7 @@ function EstimateEditor({
         counts.set(key, row);
       }
     if (counts.size) return [...counts.values()];
-    const seen = new Map<string, { name: string; times_per_year: number }>();
-    for (const o of oneTimeOptions)
-      for (const i of o.items || [])
-        if (i.name?.trim() && !seen.has(i.name.trim().toLowerCase())) seen.set(i.name.trim().toLowerCase(), { name: i.name.trim(), times_per_year: 1 });
-    return [...seen.values()];
+    return DEFAULT_PLAN_SERVICES;
   };
   /** Plan services priced from the price book (to show the one-time value) or from this estimate's one-time options. */
   const planItems = () =>
@@ -338,6 +335,7 @@ function EstimateEditor({
     price_override: tier?.monthly ?? "",
     prepay_months: settings.plan_prepay_months ?? 3,
     square_feet: squareFeet,
+    value_year: tier?.value ?? "",
   });
   const addPlan = () => {
     const sized = Boolean(tier?.monthly);
@@ -360,6 +358,7 @@ function EstimateEditor({
                 price_override: "",
                 square_feet: squareFeet,
                 prepay_months: settings.plan_prepay_months ?? 3,
+                value_year: tier?.value ?? "",
               }),
         },
       ],
@@ -678,14 +677,19 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
                   : `${Number(squareFeet).toLocaleString("en-US")} sq ft home: no size price covers it. Set the plan price below.`
               : "Add the home size above to price this plan from your size chart."}
           </span>
-          {squareFeet && tier?.monthly && (Number(option.price_override) !== tier.monthly || Number(option.square_feet) !== squareFeet) ? (
+          {squareFeet && tier?.monthly && (Number(option.price_override) !== tier.monthly || Number(option.square_feet) !== squareFeet || (tier.value && Number(option.value_year) !== tier.value)) ? (
             <button type="button" className="ds-btn ds-btn-sm" onClick={applySize}>
               Use size price and plan services
             </button>
           ) : null}
         </div>
       )}
-      {plan && <p className="ds-note">Plan visits happen once per season (up to 4 a year). Set how many times a year each service is done.</p>}
+      {plan && (
+        <p className="ds-note">
+          Plan visits happen once per season (up to 4 a year). Set how many times a year each service is done. The customer sees the services and how often, not a
+          price for each one.
+        </p>
+      )}
       <ItemsEditor items={option.items} onChange={(items: any) => change({ items })} catalog={catalog} mode={plan ? "plan" : "one_time"} />
       {plan ? (
         <>
@@ -712,6 +716,11 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
                 <input type="number" min="0" max="12" value={option.prepay_months ?? ""} placeholder="0" onChange={(e) => change({ prepay_months: e.target.value })} />
               </label>
             )}
+            <label className="ds-field">
+              One-time value / year ($)
+              <input type="number" min="0" step="1" value={option.value_year ?? ""} placeholder={p!.pricedYear ? (p!.pricedYear / 100).toFixed(0) : "Not set"} onChange={(e) => change({ value_year: e.target.value })} />
+              <small>What a home this size typically pays a year to book all of it one time.</small>
+            </label>
             {!(Number(option.prepay_months) > 0 && (option.billing_frequency || "monthly") === "monthly") && (
               <label className="ds-field">
                 Sign-up fee ($)
@@ -721,7 +730,7 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
           </div>
           <dl className="ds-totals sales-plan-totals">
             <div>
-              <dt>One-time, all year</dt>
+              <dt>{p!.valueFromSize ? "Typical one-time value, all year" : "One-time, all year"}</dt>
               <dd>{formatMoney(p!.oneTimeYear)}</dd>
             </div>
             <div>
