@@ -9,6 +9,7 @@ import { callFunction } from "./payments";
 import {
   formatMoney,
   DEFAULT_SIZE_TIERS,
+  withDefaultValues,
   lineCents,
   MAX_TIMES_PER_YEAR,
   type SizeTier,
@@ -89,7 +90,7 @@ export function useSalesSettings(organizationId: string) {
             tax_rate: Number(data.tax_rate),
             plan_discount_percent: Number(data.plan_discount_percent),
             // Before the home-size database update these columns are missing.
-            plan_size_tiers: Array.isArray(data.plan_size_tiers) ? data.plan_size_tiers : DEFAULT_SIZE_TIERS,
+            plan_size_tiers: Array.isArray(data.plan_size_tiers) ? withDefaultValues(data.plan_size_tiers) : DEFAULT_SIZE_TIERS,
             plan_prepay_months: data.plan_prepay_months == null ? 3 : Number(data.plan_prepay_months),
             plan_services: Array.isArray(data.plan_services) ? data.plan_services : [],
           });

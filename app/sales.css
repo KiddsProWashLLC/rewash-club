@@ -124,11 +124,32 @@
 .pe-savings { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--ds-radius-sm); background: var(--ds-ok-bg); color: var(--ds-ok); font: 500 14px/1.35 var(--ds-font); }
 .pe-savings svg { flex: none; }
 .pe-compare-note { margin-top: 10px; }
+.pe-compare { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 8px; }
+.pe-compare > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--ds-radius-sm); border: 1px solid var(--ds-line-soft); background: #fff; }
+.pe-compare > div.is-plan { border-color: var(--brand-200); background: var(--brand-50); }
+.pe-compare small { font: 600 11px var(--ds-font); letter-spacing: .06em; text-transform: uppercase; color: var(--ds-faint); }
+.pe-compare b { font: 700 20px var(--ds-font); color: var(--ds-ink); font-variant-numeric: tabular-nums; }
+.pe-compare b span { font: 500 13px var(--ds-font); color: var(--ds-muted); }
+.pe-compare > div > span { font: 400 13px/1.35 var(--ds-font); color: var(--ds-muted); overflow-wrap: anywhere; }
+.pe-compare em { align-self: center; font: italic 500 13px var(--ds-font); color: var(--ds-faint); }
+.pe-value { display: flex; flex-direction: column; gap: 8px; }
+.pe-value p { margin: 0; font: 400 14px/1.5 var(--ds-font); color: var(--ds-ink-2); }
+.pe-value s { color: var(--ds-muted); font-weight: 600; }
+.pe-included-head { margin: 4px 0 0; font: 600 11px var(--ds-font); letter-spacing: .06em; text-transform: uppercase; color: var(--ds-faint); }
+.pe-included { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.pe-included li { display: grid; grid-template-columns: 14px 1fr auto; align-items: baseline; gap: 8px; font: 400 14px/1.35 var(--ds-font); color: var(--ds-ink-2); }
+.pe-included li svg { color: var(--ds-ok); align-self: center; }
+.pe-included li > span { min-width: 0; overflow-wrap: anywhere; }
+.pe-included small { color: var(--ds-faint); font-size: 12px; white-space: nowrap; }
 .pe-total-line { margin: 0; font: 400 15px/1.5 var(--ds-font); color: var(--ds-ink-2); }
 .pi-table { margin-top: 18px; }
 .pi-sum { margin-left: auto; width: min(320px, 100%); border-top: 0; }
 @media (max-width: 640px) {
   .pe-options { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .pe-compare { grid-template-columns: 1fr; }
+  .pe-compare em { justify-self: center; }
 }
 @media print {
   .pe-option { break-inside: avoid; }

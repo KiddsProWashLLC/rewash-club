@@ -86,7 +86,13 @@ export function planTotals(option, defaults = {}) {
     const times = timesPerYear(item);
     return { ...item, cents: visitCents, times, yearCents: visitCents * times, quarters: quartersFor(times) };
   });
-  const oneTimeYear = lines.reduce((s, l) => s + l.yearCents, 0);
+  const pricedYear = lines.reduce((s, l) => s + l.yearCents, 0);
+  // A home-size value (what a home this size typically pays to book all of it
+  // one time) wins over adding up the service prices, so a company with no
+  // price book still shows the customer what the plan is worth.
+  const sizeValue = toCents(option?.value_year);
+  const valueFromSize = sizeValue > 0;
+  const oneTimeYear = valueFromSize ? sizeValue : pricedYear;
   const override = option?.price_override;
   const hasOverride = override !== null && override !== undefined && override !== "" && num(override) > 0;
   const periodCents = hasOverride
@@ -103,6 +109,8 @@ export function planTotals(option, defaults = {}) {
     lines,
     frequency,
     perYear,
+    pricedYear,
+    valueFromSize,
     discountPercent,
     oneTimeYear,
     periodCents,
@@ -117,17 +125,34 @@ export function planTotals(option, defaults = {}) {
 }
 
 /**
- * Plan price by home size. A tier is { min, max, monthly } in square feet and
- * dollars a month; max null means "and up", monthly null means "quote needed".
+ * Plan price by home size. A tier is { min, max, monthly, value } in square
+ * feet and dollars; max null means "and up", monthly null means "quote
+ * needed", value is what a home this size typically pays a year to book every
+ * plan service one time (null when not set).
  */
 export const DEFAULT_SIZE_TIERS = [
-  { min: 0, max: 1999, monthly: 180 },
-  { min: 2000, max: 2499, monthly: 200 },
-  { min: 2500, max: 2999, monthly: 220 },
-  { min: 3000, max: 3499, monthly: 240 },
-  { min: 3500, max: 3999, monthly: 260 },
-  { min: 4000, max: 4499, monthly: 280 },
-  { min: 4500, max: null, monthly: null },
+  { min: 0, max: 1999, monthly: 180, value: 5168 },
+  { min: 2000, max: 2499, monthly: 200, value: 6276 },
+  { min: 2500, max: 2999, monthly: 220, value: 7403 },
+  { min: 3000, max: 3499, monthly: 240, value: 8651 },
+  { min: 3500, max: 3999, monthly: 260, value: 9746 },
+  { min: 4000, max: 4499, monthly: 280, value: 10890 },
+  { min: 4500, max: null, monthly: null, value: 12389 },
+];
+
+/** What a plan includes when a company hasn't set its own list, with times a year. */
+export const DEFAULT_PLAN_SERVICES = [
+  { name: "Roof softwash", times_per_year: 1 },
+  { name: "Roof preservation", times_per_year: 1 },
+  { name: "Gutter brightening", times_per_year: 2 },
+  { name: "Inside gutter cleaning", times_per_year: 2 },
+  { name: "House washing", times_per_year: 2 },
+  { name: "Re-apply protective coating", times_per_year: 2 },
+  { name: "Screened porch/deck", times_per_year: 1 },
+  { name: "Exterior floor wash", times_per_year: 4 },
+  { name: "Garbage can cleaning", times_per_year: 4 },
+  { name: "Walls and/or fence cleaning", times_per_year: 1 },
+  { name: "Outdoor upholstery cleaning", times_per_year: 1 },
 ];
 
 const blank = (v) => v === null || v === undefined || v === "";
@@ -139,9 +164,24 @@ export function cleanTiers(tiers) {
       min: Math.max(0, Math.round(num(t?.min))),
       max: blank(t?.max) ? null : Math.round(num(t.max)),
       monthly: blank(t?.monthly) || num(t.monthly) <= 0 ? null : Math.round(num(t.monthly) * 100) / 100,
+      value: blank(t?.value) || num(t.value) <= 0 ? null : Math.round(num(t.value) * 100) / 100,
     }))
     .filter((t) => t.max === null || t.max >= t.min)
     .sort((a, b) => a.min - b.min);
+}
+
+/**
+ * Size charts saved before tiers had a one-time value get the standard values
+ * for matching size ranges. A chart that has any value key is left alone.
+ */
+export function withDefaultValues(tiers) {
+  if (!Array.isArray(tiers) || tiers.some((t) => t && "value" in t)) return tiers;
+  return tiers.map((t) => {
+    const match = DEFAULT_SIZE_TIERS.find(
+      (d) => d.min === Math.round(num(t?.min)) && (d.max === null ? blank(t?.max) : d.max === Math.round(num(t?.max))),
+    );
+    return { ...t, value: match ? match.value : null };
+  });
 }
 
 /** The tier a home falls in, or null when the size is unknown or no tier covers it. */

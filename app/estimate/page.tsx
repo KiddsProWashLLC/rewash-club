@@ -155,6 +155,11 @@ export default function PublicEstimate() {
   const statusLabel =
     est.status === "approved" ? "Approved" : est.status === "declined" ? "Declined" : !open ? "Expired" : "Waiting for you";
   const oneTime = options.filter((x) => x.kind !== "plan");
+  // The plan card compares itself with the lowest one-time quote on this estimate.
+  const anchor = oneTime
+    .map((x) => ({ name: x.name, cents: oneTimeTotals(x, est.tax_rate, []).total }))
+    .filter((x) => x.cents > 0)
+    .sort((a, b) => a.cents - b.cents)[0];
   return (
     <main className="app-shell pa">
       <div className="pa-wrap page">
@@ -187,7 +192,16 @@ export default function PublicEstimate() {
               <div className="pe-options" role="radiogroup" aria-label="Options">
                 {options.map((opt) =>
                   opt.kind === "plan" ? (
-                    <PlanCard key={opt.id} opt={opt} picked={picked === opt.id} pick={() => open && setPicked(opt.id)} open={open} chosen={est.chosen_option_id === opt.id} programName={o.program_name} />
+                    <PlanCard
+                      key={opt.id}
+                      opt={opt}
+                      picked={picked === opt.id}
+                      pick={() => open && setPicked(opt.id)}
+                      open={open}
+                      chosen={est.chosen_option_id === opt.id}
+                      programName={o.program_name}
+                      anchor={anchor}
+                    />
                   ) : (
                     <OneTimeCard
                       key={opt.id}
@@ -364,9 +378,13 @@ function OneTimeCard({ opt, taxRate, picked, pick, open, chosen, addOns, setAddO
   );
 }
 
-function PlanCard({ opt, picked, pick, open, chosen, programName }: any) {
+function PlanCard({ opt, picked, pick, open, chosen, programName, anchor }: any) {
   const t = planTotals(opt);
   const per = FREQUENCIES[t.frequency].label;
+  const size = Number(opt.square_feet) || 0;
+  const yourHome = size ? `A home your size (about ${size.toLocaleString("en-US")} sq ft)` : "A home like yours";
+  const showValue = t.oneTimeYear > t.planYear;
+  const visits = t.lines.reduce((n: number, l: any) => n + l.times, 0);
   return (
     <div
       className={`pe-option pe-plan ${picked ? "is-picked" : ""} ${chosen ? "is-chosen" : ""}`}
@@ -398,39 +416,58 @@ function PlanCard({ opt, picked, pick, open, chosen, programName }: any) {
           t.setup > 0 && <small>+ {formatMoney(t.setup)} sign-up</small>
         )}
       </div>
-      {t.savingsYear > 0 && (
-        <div className="pe-savings">
-          <Icon name="gift" size={16} />
-          <span>
-            You save <b>{formatMoney(t.savingsYear)} a year</b> vs booking these one time
-          </span>
+      {anchor && (
+        <div className="pe-compare">
+          <div>
+            <small>One time</small>
+            <b>{formatMoney(anchor.cents)}</b>
+            <span>{anchor.name}, one visit</span>
+          </div>
+          <em>or</em>
+          <div className="is-plan">
+            <small>On the plan</small>
+            <b>
+              {formatMoney(t.periodCents)}
+              <span>/{per}</span>
+            </b>
+            <span>
+              All {t.lines.length} services below{visits ? `, ${visits} services a year` : ""}
+            </span>
+          </div>
         </div>
       )}
-      <ul className="pe-lines pe-plan-lines">
+      {showValue && (
+        <div className="pe-value">
+          <p>
+            {t.valueFromSize ? (
+              <>
+                {yourHome} would typically pay <s>{formatMoney(t.oneTimeYear)}</s> a year to book all of this one time.
+              </>
+            ) : (
+              <>
+                Booked one time, all of this would cost <s>{formatMoney(t.oneTimeYear)}</s> a year.
+              </>
+            )}{" "}
+            On the plan it&apos;s {formatMoney(t.planYear)} a year.
+          </p>
+          <div className="pe-savings">
+            <Icon name="gift" size={16} />
+            <span>
+              You save <b>{formatMoney(t.oneTimeYear - t.planYear)} a year</b>
+            </span>
+          </div>
+        </div>
+      )}
+      <h3 className="pe-included-head">Everything included</h3>
+      <ul className="pe-included">
         {t.lines.map((l: any) => (
           <li key={l.id}>
-            <span>
-              {l.name}
-              <small>
-                {l.times}× a year{qtyText(l) ? ` · ${qtyText(l)}` : ""}
-              </small>
-            </span>
-            <s title="One-time price for the year">{formatMoney(l.yearCents)}</s>
+            <Icon name="check" size={14} />
+            <span>{l.name}</span>
+            <small>{l.times === 1 ? "once a year" : `${l.times}× a year`}</small>
           </li>
         ))}
       </ul>
-      <dl className="pe-sum">
-        <div>
-          <dt>Booked one time, all year</dt>
-          <dd>
-            <s>{formatMoney(t.oneTimeYear)}</s>
-          </dd>
-        </div>
-        <div className="pe-sum-total">
-          <dt>On the plan, per year</dt>
-          <dd>{formatMoney(t.planYear + (t.prepayMonths ? 0 : t.setup))}</dd>
-        </div>
-      </dl>
     </div>
   );
 }
