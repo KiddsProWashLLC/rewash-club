@@ -7,10 +7,13 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
   adminClient,
   json,
+  mainTwilioCreds,
+  messagesPath,
   normalizePhone,
   twilioConfigured,
   twilioRequest,
 } from "../_shared/messaging.ts";
+import { orgTwilio } from "../_shared/twilio-accounts.ts";
 import { apnsConfigured, sendPush } from "../_shared/apns.ts";
 
 // Events the company hears about. Keep in sync with app/admin-notifications.ts.
@@ -182,10 +185,15 @@ Deno.serve(async (req) => {
           .eq("organization_id", org.id)
           .maybeSingle(),
       ]);
-      const orgService =
-        settings?.outbound_enabled && settings.status === "active"
-          ? settings.messaging_service_sid
-          : "";
+      // The company's own number (in its own Twilio subaccount) when texting
+      // is live and not paused; otherwise ReWash's platform alert number on
+      // the main account.
+      const companyTwilio =
+        settings?.outbound_enabled && settings.status === "active" && settings.messaging_service_sid
+          ? await orgTwilio(admin, org.id).catch(() => null)
+          : null;
+      const orgService = companyTwilio && !companyTwilio.paused ? settings!.messaging_service_sid : "";
+      const creds = orgService ? companyTwilio!.creds : mainTwilioCreds();
       const service = orgService || Deno.env.get("ADMIN_ALERTS_MESSAGING_SERVICE_SID") || "";
       const fromNumber = Deno.env.get("ADMIN_ALERTS_FROM_NUMBER") || "";
       if (!twilioConfigured() || (!service && !fromNumber)) smsStatus = "not_configured";
@@ -197,10 +205,7 @@ Deno.serve(async (req) => {
             const params = new URLSearchParams({ To: to, Body: text });
             if (service) params.set("MessagingServiceSid", service);
             else params.set("From", fromNumber);
-            await twilioRequest(
-              `/2010-04-01/Accounts/${Deno.env.get("TWILIO_ACCOUNT_SID")}/Messages.json`,
-              { method: "POST", body: params },
-            );
+            await twilioRequest(messagesPath(creds), { method: "POST", body: params }, creds);
             sent++;
           } catch (error) {
             errors.push(`Text to ${to.slice(-4)}: ${(error as Error).message}`);

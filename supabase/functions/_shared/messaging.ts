@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { orgTwilio } from "./twilio-accounts.ts";
 export const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -19,11 +20,27 @@ export const twilioConfigured = () =>
   Boolean(
     Deno.env.get("TWILIO_ACCOUNT_SID") && Deno.env.get("TWILIO_AUTH_TOKEN"),
   );
-export const twilioRequest = async (path: string, init: RequestInit = {}) => {
-  const sid = Deno.env.get("TWILIO_ACCOUNT_SID")!,
-    token = Deno.env.get("TWILIO_AUTH_TOKEN")!,
-    headers = new Headers(init.headers);
-  headers.set("Authorization", `Basic ${btoa(`${sid}:${token}`)}`);
+/**
+ * Which Twilio account a request runs as. Each company texts from its own
+ * subaccount so one company's flagged traffic can't take the others down.
+ * The main account's own creds are used for platform texts and for the
+ * companies set up before subaccounts (see _shared/twilio-accounts.ts).
+ */
+export type TwilioCreds = { accountSid: string; authToken: string };
+export const mainTwilioCreds = (): TwilioCreds => ({
+  accountSid: Deno.env.get("TWILIO_ACCOUNT_SID") || "",
+  authToken: Deno.env.get("TWILIO_AUTH_TOKEN") || "",
+});
+export const twilioRequest = async (
+  path: string,
+  init: RequestInit = {},
+  creds: TwilioCreds = mainTwilioCreds(),
+) => {
+  const headers = new Headers(init.headers);
+  headers.set(
+    "Authorization",
+    `Basic ${btoa(`${creds.accountSid}:${creds.authToken}`)}`,
+  );
   if (init.body && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/x-www-form-urlencoded");
   const origin =
@@ -41,13 +58,12 @@ export const twilioRequest = async (path: string, init: RequestInit = {}) => {
 export const twilioJsonRequest = async (
   path: string,
   body: Record<string, unknown>,
+  creds: TwilioCreds = mainTwilioCreds(),
 ) => {
-  const sid = Deno.env.get("TWILIO_ACCOUNT_SID")!,
-    token = Deno.env.get("TWILIO_AUTH_TOKEN")!;
   const response = await fetch(`https://trusthub.twilio.com${path}`, {
       method: "POST",
       headers: {
-        Authorization: `Basic ${btoa(`${sid}:${token}`)}`,
+        Authorization: `Basic ${btoa(`${creds.accountSid}:${creds.authToken}`)}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
@@ -61,6 +77,11 @@ export const twilioJsonRequest = async (
     );
   return data;
 };
+/** The Messages endpoint for the account in `creds`. */
+export const messagesPath = (creds: TwilioCreds) =>
+  `/2010-04-01/Accounts/${creds.accountSid}/Messages.json`;
+export const statusCallbackUrl = () =>
+  `${(Deno.env.get("TWILIO_WEBHOOK_BASE_URL") || `${Deno.env.get("SUPABASE_URL")}/functions/v1`).replace(/\/$/, "")}/twilio-status`;
 export const normalizePhone = (value: string) => {
   const digits = value.replace(/\D/g, "");
   if (digits.length === 10) return `+1${digits}`;
@@ -158,10 +179,12 @@ export async function sendTransactionalSms(
   if (preference?.sms_consent_status !== "opted_in" && !customerRequested) return { skipped: true, reason: "consent_required" };
   if (!settings?.outbound_enabled || settings.status !== "active" || !settings.messaging_service_sid || !number?.phone_number)
     return { skipped: true, reason: "messaging_not_active" };
+  const twilio = await orgTwilio(admin, organizationId);
+  if (twilio.paused) return { skipped: true, reason: "texting_paused" };
   const contactName = `${member.first_name || ""} ${member.last_name || ""}`.trim() || to;
   const { data: conversation, error: conversationError } = await admin.from("conversations").upsert({ organization_id: organizationId, member_id: member.id, channel: "sms", normalized_phone: to, contact_name: contactName, status: "open", updated_at: new Date().toISOString() }, { onConflict: "organization_id,channel,normalized_phone" }).select().single();
   if (conversationError) throw conversationError;
-  const provider = await twilioRequest(`/2010-04-01/Accounts/${Deno.env.get("TWILIO_ACCOUNT_SID")}/Messages.json`, { method: "POST", body: new URLSearchParams({ To: to, MessagingServiceSid: settings.messaging_service_sid, Body: body, StatusCallback: `${(Deno.env.get("TWILIO_WEBHOOK_BASE_URL") || `${Deno.env.get("SUPABASE_URL")}/functions/v1`).replace(/\/$/, "")}/twilio-status` }) });
+  const provider = await twilioRequest(messagesPath(twilio.creds), { method: "POST", body: new URLSearchParams({ To: to, MessagingServiceSid: settings.messaging_service_sid, Body: body, StatusCallback: statusCallbackUrl() }) }, twilio.creds);
   const { data: message, error } = await admin.from("messages").insert({ organization_id: organizationId, conversation_id: conversation.id, member_id: member.id, sender_type: "staff", body, channel: "sms", direction: "outbound", message_type: "automated", from_phone: number.phone_number, to_phone: to, provider: "twilio", provider_message_sid: provider.sid, provider_status: provider.status || "queued", is_automated: true, automation_key: automationKey, sent_at: new Date().toISOString() }).select().single();
   if (error) throw error;
   if (customerRequested && preference?.sms_consent_status !== "opted_in")
