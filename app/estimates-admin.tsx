@@ -708,7 +708,7 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
             </label>
             {(option.billing_frequency || "monthly") === "monthly" && (
               <label className="ds-field">
-                First payment covers (months)
+                First payment (months of the price)
                 <input type="number" min="0" max="12" value={option.prepay_months ?? ""} placeholder="0" onChange={(e) => change({ prepay_months: e.target.value })} />
               </label>
             )}
@@ -732,7 +732,7 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
             </div>
             {p!.prepayMonths > 0 && (
               <div>
-                <dt>First payment ({p!.prepayMonths} months up front)</dt>
+                <dt>First payment ({p!.prepayMonths}× monthly)</dt>
                 <dd>{formatMoney(p!.firstPaymentCents)}</dd>
               </div>
             )}

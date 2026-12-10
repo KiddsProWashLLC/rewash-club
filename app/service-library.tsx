@@ -513,12 +513,12 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
         </div>
         <div className="ds-form-grid ds-form-grid-3" style={{ marginTop: 16 }}>
           <label className="ds-field">
-            First payment covers (months)
+            First payment (months of the price)
             <input type="number" min="0" max="12" value={prepay} onChange={(e) => setPrepay(e.target.value)} />
             <small>
               {months
-                ? `The first payment is ${months} months paid up front. Monthly billing starts after that. It's part of the yearly price, not extra.`
-                : "0 means the first monthly payment is charged when they sign up."}
+                ? `The first payment is ${months}× the monthly price. Monthly billing starts the next month.`
+                : "0 means no first payment: monthly billing starts when they sign up."}
             </small>
           </label>
         </div>

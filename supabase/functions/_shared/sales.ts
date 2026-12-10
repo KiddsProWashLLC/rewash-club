@@ -228,17 +228,11 @@ export async function approveEstimate(
       terms_version: defaults.terms_version || "2026.1",
       visit_months: defaults.visit_months || { "1": "Jan–Mar", "2": "Apr–Jun", "3": "Jul–Sep", "4": "Oct–Dec" },
       service_schedule: { ...planSchedule(option), _labels: labels },
-      internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment covers ${t.prepayMonths} months.` : ""}`,
-      prepaid_months: t.prepayMonths,
+      internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment is ${t.prepayMonths} months of the plan price; monthly billing starts the next month.` : ""}`,
     };
     const insertAgreement = (r: Record<string, unknown>) =>
       admin.from("service_agreements").insert(r).select("id,title").single();
-    let { data: agreement, error } = await insertAgreement(row);
-    // Before the home-size database update, the prepaid_months column is missing.
-    if (error && /prepaid_months/.test(error.message || "")) {
-      delete row.prepaid_months;
-      ({ data: agreement, error } = await insertAgreement(row));
-    }
+    const { data: agreement, error } = await insertAgreement(row);
     if (error || !agreement) throw new Error(`The plan could not be created: ${error?.message || "unknown error"}`);
     await admin.from("service_agreement_events").insert({
       agreement_id: agreement.id,

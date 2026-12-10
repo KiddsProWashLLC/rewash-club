@@ -24,7 +24,6 @@ import {
   ensureBilling,
   fail,
   paymentAccount,
-  prepaidMonths,
   stripeClient,
   stripeConfigured,
   today,
@@ -86,7 +85,7 @@ Deno.serve(async (req) => {
 
     const account = stripeConfigured() ? await paymentAccount(admin, org.id) : null;
     const enabled = Boolean(account?.charges_enabled);
-    const plan = billingPlan({ ...agreement, prepaid_months: await prepaidMonths(admin, agreement.id) }, today());
+    const plan = billingPlan(agreement, today());
     const loadBilling = async () => {
       const { data } = await admin
         .from("agreement_billing")

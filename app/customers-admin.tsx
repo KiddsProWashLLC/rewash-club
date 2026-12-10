@@ -27,26 +27,44 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     [editing, setEditing] = useState<any>(null),
     [adding, setAdding] = useState(false);
   const load = async () => {
+    // Members (with their home) first; estimates, jobs and invoices are
+    // loaded on their own so a problem with one of them can't hide the page.
     const { data, error } = await db
       .from("members")
-      .select(
-        "*,properties(id,address_line1,city,state,postal_code,square_feet),estimates(id,number,title,status,valid_until,created_at),jobs(id,number,title,status,scheduled_start,total),invoices(id,number,status,total,amount_paid,due_date)",
-      )
+      .select("*,properties(id,address_line1,city,state,postal_code,square_feet)")
       .eq("organization_id", organizationId)
       .order("created_at", { ascending: false });
     if (error) {
-      // Before the estimates update, the embedded tables don't exist yet.
-      setNeedsSql(true);
+      showToast(`Customers could not be loaded: ${error.message}`);
       setRows([]);
       setLoading(false);
       return [];
     }
     const list = data || [];
+    // The column only exists once the home-size update has been run.
     setNeedsSql(list.length > 0 && !("customer_type" in list[0]));
     const customers = list.filter((m: any) => m.customer_type === "one_time");
-    setRows(customers);
+    const ids = customers.map((c: any) => c.id);
+    const byMember = async (table: string, fields: string) => {
+      if (!ids.length) return [] as any[];
+      const { data: rows, error: e } = await db.from(table).select(`member_id,${fields}`).in("member_id", ids);
+      if (e) console.warn(`${table} not loaded for Customers:`, e.message);
+      return rows || [];
+    };
+    const [estimates, jobs, invoices] = await Promise.all([
+      byMember("estimates", "id,number,title,status,valid_until,created_at"),
+      byMember("jobs", "id,number,title,status,scheduled_start,total"),
+      byMember("invoices", "id,number,status,total,amount_paid,due_date"),
+    ]);
+    const withWork = customers.map((c: any) => ({
+      ...c,
+      estimates: estimates.filter((x: any) => x.member_id === c.id),
+      jobs: jobs.filter((x: any) => x.member_id === c.id),
+      invoices: invoices.filter((x: any) => x.member_id === c.id),
+    }));
+    setRows(withWork);
     setLoading(false);
-    return customers;
+    return withWork;
   };
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
