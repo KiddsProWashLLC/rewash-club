@@ -137,40 +137,46 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   /* The page shows its own big title, so the top bar's small one waits until it scrolls away. */
   .app-shell:has(.page .ds-view > .ds-page > .ds-page-head:first-child h1) .ds-topbar:not(.is-scrolled) .mobile-brand strong { opacity: 0; transform: translateY(4px); }
 
-  /* More: every other screen, as a sheet that slides up above the tab bar. */
+  /* More: every other screen, on its own full screen page. */
   .app-shell .admin-menu-backdrop {
-    position: fixed; inset: 0; z-index: 101; border: 0; padding: 0; margin: 0;
+    display: none; position: fixed; inset: 0; z-index: 101; border: 0; padding: 0; margin: 0;
     background: rgba(15, 23, 32, .32); animation: ds-fade-in .2s ease;
   }
   .ds-tabbar { z-index: 103; }
-  .app-shell .ds-sidebar.mobile-open {
-    inset: auto 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; width: 100% !important;
-    max-height: calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto;
-    border-radius: 18px 18px 0 0; border-right: 0 !important; box-shadow: 0 -8px 30px rgba(15, 23, 32, .16) !important;
-    padding: 8px 14px 12px !important;
+  /* Full screen with an X to close. The "html body" prefix keeps these ahead of
+   * the older sidebar rules, whatever order the built CSS files load in. */
+  html body .app-shell .ds-sidebar.mobile-open {
+    display: block !important; position: fixed !important; inset: 0 !important;
+    width: 100% !important; max-width: none !important; height: 100% !important; height: 100dvh !important; max-height: none !important;
+    z-index: 110 !important; overflow-x: hidden !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    padding: 0 16px calc(24px + env(safe-area-inset-bottom)) !important;
     animation: ds-sheet-up .24s cubic-bezier(.2, .8, .2, 1);
   }
-  .app-shell .ds-sidebar.mobile-open > * { flex-shrink: 0; }
-  .app-shell .ds-sidebar.mobile-open::before {
-    content: ""; display: block; width: 36px; height: 5px; margin: 0 auto 4px; border-radius: 99px; background: var(--ds-line); flex: none;
+  html body .app-shell .ds-sidebar.mobile-open nav { flex: none !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }
+  html body .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head {
+    display: flex !important; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 2; margin: 0 -16px 4px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px 20px !important;
+    border-bottom: 1px solid var(--ds-line-soft);
+    background: var(--ds-surface);
   }
-  .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head { padding: 0 0 4px 6px !important; }
-  .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head b { font: 700 18px var(--ds-font); color: var(--ds-ink); }
-  .app-shell .ds-sidebar.mobile-open .ds-brand { display: none !important; }
+  html body .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head b { font: 700 22px var(--ds-font); color: var(--ds-ink); }
+  html body .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head button { width: 44px; height: 44px; border-radius: 999px; background: var(--ds-surface-2); border: 1px solid var(--ds-line-soft); }
+  html body .app-shell .ds-sidebar.mobile-open .ds-brand { display: none !important; }
   /* Tabs already have a button at the bottom, so the sheet only lists the rest, two to a row. */
-  .app-shell .ds-sidebar.mobile-open .nav-item.is-tab { display: none !important; }
-  .app-shell .ds-sidebar.mobile-open .ds-nav-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .app-shell .ds-sidebar.mobile-open .ds-nav-group:has(.nav-item:not(.is-tab)) { margin-bottom: 4px; }
-  .app-shell .ds-sidebar.mobile-open .ds-nav-group:not(:has(.nav-item:not(.is-tab))) { display: none; }
-  .app-shell .ds-sidebar.mobile-open .ds-nav-group:last-child { border-top: 0 !important; margin-top: 0 !important; padding-top: 0 !important; }
-  .app-shell .ds-sidebar.mobile-open .nav-label { grid-column: 1 / -1; padding: 14px 4px 2px !important; }
-  .app-shell .ds-sidebar.mobile-open .nav-item {
+  html body .app-shell .ds-sidebar.mobile-open .nav-item.is-tab { display: none !important; }
+  html body .app-shell .ds-sidebar.mobile-open .ds-nav-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  html body .app-shell .ds-sidebar.mobile-open .ds-nav-group:has(.nav-item:not(.is-tab)) { margin-bottom: 4px; }
+  html body .app-shell .ds-sidebar.mobile-open .ds-nav-group:not(:has(.nav-item:not(.is-tab))) { display: none; }
+  html body .app-shell .ds-sidebar.mobile-open .ds-nav-group:last-child { border-top: 0 !important; margin-top: 0 !important; padding-top: 0 !important; }
+  html body .app-shell .ds-sidebar.mobile-open .nav-label { grid-column: 1 / -1; padding: 14px 4px 2px !important; }
+  html body .app-shell .ds-sidebar.mobile-open .nav-item {
     min-height: 52px !important; margin: 0 !important; padding: 10px 12px !important; gap: 10px !important;
     border-radius: 12px !important; background: var(--ds-surface-2) !important; border: 1px solid var(--ds-line-soft) !important;
     font: 500 15px/1.2 var(--ds-font) !important; color: var(--ds-ink) !important;
   }
-  .app-shell .ds-sidebar.mobile-open .nav-item.active { background: var(--brand-50, var(--brand-100)) !important; border-color: var(--brand-100, var(--ds-line)) !important; color: var(--brand-700, var(--brand)) !important; }
-  .app-shell .ds-sidebar.mobile-open .sidebar-bottom { margin-top: 12px !important; }
+  html body .app-shell .ds-sidebar.mobile-open .nav-item.active { background: var(--brand-50, var(--brand-100)) !important; border-color: var(--brand-100, var(--ds-line)) !important; color: var(--brand-700, var(--brand)) !important; }
+  html body .app-shell .ds-sidebar.mobile-open .sidebar-bottom { margin-top: 20px !important; }
 
   /* Short fade when you switch screens. */
   .app-shell .ds-view { animation: ds-view-in .2s ease-out; }
