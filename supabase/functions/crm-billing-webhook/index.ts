@@ -9,9 +9,12 @@
 //           customer.subscription.updated, customer.subscription.deleted,
 //           customer.subscription.trial_will_end, invoice.paid,
 //           invoice.payment_failed
+//
+// Test mode and live mode each need their own endpoint and signing secret.
+// Events from the other mode are ignored.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, json } from "../_shared/messaging.ts";
-import { type Admin, Stripe, stripeClient } from "../_shared/stripe.ts";
+import { type Admin, Stripe, stripeClient, stripeLivemode } from "../_shared/stripe.ts";
 import { syncCrmSubscription } from "../_shared/crm-billing.ts";
 
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
@@ -54,8 +57,11 @@ Deno.serve(async (req) => {
       cryptoProvider,
     );
   } catch (error) {
-    return json({ error: `Bad signature: ${error instanceof Error ? error.message : error}` }, 400);
+    console.error("crm-billing-webhook signature check failed", error instanceof Error ? error.message : error);
+    return json({ error: "Bad signature." }, 400);
   }
+  // A test-mode event can never change live data (and the other way round).
+  if (Boolean(event.livemode) !== stripeLivemode()) return json({ ignored: "other_mode" });
   // Connected-account events belong to member billing (stripe-webhook).
   if (event.account) return json({ ignored: "connected_account_event" });
   const admin = adminClient();
@@ -116,6 +122,6 @@ Deno.serve(async (req) => {
   } catch (error) {
     console.error(event.type, error);
     await admin.from("stripe_webhook_events").delete().eq("id", event.id);
-    return json({ error: error instanceof Error ? error.message : "Webhook failed." }, 500);
+    return json({ error: "Webhook failed." }, 500);
   }
 });

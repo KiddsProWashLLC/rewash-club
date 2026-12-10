@@ -62,6 +62,8 @@ Deno.serve(async (req) => {
         .eq("public_token_hash", await hash(token))
         .maybeSingle();
       if (!data) return fail("This agreement link is invalid or has been replaced.", 404);
+      if (data.public_token_expires_at && new Date(data.public_token_expires_at) < new Date())
+        return fail("This agreement link has expired. Please ask the company to resend it.", 410);
       agreement = data;
     } else {
       const { data } = await admin

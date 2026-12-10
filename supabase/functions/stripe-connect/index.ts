@@ -11,19 +11,11 @@ import {
   fail,
   paymentAccount,
   refreshAccount,
+  returnOrigin,
   stripeClient,
   stripeConfigured,
   stripeLivemode,
 } from "../_shared/stripe.ts";
-
-const appOrigin = (requested: unknown) => {
-  const fallback = String(Deno.env.get("APP_BASE_URL") || "https://app.rewashclub.com").replace(/\/$/, "");
-  try {
-    const url = new URL(String(requested || ""));
-    if (url.protocol === "https:" || url.hostname === "localhost") return url.origin;
-  } catch {}
-  return fallback;
-};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -80,7 +72,7 @@ Deno.serve(async (req) => {
         if (error) return fail(`Stripe account was created but not saved: ${error.message}`, 500);
         account = data;
       }
-      const origin = appOrigin(body.origin);
+      const origin = await returnOrigin(admin, body.origin, organizationId);
       const link: any = await stripe.v2.core.accountLinks.create({
         account: account.stripe_account_id,
         use_case: {
