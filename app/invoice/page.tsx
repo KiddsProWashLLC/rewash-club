@@ -191,7 +191,8 @@ export default function PublicInvoice() {
                 </>
               ) : (
                 <p className="ds-note">
-                  {o.name} will let you know how to pay. {o.support_email ? `Questions? Email ${o.support_email}.` : ""}
+                  Paying by card online isn't switched on yet. Contact {o.name} to pay another way, such as cash or check.{" "}
+                  {o.support_email ? `Email ${o.support_email}.` : ""}
                 </p>
               )}
             </div>

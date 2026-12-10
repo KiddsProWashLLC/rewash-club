@@ -10,7 +10,7 @@
 //   invoice_confirm   { token, session_id }                         -> records the payment on return
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
-import { fail, paymentAccount, platformFeePercent, stripeClient, stripeConfigured } from "../_shared/stripe.ts";
+import { fail, platformFeePercent, readyPaymentAccount, stripeClient, stripeConfigured } from "../_shared/stripe.ts";
 import { balanceCents } from "../_shared/sales-math.mjs";
 import {
   appOrigin,
@@ -158,7 +158,7 @@ Deno.serve(async (req) => {
       if (invoice.status === "void") return fail("This invoice was cancelled. Nothing is owed on it.", 410);
       const org = invoice.organizations,
         member = invoice.members;
-      const account = stripeConfigured() ? await paymentAccount(admin, org.id) : null;
+      const account = stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
 
       if (action === "invoice") {
         if (invoice.status === "sent") {

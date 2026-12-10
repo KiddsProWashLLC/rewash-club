@@ -105,6 +105,22 @@ export async function paymentAccount(admin: Admin, organizationId: string) {
   return data;
 }
 
+/**
+ * The company's account, re-checked with Stripe while it can't take cards yet.
+ * Stripe sends no webhook to this app when a new company's account is
+ * approved, so this is how a customer page sees "payments on" straight away.
+ */
+export async function readyPaymentAccount(admin: Admin, organizationId: string) {
+  const account = await paymentAccount(admin, organizationId);
+  if (!account || account.charges_enabled) return account;
+  try {
+    return (await refreshAccount(admin, organizationId, account.stripe_account_id)) || account;
+  } catch (error) {
+    console.error("Stripe account refresh failed", error instanceof Error ? error.message : error);
+    return account;
+  }
+}
+
 /** Read the account's status from Stripe and save it. */
 export async function refreshAccount(admin: Admin, organizationId: string, accountId: string) {
   const stripe = stripeClient();
