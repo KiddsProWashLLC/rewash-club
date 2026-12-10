@@ -3,6 +3,7 @@ import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
+import { draftKey as formDraftKey, readDraft } from "./form-draft";
 import {
   CARE_SERVICES as DEFAULT_CARE_SERVICES,
   CARE_TERMS,
@@ -156,6 +157,9 @@ export default function AgreementsAdmin({
     if (target) {
       sessionStorage.removeItem("rewash:new-agreement-member");
       setPlanFor(target.id);
+    } else if (readDraft(formDraftKey("new-plan", organizationId))) {
+      // A new plan was left half done: open it again where it was.
+      setPlanFor((current) => current ?? "");
     }
   };
   useEffect(() => {

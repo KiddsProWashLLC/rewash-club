@@ -3,6 +3,7 @@
 // price, and send the agreement, all from one screen.
 import "./agreement-detail.css";
 import { useEffect, useMemo, useState } from "react";
+import { draftKey, readDraft, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { agreementLink, emailAgreement } from "./agreement-actions";
@@ -28,7 +29,16 @@ type Props = {
 
 export default function NewPlan({ initialMemberId, organizationId, programName, members, defaults, visitLabels, lastPrice, showToast, onCreated, onCustomize, onClose }: Props) {
   const placeKey = `rewash:last-place:${organizationId}`;
+  const planDraftKey = draftKey("new-plan", organizationId);
+  // A plan left unsaved for the same customer (or a new one) comes back as it was.
+  const [restored] = useState(() => {
+    const saved = readDraft<NewPlanInput & { starts_on: string; billing_frequency: string }>(planDraftKey);
+    if (!saved) return null;
+    if (initialMemberId && saved.value?.member_id !== initialMemberId) return null;
+    return saved;
+  });
   const [form, setForm] = useState<NewPlanInput & { starts_on: string; billing_frequency: string }>(() => {
+    if (restored) return restored.value;
     let place: { city?: string; state?: string } = {};
     try {
       place = JSON.parse(localStorage.getItem(placeKey) || "{}");
@@ -56,11 +66,22 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
   const [search, setSearch] = useState(""),
     [busy, setBusy] = useState(""),
     [problem, setProblem] = useState("");
+  const draft = useFormDraft(planDraftKey, form, restored ? { __draft: restored } : {});
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  });
+  /** Closing on purpose drops the draft; unsaved changes ask first. */
+  const close = (fromBackdrop = false) => {
+    if (busy) return;
+    if (draft.dirty) {
+      if (fromBackdrop) return;
+      if (!window.confirm("Close this new plan? What you've entered will be lost.")) return;
+    }
+    draft.discard();
+    onClose();
+  };
   const set = (changes: Partial<typeof form>) => {
     setProblem("");
     setForm((current) => ({ ...current, ...changes }));
@@ -166,14 +187,15 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
           : { ok: true, message: "Draft saved. Review it, then send it when you are ready." };
     setBusy("");
     showToast(result.message);
+    draft.discard();
     await onCreated(agreement.id);
   };
 
   return (
     <div className="ds-drawer-layer">
-      <button className="ds-modal-backdrop" aria-label="Close new plan" onClick={() => !busy && onClose()} />
+      <button className="ds-modal-backdrop" aria-label="Close new plan" onClick={() => close(true)} />
       <aside className="ds-drawer ad-drawer" role="dialog" aria-modal="true" aria-labelledby="new-plan-title">
-        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close new plan" onClick={() => !busy && onClose()}>
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close new plan" onClick={() => close()}>
           <Icon name="close" size={18} />
         </button>
         <form
@@ -313,7 +335,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
             </p>
           )}
 
-          <div className="np-actions">
+          <div className="np-actions ds-sticky-actions">
             {form.mode === "existing" && form.member_id && (
               <button
                 type="button"

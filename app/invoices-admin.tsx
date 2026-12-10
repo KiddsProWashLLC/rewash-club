@@ -4,6 +4,7 @@
 // paid by card from a private link or marked paid by cash/check. Plan
 // payments that Stripe charges automatically are listed on their own tab.
 import { useEffect, useState } from "react";
+import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
@@ -79,6 +80,12 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
+    // Bring back a invoice that was left unsaved.
+    const draft = readDraft(draftKey("invoice", organizationId));
+    if (draft) {
+      setEditing(resumeFrom(draft));
+      showToast("Picked up the invoice you were working on.");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId]);
   const today = todayKey();
@@ -265,7 +272,7 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
 
 function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, catalog, settings, showToast, onSaved, onClose }: any) {
   const locked = ["paid", "void"].includes(initial.status);
-  const [form, setForm] = useState<any>(() => ({
+  const [form, setForm] = useState<any>(() => initial.__draft?.value ?? ({
     id: initial.id || "",
     member_id: initial.member_id || "",
     title: initial.title || "Invoice",
@@ -276,14 +283,25 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
     message: initial.message || "",
     internal_notes: initial.internal_notes || "",
   }));
+  const draft = useFormDraft(["paid", "void"].includes(initial.status) ? null : draftKey("invoice", organizationId), form, initial);
   const [busy, setBusy] = useState(""),
     [sending, setSending] = useState(false),
     [paying, setPaying] = useState(false);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && !sending && !paying && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !sending && !paying && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, sending, paying, onClose]);
+  });
+  /** Closing on purpose drops the draft; unsaved changes ask first. */
+  const close = (fromBackdrop = false) => {
+    if (busy) return;
+    if (draft.dirty) {
+      if (fromBackdrop) return;
+      if (!window.confirm("Close this invoice? Changes you haven't saved will be lost.")) return;
+    }
+    draft.discard();
+    onClose();
+  };
   const set = (changes: any) => setForm((f: any) => ({ ...f, ...changes }));
   const totals = invoiceTotals(form.items, Number(form.tax_rate) || 0, Number(form.discount) || 0);
   const customer = customers.find((c: any) => c.id === form.member_id) || initial.members;
@@ -322,6 +340,7 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
       return "";
     }
     set({ id: data.id });
+    draft.markSaved({ ...form, id: data.id });
     if (!quiet) showToast("Invoice saved.");
     await onSaved(data.id);
     return data.id as string;
@@ -343,13 +362,14 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
     const { error } = await db.from("invoices").delete().eq("id", initial.id);
     if (error) return showToast(`It could not be deleted: ${error.message}`);
     showToast("Draft deleted.");
+    draft.discard();
     onClose();
   };
   return (
     <div className="ds-drawer-layer">
-      <button className="ds-modal-backdrop" aria-label="Close invoice" onClick={() => !busy && onClose()} />
+      <button className="ds-modal-backdrop" aria-label="Close invoice" onClick={() => close(true)} />
       <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="invoice-title">
-        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close invoice" onClick={() => !busy && onClose()}>
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close invoice" onClick={() => close()}>
           <Icon name="close" size={18} />
         </button>
         <div className="ds-drawer-body">
@@ -474,7 +494,7 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
               </ul>
             </>
           )}
-          <div className="ds-form-actions sales-actions">
+          <div className="ds-form-actions sales-actions ds-sticky-actions">
             {initial.id && initial.status === "draft" && (
               <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={remove}>
                 Delete draft

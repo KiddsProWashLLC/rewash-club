@@ -4,6 +4,7 @@
 // the same Reschedule panel as visits; technicians see them on My day. When a
 // job is marked done its invoice is drafted (or sent, if auto-send is on).
 import { useEffect, useState } from "react";
+import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
@@ -68,6 +69,12 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
+    // Bring back a job that was left unsaved.
+    const draft = readDraft(draftKey("job", organizationId));
+    if (draft) {
+      setEditing(resumeFrom(draft));
+      showToast("Picked up the job you were working on.");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId]);
   useScheduleChanged(() => {
@@ -201,7 +208,7 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
 
 function JobEditor({ organizationId, initial, customers, reloadCustomers, catalog, showToast, navigate, onSaved, onClose }: any) {
   const closed = ["completed", "cancelled"].includes(initial.status);
-  const [form, setForm] = useState<any>(() => ({
+  const [form, setForm] = useState<any>(() => initial.__draft?.value ?? ({
     id: initial.id || "",
     member_id: initial.member_id || "",
     property_id: initial.property_id || "",
@@ -212,12 +219,23 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
     office_notes: initial.office_notes || "",
     technician_name: initial.technician_name || "",
   }));
+  const draft = useFormDraft(["completed", "cancelled"].includes(initial.status) ? null : draftKey("job", organizationId), form, initial);
   const [busy, setBusy] = useState("");
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  });
+  /** Closing on purpose drops the draft; unsaved changes ask first. */
+  const close = (fromBackdrop = false) => {
+    if (busy) return;
+    if (draft.dirty) {
+      if (fromBackdrop) return;
+      if (!window.confirm("Close this job? Changes you haven't saved will be lost.")) return;
+    }
+    draft.discard();
+    onClose();
+  };
   const set = (changes: any) => setForm((f: any) => ({ ...f, ...changes }));
   const totals = invoiceTotals(form.items, Number(form.tax_rate) || 0, Number(form.discount) || 0);
   const customer = customers.find((c: any) => c.id === form.member_id);
@@ -254,6 +272,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
       return "";
     }
     set({ id: data.id });
+    draft.markSaved({ ...form, id: data.id });
     if (!quiet) showToast("Job saved.");
     await onSaved(data.id);
     return data.id as string;
@@ -291,13 +310,14 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
     const { error } = await db.from("jobs").delete().eq("id", form.id);
     if (error) return showToast(`It could not be deleted: ${error.message}`);
     showToast("Job deleted.");
+    draft.discard();
     onClose();
   };
   return (
     <div className="ds-drawer-layer">
-      <button className="ds-modal-backdrop" aria-label="Close job" onClick={() => !busy && onClose()} />
+      <button className="ds-modal-backdrop" aria-label="Close job" onClick={() => close(true)} />
       <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="job-title">
-        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close job" onClick={() => !busy && onClose()}>
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close job" onClick={() => close()}>
           <Icon name="close" size={18} />
         </button>
         <div className="ds-drawer-body">
@@ -419,7 +439,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
               </div>
             </div>
           )}
-          <div className="ds-form-actions sales-actions">
+          <div className="ds-form-actions sales-actions ds-sticky-actions">
             {initial.id && !closed && (
               <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={cancel} disabled={Boolean(busy)}>
                 Cancel job

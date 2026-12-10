@@ -9,7 +9,7 @@ export default function AdminSchedulePage(){
  useEffect(()=>{if(!session||session.user.app_metadata?.role!=="admin")return;const organizationId=session.user.app_metadata?.organization_id;setBrandLoading(true);if(!organizationId){setBrandLoading(false);return}supabase.from("organizations").select("id,name,slug,program_name,logo_url,primary_color,accent_color,support_email").eq("id",organizationId).single().then(({data})=>{if(data)setBrand(data as TenantBrand);setBrandLoading(false)})},[session]);
  useTenantBrandDom(brand,Boolean(session));
  const showToast=(message:string)=>{setToast(message);setTimeout(()=>setToast(""),2800)};
- if(loading||brandLoading)return <div className="portal-loading">{brand.logo_url&&<img src={brand.logo_url} alt={brand.name}/>}<span/><p>Preparing the {brand.program_name} schedule…</p></div>;
+ if(loading||(brandLoading&&!brand.id))return <div className="portal-loading">{brand.logo_url&&<img src={brand.logo_url} alt={brand.name}/>}<span/><p>Preparing the {brand.program_name} schedule…</p></div>;
  if(!session)return <main className="not-invited"><div className="rewash-login-mark">RW</div><span>STAFF SIGN-IN REQUIRED</span><h1>Sign in through your company admin to open the schedule.</h1><a href="/admin">Open admin sign in</a></main>;
  if(session.user.app_metadata?.role!=="admin")return <main className="not-invited"><div className="rewash-login-mark">RW</div><h1>Admin access required.</h1><a href="/">Open member portal</a></main>;
  return <ScheduleRedirect programName={brand.program_name}/>
