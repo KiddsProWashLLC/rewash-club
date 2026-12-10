@@ -9,7 +9,7 @@ import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { balanceCents, estimateShownStatus, invoiceShownStatus } from "../supabase/functions/_shared/sales-math.mjs";
-import { markOneTimeCustomer, money, parseSquareFeet, personName, saveSquareFeet, shortDate, todayKey } from "./sales-shared";
+import { findExistingPerson, markOneTimeCustomer, money, parseSquareFeet, personName, saveSquareFeet, shortDate, todayKey } from "./sales-shared";
 import "./sales.css";
 
 type Props = { organizationId: string; showToast: (s: string) => void; navigate: (section: string) => void };
@@ -25,7 +25,8 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     [needsSql, setNeedsSql] = useState(false),
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null),
-    [adding, setAdding] = useState(false);
+    [adding, setAdding] = useState(false),
+    [everyone, setEveryone] = useState<any[]>([]);
   const load = async () => {
     // Members (with their home) first; estimates, jobs and invoices are
     // loaded on their own so a problem with one of them can't hide the page.
@@ -41,6 +42,7 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
       return [];
     }
     const list = data || [];
+    setEveryone(list);
     // The column only exists once the home-size update has been run.
     setNeedsSql(list.length > 0 && !("customer_type" in list[0]));
     const customers = list.filter((m: any) => m.customer_type === "one_time");
@@ -185,6 +187,16 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
           showToast={showToast}
           navigate={navigate}
           newEstimate={newEstimate}
+          everyone={everyone}
+          openExisting={(person: any) => {
+            setAdding(false);
+            if (person.customer_type === "one_time") setEditing(rows.find((x) => x.id === person.id) || person);
+            else openRecord(navigate, { section: "Members", memberId: person.id });
+          }}
+          onDeleted={async () => {
+            setEditing(null);
+            await load();
+          }}
           onClose={() => {
             setEditing(null);
             setAdding(false);
@@ -200,7 +212,7 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
   );
 }
 
-function CustomerDrawer({ customer, organizationId, showToast, navigate, newEstimate, onClose, onSaved }: any) {
+function CustomerDrawer({ customer, organizationId, showToast, navigate, newEstimate, everyone, openExisting, onDeleted, onClose, onSaved }: any) {
   const home = customer?.properties?.[0];
   const [form, setForm] = useState({
     first_name: customer?.first_name || "",
@@ -227,6 +239,14 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
     if (!/^\S+@\S+\.\S+$/.test(email)) return showToast("Enter a valid email address.");
     if (!form.address.trim() || !form.city.trim()) return showToast("Enter the service address.");
     const size = parseSquareFeet(form.square_feet);
+    if (!customer) {
+      const existing = findExistingPerson(everyone || [], form);
+      if (existing) {
+        const kind = existing.customer_type === "one_time" ? "customer" : "member";
+        showToast(`${personName(existing)} is already a ${kind} with the same ${existing.email?.toLowerCase() === email ? "email" : "details"}. Opening them instead of adding a copy.`);
+        return openExisting(existing);
+      }
+    }
     setBusy(true);
     if (!customer) {
       const { data, error } = await db.rpc("care_admin_create_member", {
@@ -247,7 +267,8 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
             : `The customer could not be added: ${error?.message || "unknown error"}`,
         );
       }
-      await markOneTimeCustomer(String(data));
+      // Never relabel someone who was already on file.
+      if (!(everyone || []).some((m: any) => m.id === String(data))) await markOneTimeCustomer(String(data));
       if (size) {
         const { data: p } = await db.from("properties").select("id").eq("member_id", String(data)).limit(1).maybeSingle();
         if (p?.id) await saveSquareFeet(p.id, size);
@@ -278,6 +299,18 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
     if (error || homeError) return showToast(`Changes could not be saved: ${error?.message || homeError}`);
     showToast("Customer saved.");
     onSaved(customer.id);
+  };
+  const remove = async () => {
+    if (!customer) return;
+    if ((customer.invoices || []).some((i: any) => i.status !== "void"))
+      return showToast("This customer has invoices, so they can't be deleted. Void the invoices first if this is a duplicate.");
+    if (!window.confirm(`Delete ${personName(customer)}? Their estimates and jobs are deleted too. This can't be undone.`)) return;
+    setBusy(true);
+    const { data, error } = await db.from("members").delete().eq("id", customer.id).select("id");
+    setBusy(false);
+    if (error || !data?.length) return showToast(`The customer could not be deleted: ${error?.message || "you may not have permission"}`);
+    showToast(`${personName(customer)} deleted.`);
+    onDeleted();
   };
   const estimates = [...(customer?.estimates || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   const jobs = [...(customer?.jobs || [])].sort((a, b) => String(b.scheduled_start || "").localeCompare(String(a.scheduled_start || "")));
@@ -326,6 +359,11 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
             <button className="ds-btn ds-btn-primary" disabled={busy} onClick={save}>
               {busy ? "Saving…" : customer ? "Save changes" : "Add customer"}
             </button>
+            {customer && (
+              <button className="ds-btn ds-btn-ghost ds-tone-bad" disabled={busy} onClick={remove}>
+                Delete customer
+              </button>
+            )}
           </div>
 
           {customer && (

@@ -154,3 +154,8 @@
 .sales-related li .ds-note { margin: 0; }
 .sales-related li .ds-pill { margin-left: auto; }
 .sales-customer-actions { justify-content: flex-start; margin: 4px 0 8px; }
+
+/* Member / Customer tag in the customer picker */
+.sales-kind { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font: 600 11px/1.5 var(--ds-font); vertical-align: 1px; }
+.sales-kind.is-member { background: var(--brand-50, #e7f4f7); color: var(--brand-700, #0b5f73); }
+.sales-kind.is-customer { background: #fff4e5; color: #8a4b00; }
