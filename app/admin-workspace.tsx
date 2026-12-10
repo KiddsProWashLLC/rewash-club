@@ -15,6 +15,7 @@ import { alertMember, alertMemberWhenSettled } from "./member-alert";
 import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
 import { openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord, useOpenTarget } from "./admin-links";
+import { isOneTime, parseSquareFeet, saveSquareFeet } from "./sales-shared";
 const SERVICES = [
   "House washing",
   "Inside gutter cleaning",
@@ -62,6 +63,7 @@ export default function AdminWorkspace({
     city: "Dacula",
     state: "Georgia",
     zip: "30019",
+    square_feet: "",
   };
   const savedDraft = () => {
     if (typeof window === "undefined") return null;
@@ -80,7 +82,8 @@ export default function AdminWorkspace({
     [filter, setFilter] = useState("all"),
     [templateRewards, setTemplateRewards] = useState<string[]>([]),
     [queue, setQueue] = useState({ touchups: 0, visits: 0, messages: 0 }),
-    [openTab, setOpenTab] = useState("Overview");
+    [openTab, setOpenTab] = useState("Overview"),
+    [oneTimeIds, setOneTimeIds] = useState<Set<string>>(new Set());
   const [form, setForm] = useState(initialDraft?.form || defaultForm);
   const load = async () => {
     setLoading(true);
@@ -130,7 +133,11 @@ export default function AdminWorkspace({
     if (error) {
       setMembers([]);
       showToast(`Members could not be loaded: ${error.message}`);
-    } else setMembers(data || []);
+    } else {
+      // One-time customers live in Customers, not Members.
+      setOneTimeIds(new Set((data || []).filter(isOneTime).map((m: any) => m.id)));
+      setMembers((data || []).filter((m: any) => !isOneTime(m)));
+    }
     setQueue({ touchups: t || 0, visits: v || 0, messages: msg || 0 });
     setTemplateRewards(
       Array.isArray(template.data?.rewards) ? template.data.rewards : [],
@@ -147,6 +154,8 @@ export default function AdminWorkspace({
   // A link from another screen (Fix, a bell alert, Open member) opens that
   // exact member, on the tab it asks for.
   useOpenTarget("Members", !loading, (target) => {
+    if (target.memberId && oneTimeIds.has(target.memberId) && navigate)
+      return openRecord(navigate, { section: "Customers", memberId: target.memberId });
     const member = members.find((m) => m.id === target.memberId);
     if (!member) {
       if (target.memberId) showToast("That member could not be found.");
@@ -191,6 +200,12 @@ export default function AdminWorkspace({
           ? `That email already has a ${programName} profile.`
           : `Member could not be created${error?.message ? `: ${error.message}` : "."}`,
       );
+    const size = parseSquareFeet(form.square_feet);
+    if (size) {
+      const { data: home } = await db.from("properties").select("id").eq("member_id", String(data)).limit(1).maybeSingle();
+      const sizeError = home?.id ? await saveSquareFeet(home.id, size) : "";
+      if (sizeError) showToast(`The home size wasn't saved: ${sizeError}`);
+    }
     sessionStorage.removeItem(draftKey);
     setAdding(false);
     setForm(defaultForm);
@@ -266,15 +281,18 @@ export default function AdminWorkspace({
                   ["city", "City"],
                   ["state", "State"],
                   ["zip", "ZIP"],
+                  ["square_feet", "Home size (sq ft)"],
                 ] as const
               ).map(([k, p]) => (
                 <label key={k} className={`ds-field ${k === "address" ? "wide" : ""}`}>
                   {p}
-                  {k === "phone" && <small>Optional</small>}
+                  {(k === "phone" || k === "square_feet") && <small>Optional</small>}
                   <input
-                    required={k !== "phone"}
+                    required={k !== "phone" && k !== "square_feet"}
                     type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
-                    value={form[k]}
+                    inputMode={k === "square_feet" ? "numeric" : undefined}
+                    placeholder={k === "square_feet" ? "e.g. 2,350" : undefined}
+                    value={form[k] ?? ""}
                     onChange={(e) => setForm({ ...form, [k]: e.target.value })}
                   />
                 </label>

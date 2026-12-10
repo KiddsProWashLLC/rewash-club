@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  DEFAULT_SIZE_TIERS,
+  tierFor,
+  tierLabel,
   balanceCents,
   estimateProblem,
   estimateShownStatus,
@@ -98,4 +101,33 @@ test("shown statuses: expired estimates and overdue invoices", () => {
   assert.equal(invoiceShownStatus({ status: "paid", due_date: "2026-01-01" }, "2026-01-02"), "paid");
   assert.equal(balanceCents({ total: 100, amount_paid: 40.5 }), 5950);
   assert.equal(invoiceTotals([{ name: "Wash", unit_price: 100, taxable: true }], 7).total, 10700);
+});
+
+test("plan price by home size", () => {
+  assert.equal(tierFor(1500, DEFAULT_SIZE_TIERS).monthly, 180);
+  assert.equal(tierFor(1999, DEFAULT_SIZE_TIERS).monthly, 180);
+  assert.equal(tierFor(2000, DEFAULT_SIZE_TIERS).monthly, 200);
+  assert.equal(tierFor("3,000".replace(",", ""), DEFAULT_SIZE_TIERS).monthly, 240);
+  assert.equal(tierFor(4499, DEFAULT_SIZE_TIERS).monthly, 280);
+  assert.equal(tierFor(6000, DEFAULT_SIZE_TIERS).monthly, null); // quote needed
+  assert.equal(tierFor("", DEFAULT_SIZE_TIERS), null);
+  assert.equal(tierLabel(tierFor(1500, DEFAULT_SIZE_TIERS)), "Under 2,000 sq ft");
+  assert.equal(tierLabel(tierFor(2100, DEFAULT_SIZE_TIERS)), "2,000–2,499 sq ft");
+  assert.equal(tierLabel(tierFor(5000, DEFAULT_SIZE_TIERS)), "4,500 sq ft and up");
+});
+
+test("first payment of 3 months up front is part of the yearly price", () => {
+  const t = planTotals({
+    billing_frequency: "monthly",
+    price_override: 180,
+    prepay_months: 3,
+    items: [{ name: "House wash", unit_price: 400, times_per_year: 4 }],
+  });
+  assert.equal(t.periodCents, 18000);
+  assert.equal(t.firstPaymentCents, 54000); // $540
+  assert.equal(t.planYear, 216000); // $2,160 for 4 cleanings
+  assert.equal(t.savingsYear, 0); // one-time would cost less here, so no savings shown
+  // Savings are not reduced by the prepayment.
+  const big = planTotals({ price_override: 180, prepay_months: 3, items: [{ unit_price: 700, times_per_year: 4 }] });
+  assert.equal(big.savingsYear, 280000 - 216000);
 });

@@ -230,7 +230,7 @@ export default function PublicEstimate() {
                         return (
                           <>
                             <b>{formatMoney(t.periodCents)}</b> per {FREQUENCIES[t.frequency].label}
-                            {t.setup ? ` plus a ${formatMoney(t.setup)} sign-up fee` : ""}. Next you&apos;ll sign the plan agreement and add a card.
+                            {t.prepayMonths ? `. Your first payment of ${formatMoney(t.firstPaymentCents)} covers the first ${t.prepayMonths} months` : t.setup ? ` plus a ${formatMoney(t.setup)} sign-up fee` : ""}. Next you&apos;ll sign the plan agreement and add a card.
                           </>
                         );
                       })()
@@ -390,7 +390,13 @@ function PlanCard({ opt, picked, pick, open, chosen, programName }: any) {
       <div className="pe-plan-price">
         <b>{formatMoney(t.periodCents)}</b>
         <span>/{per}</span>
-        {t.setup > 0 && <small>+ {formatMoney(t.setup)} sign-up</small>}
+        {t.prepayMonths > 0 ? (
+          <small>
+            First payment {formatMoney(t.firstPaymentCents)} covers your first {t.prepayMonths} months
+          </small>
+        ) : (
+          t.setup > 0 && <small>+ {formatMoney(t.setup)} sign-up</small>
+        )}
       </div>
       {t.savingsYear > 0 && (
         <div className="pe-savings">
@@ -422,7 +428,7 @@ function PlanCard({ opt, picked, pick, open, chosen, programName }: any) {
         </div>
         <div className="pe-sum-total">
           <dt>On the plan, per year</dt>
-          <dd>{formatMoney(t.planYear + t.setup)}</dd>
+          <dd>{formatMoney(t.planYear + (t.prepayMonths ? 0 : t.setup))}</dd>
         </div>
       </dl>
     </div>

@@ -9,6 +9,7 @@ import AdminDashboard from "../admin-dashboard";
 import CeoDashboard from "../ceo-dashboard";
 import EstimatesAdmin from "../estimates-admin";
 import JobsAdmin from "../jobs-admin";
+import CustomersAdmin from "../customers-admin";
 import InvoicesAdmin from "../invoices-admin";
 import VisitsAdmin from "../visits-admin";
 import OperationsAdmin from "../operations-admin";
@@ -47,6 +48,7 @@ const NAV = [
   ["Schedule", "Schedule", "calendar", "Workspace"],
   ["Inbox", "Inbox", "inbox", "Workspace"],
   ["Members", "Members", "members", "Customers"],
+  ["Customers", "Customers", "user", "Customers"],
   ["Agreements", "Agreements", "agreement", "Customers"],
   ["Visits", "Visits & services", "drop", "Customers"],
   ["Estimates", "Estimates", "clipboard", "One-time work"],
@@ -489,6 +491,8 @@ export default function AdminPage() {
         programName={brand.program_name}
         organizationId={brand.id}
       />
+    ) : section === "Customers" ? (
+      <CustomersAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
     ) : section === "Estimates" ? (
       <EstimatesAdmin organizationId={brand.id} showToast={showToast} navigate={go} programName={brand.program_name} />
     ) : section === "Jobs" ? (

@@ -8,8 +8,10 @@ import { Icon } from "./theme/icons";
 import { callFunction } from "./payments";
 import {
   formatMoney,
+  DEFAULT_SIZE_TIERS,
   lineCents,
   MAX_TIMES_PER_YEAR,
+  type SizeTier,
   UNITS,
   type EstimateItem,
   type Unit,
@@ -44,6 +46,12 @@ export type SalesSettings = {
   auto_send_invoices: boolean;
   estimate_message: string | null;
   invoice_message: string | null;
+  /** Plan price per home size. */
+  plan_size_tiers: SizeTier[];
+  /** Months the first plan payment covers (3 = three months up front). */
+  plan_prepay_months: number;
+  /** What the plan includes: [{ name, times_per_year }]. Empty = the agreement template. */
+  plan_services: { name: string; times_per_year: number }[];
 };
 export const DEFAULT_SALES: SalesSettings = {
   plan_discount_percent: 20,
@@ -54,6 +62,9 @@ export const DEFAULT_SALES: SalesSettings = {
   auto_send_invoices: false,
   estimate_message: null,
   invoice_message: null,
+  plan_size_tiers: DEFAULT_SIZE_TIERS,
+  plan_prepay_months: 3,
+  plan_services: [],
 };
 export const NEEDS_SQL =
   "One-time jobs need their database update. Run supabase/migrations/20261216100000_estimates_jobs_invoices.sql in Supabase, then refresh.";
@@ -71,7 +82,17 @@ export function useSalesSettings(organizationId: string) {
       .maybeSingle()
       .then(({ data, error }) => {
         if (missingTable(error)) setNeedsSql(true);
-        if (data) setSettings({ ...DEFAULT_SALES, ...data, tax_rate: Number(data.tax_rate), plan_discount_percent: Number(data.plan_discount_percent) });
+        if (data)
+          setSettings({
+            ...DEFAULT_SALES,
+            ...data,
+            tax_rate: Number(data.tax_rate),
+            plan_discount_percent: Number(data.plan_discount_percent),
+            // Before the home-size database update these columns are missing.
+            plan_size_tiers: Array.isArray(data.plan_size_tiers) ? data.plan_size_tiers : DEFAULT_SIZE_TIERS,
+            plan_prepay_months: data.plan_prepay_months == null ? 3 : Number(data.plan_prepay_months),
+            plan_services: Array.isArray(data.plan_services) ? data.plan_services : [],
+          });
       });
   }, [organizationId]);
   return { settings, needsSql };
@@ -97,7 +118,7 @@ export function useCustomers(organizationId: string) {
   const load = async () => {
     const { data } = await db
       .from("members")
-      .select("id,first_name,last_name,email,phone,status,properties(id,address_line1,city,state)")
+      .select("*,properties(id,address_line1,city,state,square_feet)")
       .eq("organization_id", organizationId)
       .order("last_name");
     setCustomers(data || []);
@@ -109,6 +130,29 @@ export function useCustomers(organizationId: string) {
   }, [organizationId]);
   return { customers, reload: load };
 }
+
+/** Whole square feet from what was typed ("2,350" -> 2350), or null. */
+export const parseSquareFeet = (value: unknown) => {
+  const n = Math.round(Number(String(value ?? "").replace(/[^\d.]/g, "")));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** Save a home's size. Returns an error message, or "". */
+export async function saveSquareFeet(propertyId: string, squareFeet: number | null) {
+  if (!propertyId) return "";
+  const { error } = await db.from("properties").update({ square_feet: squareFeet }).eq("id", propertyId);
+  return error ? error.message : "";
+}
+
+/**
+ * Mark someone as a one-time customer (kept in Customers, not Members). Fails
+ * quietly before the home-size database update adds the column.
+ */
+export async function markOneTimeCustomer(memberId: string) {
+  await db.from("members").update({ customer_type: "one_time" }).eq("id", memberId);
+}
+
+export const isOneTime = (m: any) => m?.customer_type === "one_time";
 
 export const newItem = (from?: Partial<CatalogService>, plan = false): EstimateItem => ({
   id: uid(),
@@ -143,7 +187,7 @@ export function CustomerPicker({
   const [mode, setMode] = useState<"pick" | "new">("pick"),
     [search, setSearch] = useState(""),
     [busy, setBusy] = useState(false),
-    [form, setForm] = useState({ first_name: "", last_name: "", email: "", phone: "", address: "", city: "", state: "", zip: "" });
+    [form, setForm] = useState({ first_name: "", last_name: "", email: "", phone: "", address: "", city: "", state: "", zip: "", square_feet: "" });
   const chosen = customers.find((c) => c.id === value);
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -179,8 +223,16 @@ export function CustomerPicker({
       setBusy(false);
       return showToast(`The customer could not be added: ${error?.message || "unknown error"}`);
     }
-    const rows = await reload();
-    const row = rows.find((c: any) => c.id === String(data));
+    // New customers from an estimate are one-time customers until they sign a plan.
+    await markOneTimeCustomer(String(data));
+    let rows = await reload();
+    let row = rows.find((c: any) => c.id === String(data));
+    const size = parseSquareFeet(form.square_feet);
+    if (size && row?.properties?.[0]?.id) {
+      await saveSquareFeet(row.properties[0].id, size);
+      rows = await reload();
+      row = rows.find((c: any) => c.id === String(data));
+    }
     setBusy(false);
     onChange(String(data), row?.properties?.[0]?.id || "");
     setMode("pick");
@@ -195,6 +247,7 @@ export function CustomerPicker({
           <b>{personName(chosen)}</b>
           <small>
             {[chosen.properties?.[0]?.address_line1, chosen.properties?.[0]?.city].filter(Boolean).join(", ") || "No address on file"} ·{" "}
+            {chosen.properties?.[0]?.square_feet ? `${Number(chosen.properties[0].square_feet).toLocaleString("en-US")} sq ft · ` : ""}
             {chosen.email}
           </small>
         </span>
@@ -241,6 +294,11 @@ export function CustomerPicker({
             <label className="ds-field">State<input value={form.state} maxLength={2} onChange={(e) => set("state", e.target.value.toUpperCase())} /></label>
             <label className="ds-field">ZIP<input inputMode="numeric" value={form.zip} onChange={(e) => set("zip", e.target.value)} /></label>
           </div>
+          <label className="ds-field">
+            Home size (sq ft)
+            <input inputMode="numeric" placeholder="e.g. 2,350" value={form.square_feet} onChange={(e) => set("square_feet", e.target.value)} />
+            <small className="ds-note">Sets the service plan price.</small>
+          </label>
           <div className="wide">
             <button type="button" className="ds-btn ds-btn-primary" disabled={busy} onClick={create}>
               {busy ? "Adding…" : "Add customer"}

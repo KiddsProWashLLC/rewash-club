@@ -133,3 +133,24 @@
 @media print {
   .pe-option { break-inside: avoid; }
 }
+
+/* Plan prices by home size (Settings > Price book) */
+.sales-size-table input { width: 100%; min-width: 72px; }
+.sales-size-table td { vertical-align: middle; }
+.sales-size-calc { white-space: nowrap; color: var(--ds-ink-2); font-variant-numeric: tabular-nums; }
+.sales-size-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sales-included { display: grid; gap: 8px; }
+.sales-included-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px auto; gap: 8px; align-items: center; }
+.sales-size-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--brand-50, #eef7f9); font: 500 13.5px/1.45 var(--ds-font); color: var(--ds-ink-1, #14212b); }
+.sales-size-note span { flex: 1 1 240px; min-width: 0; }
+@media (max-width: 560px) {
+  .sales-included-row { grid-template-columns: minmax(0, 1fr) 110px auto; }
+}
+
+/* Customers page */
+.sales-related { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.sales-related li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--ds-line, #e5e9ee); border-radius: 10px; min-width: 0; }
+.sales-related li .ds-link { font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.sales-related li .ds-note { margin: 0; }
+.sales-related li .ds-pill { margin-left: auto; }
+.sales-customer-actions { justify-content: flex-start; margin: 4px 0 8px; }

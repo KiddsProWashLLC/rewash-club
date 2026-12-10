@@ -46,6 +46,16 @@ const isoFromUnix = (seconds?: number | null) =>
   seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : null;
 
 /** The signed-in user and their role in the company, if any. */
+/**
+ * Months the agreement's first payment covers (for example 3 months paid up
+ * front). Read on its own so billing keeps working before the database update
+ * that adds the column has been run.
+ */
+export async function prepaidMonths(admin: any, agreementId: string): Promise<number> {
+  const { data, error } = await admin.from("service_agreements").select("prepaid_months").eq("id", agreementId).maybeSingle();
+  return error ? 0 : Number(data?.prepaid_months || 0);
+}
+
 export async function companyUser(admin: Admin, req: Request, organizationId?: string) {
   const token = (req.headers.get("Authorization") || "").replace("Bearer ", "");
   if (!token) return null;
@@ -219,7 +229,7 @@ export async function completeCardSetup(admin: Admin, accountId: string, session
   if (!claimed) return { skipped: "already_started" };
 
   try {
-    const plan = billingPlan(agreement, today());
+    const plan = billingPlan({ ...agreement, prepaid_months: await prepaidMonths(admin, agreementId) }, today());
     const fee = platformFeePercent();
     const meta = {
       agreement_id: agreementId,
