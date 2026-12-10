@@ -26,6 +26,7 @@ export const ADMIN_EVENTS: { key: string; label: string; hint: string }[] = [
   { key: "payment_setup", label: "Card added", hint: "A customer adds a card and their billing starts." },
   { key: "payment_received", label: "Payment received", hint: "A customer's card is charged, or an invoice is paid." },
   { key: "payment_failed", label: "Payment failed", hint: "A charge is declined. Stripe retries the card." },
+  { key: "payment_refunded", label: "Payment refunded", hint: "A charge is refunded in Stripe." },
   { key: "billing_canceled", label: "Billing stopped", hint: "A plan's Stripe billing is canceled." },
 ];
 
