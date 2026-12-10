@@ -10,9 +10,13 @@ type Person = {
   login_email: string;
   email: string;
   phone: string;
-  prefs: Record<string, { email: boolean; sms: boolean }>;
+  prefs: Record<string, { email: boolean; sms: boolean; push: boolean }>;
   dirty?: boolean;
 };
+
+const CHANNELS = ["email", "sms", "push"] as const;
+type Channel = (typeof CHANNELS)[number];
+const CHANNEL_LABEL: Record<Channel, string> = { email: "Email", sms: "Text", push: "App" };
 
 const phoneOk = (value: string) => {
   const digits = value.replace(/\D/g, "");
@@ -58,8 +62,8 @@ export default function NotificationSettings({
             (p: any) => p.auth_user_id === m.auth_user_id && p.event_type === event.key,
           );
           map[event.key] = row
-            ? { email: row.email_enabled, sms: row.sms_enabled }
-            : { email: on, sms: on };
+            ? { email: row.email_enabled, sms: row.sms_enabled, push: row.push_enabled ?? on }
+            : { email: on, sms: on, push: on };
         }
         return {
           auth_user_id: m.auth_user_id,
@@ -82,7 +86,7 @@ export default function NotificationSettings({
   const change = (id: string, update: (p: Person) => Person) =>
     setPeople((list) => list.map((p) => (p.auth_user_id === id ? { ...update(p), dirty: true } : p)));
 
-  const setAll = (id: string, channel: "email" | "sms", value: boolean) =>
+  const setAll = (id: string, channel: Channel, value: boolean) =>
     change(id, (p) => ({
       ...p,
       prefs: Object.fromEntries(
@@ -94,6 +98,27 @@ export default function NotificationSettings({
     if (!phoneOk(person.phone)) return showToast("Enter a 10-digit US mobile number.");
     setSaving(person.auth_user_id);
     const now = new Date().toISOString();
+    const rows = (withPush: boolean) =>
+      ADMIN_EVENTS.map((event) => ({
+        organization_id: organizationId,
+        auth_user_id: person.auth_user_id,
+        event_type: event.key,
+        email_enabled: person.prefs[event.key].email,
+        sms_enabled: person.prefs[event.key].sms,
+        ...(withPush ? { push_enabled: person.prefs[event.key].push } : {}),
+        updated_at: now,
+      }));
+    const savePrefs = async () => {
+      const first = await db
+        .from("admin_notification_preferences")
+        .upsert(rows(true), { onConflict: "organization_id,auth_user_id,event_type" });
+      // Before the push SQL (20261219100000) runs there is no push_enabled column.
+      if (first.error && /push_enabled/.test(first.error.message))
+        return db
+          .from("admin_notification_preferences")
+          .upsert(rows(false), { onConflict: "organization_id,auth_user_id,event_type" });
+      return first;
+    };
     const [contact, prefs] = await Promise.all([
       db.from("admin_notification_contacts").upsert(
         {
@@ -105,17 +130,7 @@ export default function NotificationSettings({
         },
         { onConflict: "organization_id,auth_user_id" },
       ),
-      db.from("admin_notification_preferences").upsert(
-        ADMIN_EVENTS.map((event) => ({
-          organization_id: organizationId,
-          auth_user_id: person.auth_user_id,
-          event_type: event.key,
-          email_enabled: person.prefs[event.key].email,
-          sms_enabled: person.prefs[event.key].sms,
-          updated_at: now,
-        })),
-        { onConflict: "organization_id,auth_user_id,event_type" },
-      ),
+      savePrefs(),
     ]);
     setSaving("");
     if (contact.error || prefs.error) return showToast("Notification settings could not be saved.");
@@ -131,8 +146,9 @@ export default function NotificationSettings({
   return (
     <div className="ds-stack notification-settings">
       <p className="ds-note">
-        Choose who gets an email or a text when something needs attention. Every alert also shows in the bell at the top of the admin.
-        Owners and admins get every alert by email and text until they change it. Texts need a mobile number and active texting (Settings → Messaging).
+        Choose who gets an email, a text or an app notification when something needs attention. Every alert also shows in the bell at the top of the admin.
+        Owners and admins get every alert all three ways until they change it. Texts need a mobile number and active texting (Settings → Messaging).
+        App notifications go to anyone signed in to the ReWash Club iPhone app who allowed notifications.
       </p>
       {error && <div className="ds-alert-bad">{error}</div>}
       {people.map((person) => (
@@ -183,9 +199,9 @@ export default function NotificationSettings({
               <thead>
                 <tr>
                   <th>Alert</th>
-                  {(["email", "sms"] as const).map((channel) => (
+                  {CHANNELS.map((channel) => (
                     <th className="ds-center" key={channel}>
-                      {channel === "sms" ? "Text" : "Email"}
+                      {CHANNEL_LABEL[channel]}
                       <span className="notification-all">
                         <button onClick={() => setAll(person.auth_user_id, channel, true)}>All</button>
                         <button onClick={() => setAll(person.auth_user_id, channel, false)}>None</button>
@@ -201,12 +217,12 @@ export default function NotificationSettings({
                       <b>{event.label}</b>
                       <span className="ds-cell-sub">{event.hint}</span>
                     </td>
-                    {(["email", "sms"] as const).map((channel) => (
+                    {CHANNELS.map((channel) => (
                       <td className="ds-center" key={channel}>
                         <input
                           type="checkbox"
                           className="notification-check"
-                          aria-label={`${event.label} by ${channel === "sms" ? "text" : "email"}`}
+                          aria-label={`${event.label} by ${CHANNEL_LABEL[channel].toLowerCase()}`}
                           checked={person.prefs[event.key][channel]}
                           onChange={(e) =>
                             change(person.auth_user_id, (p) => ({

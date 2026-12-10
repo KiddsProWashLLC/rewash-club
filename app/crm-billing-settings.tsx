@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Icon } from "./theme/icons";
 import { Card, StatusPill } from "./theme/ui";
 import { callFunction, longDate } from "./payments";
+import { useIsNativeApp } from "./native-app";
 import type { CrmAccess } from "../supabase/functions/_shared/crm-access.mjs";
 
 export type CrmPlan = {
@@ -85,6 +86,9 @@ export default function CrmBillingSettings({
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState("");
+  // Apple doesn't allow buying this subscription inside the iPhone app, so
+  // there it shows status only.
+  const nativeApp = useIsNativeApp();
 
   useEffect(() => {
     if (state) return;
@@ -147,7 +151,9 @@ export default function CrmBillingSettings({
   const detail =
     access.state === "trial" && access.has_plan
       ? `Your ${plan?.name || ""} plan starts on ${trialEnd} at ${money(sub?.monthly_amount ?? plan?.monthly_price)}/month. You won't be charged before then, and you can cancel any time.`
-      : access.state === "trial"
+      : access.state === "trial" && nativeApp
+        ? `Your trial runs until ${trialEnd}.`
+        : access.state === "trial"
         ? `Your trial runs until ${trialEnd}. Choose a plan and add a card to keep going after that. You won't be charged until the trial ends.`
         : access.state === "active"
           ? sub?.cancel_at_period_end
@@ -189,7 +195,10 @@ export default function CrmBillingSettings({
                   {over && ". You've outgrown this plan; switch to a bigger one in Manage billing."}
                 </p>
               )}
-              {can_manage && sub?.has_customer && (
+              {nativeApp && can_manage && (
+                <p className="ds-note">Subscription changes aren&apos;t available in the iPhone app.</p>
+              )}
+              {!nativeApp && can_manage && sub?.has_customer && (
                 <div className="pay-actions">
                   <button className={`ds-btn ${access.state === "grace" || access.locked ? "ds-btn-primary" : ""}`} disabled={Boolean(busy)} onClick={() => open("portal")}>
                     {busy === "portal" ? "Opening…" : access.state === "grace" || access.reason === "payment_failed" ? "Update card" : "Manage billing"}
@@ -203,7 +212,7 @@ export default function CrmBillingSettings({
         </div>
       </Card>
 
-      {showPlans && (
+      {showPlans && !nativeApp && (
         <Card title="Choose a plan" meta={keepsTrial ? `Free until ${trialEnd}` : "Billed monthly"}>
           <div className="ds-card-body">
             {!state.configured ? (

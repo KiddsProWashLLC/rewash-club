@@ -30,6 +30,8 @@ import TechnicianApp from "../technician-app";
 import CrmBillingSettings, { loadCrmState, type CrmState } from "../crm-billing-settings";
 import AdminNotificationBell from "../admin-notification-bell";
 import { RescheduleHost } from "../reschedule";
+import { sectionSlug } from "../admin-links";
+import { useIsNativeApp } from "../native-app";
 import {
   FALLBACK_BRAND,
   initials,
@@ -90,8 +92,6 @@ const TAB_ROUTES = new Set<string>(TABS.map(([route]) => route));
 
 // Each screen gets its own address (#members, #price-book …) so the phone's
 // back button and swipe-back move between screens instead of leaving the app.
-const sectionSlug = (name: string) =>
-  name.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
 const SLUG_TO_SECTION = new Map(
   [...ADMIN_SECTIONS].map((name) => [sectionSlug(name), name]),
 );
@@ -124,6 +124,10 @@ export default function AdminPage() {
     [brand, setBrand] = useState<TenantBrand>(FALLBACK_BRAND),
     [brandLoading, setBrandLoading] = useState(false),
     [crm, setCrm] = useState<CrmState | null>(null);
+  // Inside the iPhone app, Apple's rules don't allow buying the ReWash Club
+  // subscription (a digital service) outside in-app purchase, so the app only
+  // shows billing status, with no buttons that lead to Stripe.
+  const nativeApp = useIsNativeApp();
   useEffect(() => {
     if (callbackError) setError(callbackError);
   }, [callbackError]);
@@ -493,12 +497,14 @@ export default function AdminPage() {
             : crm.access.state === "grace"
               ? `Your last ReWash Club payment failed. Update your card within ${crm.access.days_left} day${crm.access.days_left === 1 ? "" : "s"} to keep full access.`
               : crm.access.days_left
-                ? `Your free trial ends in ${crm.access.days_left} day${crm.access.days_left === 1 ? "" : "s"}. Choose a plan to keep your workspace running.`
-                : "Your free trial ends today. Choose a plan to keep your workspace running."}
+                ? `Your free trial ends in ${crm.access.days_left} day${crm.access.days_left === 1 ? "" : "s"}.${nativeApp ? "" : " Choose a plan to keep your workspace running."}`
+                : `Your free trial ends today.${nativeApp ? "" : " Choose a plan to keep your workspace running."}`}
         </span>
-        <button className="ds-btn ds-btn-sm" onClick={() => go("Billing")}>
-          {crm.access.state === "grace" ? "Update card" : "Go to billing"}
-        </button>
+        {!nativeApp && (
+          <button className="ds-btn ds-btn-sm" onClick={() => go("Billing")}>
+            {crm.access.state === "grace" ? "Update card" : "Go to billing"}
+          </button>
+        )}
       </div>
     ) : null;
   const content = locked ? (

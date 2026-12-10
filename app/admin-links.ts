@@ -20,8 +20,33 @@ const KEY = "rewash:open-target",
   EVENT = "rewash:open-target",
   MAX_AGE_MS = 2 * 60 * 1000;
 
-export function openRecord(navigate: (section: string) => void, target: OpenTarget) {
+// Remembers where to land for the next admin screen that loads (openRecord,
+// or the iPhone app opening the admin from a tapped notification).
+export function storeOpenTarget(target: OpenTarget) {
   sessionStorage.setItem(KEY, JSON.stringify({ ...target, at: Date.now() }));
+}
+
+// The address part for an admin screen: "Price Book" -> "price-book".
+export const sectionSlug = (name: string) =>
+  name.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+
+// Where an alert about one member should land: that member's record, not
+// just the section the alert belongs to. Used by the bell and app pushes.
+export function alertTarget(r: {
+  section: string | null;
+  member_id: string | null;
+  event_type: string | null;
+}): OpenTarget {
+  const memberId = r.member_id;
+  if (r.section === "Operations")
+    return { section: "Operations", memberId, tab: r.event_type === "member_message" ? "Messages" : "Touch-Ups" };
+  if (r.section === "Schedule") return { section: "Members", memberId, tab: "Visits" };
+  if (r.section === "Agreements" || r.section === "Inbox") return { section: r.section, memberId };
+  return { section: "Members", memberId, tab: r.event_type === "referral_submitted" ? "Rewards" : "Overview" };
+}
+
+export function openRecord(navigate: (section: string) => void, target: OpenTarget) {
+  storeOpenTarget(target);
   navigate(target.section);
   // A screen that is already showing doesn't remount, so tell it too.
   window.dispatchEvent(new CustomEvent(EVENT));

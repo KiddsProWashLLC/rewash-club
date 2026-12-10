@@ -1,0 +1,31 @@
+/* Safe areas for the iPhone app (mobile/) and the home-screen web app:
+   the Dynamic Island or camera at the top, the home bar at the bottom and,
+   held sideways, the rounded sides. env(safe-area-inset-*) is 0 in a normal
+   browser, so nothing changes there. "html body" beats design-system.css,
+   which loads after this file in the live build. */
+@media (max-width: 900px) {
+  /* Admin and member portal top bar clears the status bar. */
+  html body .app-shell .ds-topbar {
+    padding-top: env(safe-area-inset-top) !important;
+    height: calc(56px + env(safe-area-inset-top)) !important;
+  }
+  /* Sideways on an iPhone: keep everything clear of the island side. The
+     bottom tab bars already pad themselves. */
+  html body .app-shell {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+}
+@media (max-width: 860px) {
+  /* Sign-in screens: the colored brand panel runs under the status bar. */
+  html body .ds-auth-side { padding-top: calc(24px + env(safe-area-inset-top)); }
+  html body .ds-auth { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  html body .ds-auth-main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+}
+/* Loading and account screens. */
+html body .ds-auth-state { padding-top: calc(24px + env(safe-area-inset-top)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+
+/* Inside the app only: no grey flash when a link or button is tapped, and
+   no text-selection magnifier on buttons and tabs. */
+html.rw-native-app body { -webkit-tap-highlight-color: transparent; }
+html.rw-native-app body :is(button, nav, [role="tab"], .ds-btn) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
