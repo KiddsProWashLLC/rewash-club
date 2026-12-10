@@ -88,3 +88,120 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   /* Toasts clear the home indicator. */
   .toast { bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
 }
+
+/*
+ * App-style navigation on phones and small tablets (matches the 900px point
+ * where the sidebar hides): a bottom tab bar, a "More" sheet for the other
+ * screens, a back arrow on screens below the tabs, an iOS-style title that
+ * appears in the top bar once the big page title scrolls away, and a short
+ * fade between screens. Nothing here shows on a computer.
+ */
+.ds-tabbar, .app-shell .ds-phone-back { display: none; }
+.app-shell, .app-shell .content { overflow-x: clip; }
+
+@media (max-width: 900px) {
+  html { overflow-x: hidden; }
+  html, body { overscroll-behavior-x: none; }
+  .app-shell .content { padding-bottom: calc(64px + env(safe-area-inset-bottom)) !important; min-width: 0; max-width: 100vw; }
+  .app-shell .page { min-width: 0; max-width: 100vw; }
+
+  .ds-tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 4px max(6px, env(safe-area-inset-left)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-right));
+    background: color-mix(in srgb, #fff 88%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+    border-top: 1px solid var(--ds-line);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ds-tabbar button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 56px; padding: 6px 0 4px; border: 0; background: transparent; cursor: pointer;
+    color: var(--ds-faint); font: 500 11px/1 var(--ds-font); letter-spacing: 0; touch-action: manipulation;
+  }
+  .ds-tabbar button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ds-tabbar button.active { color: var(--brand-700, var(--brand)); font-weight: 600; }
+  .ds-tabbar button:active .ds-icon { transform: scale(.9); }
+  .ds-tabbar .ds-icon { transition: transform .12s ease; }
+
+  /* Top bar: no hamburger (More is in the tab bar); back arrow below the tabs. */
+  .app-shell .ds-topbar .admin-menu-button { display: none !important; }
+  .app-shell .ds-topbar { -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); transition: box-shadow .2s ease; }
+  .app-shell .ds-topbar.is-scrolled { box-shadow: 0 1px 0 var(--ds-line) !important; }
+  .app-shell .ds-topbar:not(.is-scrolled) { border-bottom-color: transparent !important; }
+  .app-shell .ds-phone-back {
+    display: grid; place-items: center; width: 40px; height: 44px; margin-left: -4px; flex: none;
+    border: 0; border-radius: var(--ds-radius-sm); background: transparent; color: var(--brand-700, var(--brand)); cursor: pointer;
+  }
+  .app-shell .ds-topbar .mobile-brand strong { transition: opacity .18s ease, transform .18s ease; }
+  /* The page shows its own big title, so the top bar's small one waits until it scrolls away. */
+  .app-shell:has(.page .ds-view > .ds-page > .ds-page-head:first-child h1) .ds-topbar:not(.is-scrolled) .mobile-brand strong { opacity: 0; transform: translateY(4px); }
+
+  /* More: every other screen, as a sheet that slides up above the tab bar. */
+  .app-shell .admin-menu-backdrop {
+    position: fixed; inset: 0; z-index: 101; border: 0; padding: 0; margin: 0;
+    background: rgba(15, 23, 32, .32); animation: ds-fade-in .2s ease;
+  }
+  .ds-tabbar { z-index: 103; }
+  .app-shell .ds-sidebar.mobile-open {
+    inset: auto 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; width: 100% !important;
+    max-height: calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto;
+    border-radius: 18px 18px 0 0; border-right: 0 !important; box-shadow: 0 -8px 30px rgba(15, 23, 32, .16) !important;
+    padding: 8px 14px 12px !important;
+    animation: ds-sheet-up .24s cubic-bezier(.2, .8, .2, 1);
+  }
+  .app-shell .ds-sidebar.mobile-open > * { flex-shrink: 0; }
+  .app-shell .ds-sidebar.mobile-open::before {
+    content: ""; display: block; width: 36px; height: 5px; margin: 0 auto 4px; border-radius: 99px; background: var(--ds-line); flex: none;
+  }
+  .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head { padding: 0 0 4px 6px !important; }
+  .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head b { font: 700 18px var(--ds-font); color: var(--ds-ink); }
+  .app-shell .ds-sidebar.mobile-open .ds-brand { display: none !important; }
+  /* Tabs already have a button at the bottom, so the sheet only lists the rest, two to a row. */
+  .app-shell .ds-sidebar.mobile-open .nav-item.is-tab { display: none !important; }
+  .app-shell .ds-sidebar.mobile-open .ds-nav-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .app-shell .ds-sidebar.mobile-open .ds-nav-group:has(.nav-item:not(.is-tab)) { margin-bottom: 4px; }
+  .app-shell .ds-sidebar.mobile-open .ds-nav-group:not(:has(.nav-item:not(.is-tab))) { display: none; }
+  .app-shell .ds-sidebar.mobile-open .ds-nav-group:last-child { border-top: 0 !important; margin-top: 0 !important; padding-top: 0 !important; }
+  .app-shell .ds-sidebar.mobile-open .nav-label { grid-column: 1 / -1; padding: 14px 4px 2px !important; }
+  .app-shell .ds-sidebar.mobile-open .nav-item {
+    min-height: 52px !important; margin: 0 !important; padding: 10px 12px !important; gap: 10px !important;
+    border-radius: 12px !important; background: var(--ds-surface-2) !important; border: 1px solid var(--ds-line-soft) !important;
+    font: 500 15px/1.2 var(--ds-font) !important; color: var(--ds-ink) !important;
+  }
+  .app-shell .ds-sidebar.mobile-open .nav-item.active { background: var(--brand-50, var(--brand-100)) !important; border-color: var(--brand-100, var(--ds-line)) !important; color: var(--brand-700, var(--brand)) !important; }
+  .app-shell .ds-sidebar.mobile-open .sidebar-bottom { margin-top: 12px !important; }
+
+  /* Short fade when you switch screens. */
+  .app-shell .ds-view { animation: ds-view-in .2s ease-out; }
+
+  /* Toasts sit above the tab bar. */
+  .app-shell ~ .toast, .app-shell .toast { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+}
+@keyframes ds-view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ds-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes ds-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .ds-view, .app-shell .ds-sidebar.mobile-open, .app-shell .admin-menu-backdrop { animation: none !important; }
+}
+
+/*
+ * One-time work lists (customers, estimates, jobs, invoices) become cards on
+ * phones: name on top with the amount at the right, details underneath. No
+ * sideways scrolling to find the Owed or Amount column.
+ */
+@media (max-width: 700px) {
+  .ds-table.sales-table thead { display: none; }
+  .ds-table.sales-table, .ds-table.sales-table tbody { display: block; width: 100%; }
+  .ds-table.sales-table tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 4px;
+    padding: 12px 14px; border-bottom: 1px solid var(--ds-line-soft);
+  }
+  .ds-table.sales-table tbody tr:last-child { border-bottom: 0; }
+  .ds-table.sales-table tbody td { display: block; padding: 0 !important; border: 0 !important; min-width: 0 !important; font-size: 14px; color: var(--ds-ink-2); background: transparent !important; }
+  .ds-table.sales-table tbody td:first-child { grid-column: 1; grid-row: 1; color: var(--ds-ink); }
+  .ds-table.sales-table tbody td.ds-num { grid-column: 2; grid-row: 1; text-align: right; font-weight: 600; color: var(--ds-ink); }
+  .ds-table.sales-table tbody td:not(:first-child):not(.ds-num) { grid-column: 1 / -1; font-size: 13px; }
+  .ds-table.sales-table tbody td:first-child .ds-cell-sub { overflow-wrap: anywhere; }
+  .ds-table.sales-table tbody tr.ds-clickable:active { background: var(--ds-surface-2); }
+}
