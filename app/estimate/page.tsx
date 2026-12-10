@@ -230,7 +230,7 @@ export default function PublicEstimate() {
                         return (
                           <>
                             <b>{formatMoney(t.periodCents)}</b> per {FREQUENCIES[t.frequency].label}
-                            {t.prepayMonths ? `. Your first payment of ${formatMoney(t.firstPaymentCents)} covers the first ${t.prepayMonths} months` : t.setup ? ` plus a ${formatMoney(t.setup)} sign-up fee` : ""}. Next you&apos;ll sign the plan agreement and add a card.
+                            {t.prepayMonths ? `. Your first payment is ${formatMoney(t.firstPaymentCents)} (${t.prepayMonths} months), then monthly payments start next month` : t.setup ? ` plus a ${formatMoney(t.setup)} sign-up fee` : ""}. Next you&apos;ll sign the plan agreement and add a card.
                           </>
                         );
                       })()
@@ -392,7 +392,7 @@ function PlanCard({ opt, picked, pick, open, chosen, programName }: any) {
         <span>/{per}</span>
         {t.prepayMonths > 0 ? (
           <small>
-            First payment {formatMoney(t.firstPaymentCents)} covers your first {t.prepayMonths} months
+            First payment {formatMoney(t.firstPaymentCents)} ({t.prepayMonths} months), then monthly starting next month
           </small>
         ) : (
           t.setup > 0 && <small>+ {formatMoney(t.setup)} sign-up</small>
