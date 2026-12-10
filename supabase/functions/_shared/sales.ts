@@ -5,6 +5,7 @@ import {
   estimateProblem,
   formatMoney,
   fromCents,
+  FREQUENCIES,
   oneTimeTotals,
   planSchedule,
   planTotals,
@@ -78,13 +79,96 @@ export async function sendEmail(org: any, to: string, subject: string, html: str
 /** A simple branded email with one button. */
 export function brandedEmail(org: any, o: { tag: string; heading: string; intro: string; boxTitle: string; boxLine: string; button: string; url: string; footer: string }) {
   const color = escape(org.primary_color || "#0797b4");
-  return `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:34px 16px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:590px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #dce7e9"><tr><td style="height:8px;background:${color}"></td></tr><tr><td style="padding:30px">${org.logo_url ? `<img src="${escape(org.logo_url)}" alt="${escape(org.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:19px;font-weight:800;margin-bottom:24px">${escape(org.name)}</div>`}<div style="font-size:12px;font-weight:800;letter-spacing:.12em;color:${color};margin-bottom:10px">${escape(o.tag)}</div><h1 style="font-size:28px;line-height:1.15;margin:0 0 14px;color:#123e49">${escape(o.heading)}</h1><p style="font-size:16px;line-height:1.6;color:#60777d;margin:0 0 22px">${escape(o.intro)}</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f9;border-radius:14px;margin-bottom:24px"><tr><td style="padding:18px"><b style="display:block;font-size:15px;color:#244f59">${escape(o.boxTitle)}</b><span style="display:block;font-size:13px;color:#72868c;margin-top:6px">${escape(o.boxLine)}</span></td></tr></table><a href="${escape(o.url)}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-size:14px;font-weight:800">${escape(o.button)}</a><p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">${escape(o.footer)}</p></td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:34px 16px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:590px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #dce7e9"><tr><td style="height:8px;background:${color}"></td></tr><tr><td style="padding:30px">${org.logo_url ? `<img src="${escape(org.logo_url)}" alt="${escape(org.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:19px;font-weight:800;margin-bottom:24px">${escape(org.name)}</div>`}<div style="font-size:12px;font-weight:800;letter-spacing:.12em;color:${color};margin-bottom:10px">${escape(o.tag)}</div><h1 style="font-size:28px;line-height:1.15;margin:0 0 14px;color:#123e49">${escape(o.heading)}</h1><p style="font-size:16px;line-height:1.6;color:#60777d;margin:0 0 22px">${escape(o.intro)}</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f9;border-radius:14px;margin-bottom:24px"><tr><td style="padding:18px"><b style="display:block;font-size:15px;color:#244f59">${escape(o.boxTitle)}</b><span style="display:block;font-size:13px;color:#72868c;margin-top:6px">${escape(o.boxLine)}</span></td></tr></table>${o.button ? `<a href="${escape(o.url)}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-size:14px;font-weight:800">${escape(o.button)}</a>` : ""}<p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">${escape(o.footer)}</p></td></tr></table></td></tr></table></body></html>`;
 }
 
-/** Text the customer if they opted in and the company's texting is live. */
-export async function textCustomer(admin: Admin, org: any, member: any, body: string, key: string) {
+/** Staff confirmed the customer asked for this by text (see sendTransactionalSms). */
+export type Requested = { actorAuthUserId: string | null; note: string } | null;
+
+/** Whole dollars without ".00". */
+const money = (cents: number) => formatMoney(cents).replace(/\.00$/, "");
+
+/**
+ * The estimate email: a branded header, the plan (price, savings, what's
+ * included) when there is one, the one-time choices, and one big button.
+ */
+export function estimateEmail(org: any, estimate: any, member: any, url: string) {
+  const color = escape(org.primary_color || "#0797b4");
+  const options = estimate.options || [];
+  const plan = options.find((o: any) => o.kind === "plan");
+  const oneTime = options.filter((o: any) => o.kind !== "plan");
+  const t = plan ? planTotals(plan) : null;
+  const savings = t && t.oneTimeYear > t.planYear ? t.oneTimeYear - t.planYear : 0;
+  const brand = org.logo_url
+    ? `<img src="${escape(org.logo_url)}" alt="${escape(org.name)}" style="display:block;max-width:150px;max-height:56px;border-radius:8px;background:#fff;padding:4px">`
+    : `<div style="font-size:18px;font-weight:800;color:#fff">${escape(org.name)}</div>`;
+  const planBlock = t
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:2px solid ${color};border-radius:16px;margin:0 0 18px"><tr><td style="padding:20px">
+<div style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:${color};margin-bottom:6px">Our recommendation</div>
+<div style="font-size:19px;font-weight:800;color:#123e49;margin-bottom:8px">${escape(plan.name)}</div>
+<div style="font-size:34px;font-weight:800;color:#123e49;line-height:1">${money(t.periodCents)}<span style="font-size:15px;font-weight:600;color:#60777d">/${escape(FREQUENCIES[t.frequency as "monthly"].label)}</span></div>
+${t.prepayMonths ? `<div style="font-size:13px;color:#72868c;margin-top:6px">First payment ${money(t.firstPaymentCents)} (${t.prepayMonths} months), then monthly</div>` : ""}
+${savings ? `<div style="margin-top:14px;padding:11px 13px;border-radius:10px;background:#e7f6ee;color:#1d7a4c;font-size:15px;font-weight:700">You save ${money(savings)} a year vs booking it all one time</div>` : ""}
+<div style="font-size:13px;color:#60777d;margin-top:14px;line-height:1.7">${t.lines
+        .slice(0, 12)
+        .map((l: any) => `<span style="color:#1d7a4c">&#10003;</span> ${escape(l.name)}`)
+        .join("<br>")}</div>
+</td></tr></table>`
+    : "";
+  const oneTimeRows = oneTime
+    .map((o: any) => {
+      const total = oneTimeTotals(o, Number(estimate.tax_rate || 0)).total;
+      return `<tr><td style="padding:10px 0;border-top:1px solid #e5eef0;font-size:15px;color:#244f59">${escape(o.name)}</td><td align="right" style="padding:10px 0;border-top:1px solid #e5eef0;font-size:15px;font-weight:700;color:#123e49;white-space:nowrap">${money(total)}</td></tr>`;
+    })
+    .join("");
+  const oneTimeBlock = oneTime.length
+    ? `<div style="font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#72868c;margin:4px 0 2px">${plan ? "Or book one time" : "Your options"}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 22px">${oneTimeRows}</table>`
+    : "";
+  return `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:28px 12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #dce7e9">
+<tr><td style="background:${color};padding:24px 26px">${brand}<div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.8);margin-top:18px">Estimate #${escape(estimate.number)}</div><div style="font-size:26px;font-weight:800;line-height:1.2;color:#fff;margin-top:4px">${escape(estimate.title)}</div></td></tr>
+<tr><td style="padding:24px 26px">
+<p style="font-size:16px;line-height:1.6;color:#3f5a61;margin:0 0 20px">Hi ${escape(member.first_name || "there")}, thanks for having us out. Here's your estimate from ${escape(org.name)}. Pick the option you want and approve it online. No account needed.</p>
+${planBlock}${oneTimeBlock}
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><a href="${escape(url)}" style="display:block;background:${color};color:#fff;text-decoration:none;border-radius:12px;padding:16px 20px;font-size:16px;font-weight:800;text-align:center">View and approve your estimate</a></td></tr></table>
+<p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:22px 0 0;text-align:center">${estimate.valid_until ? `Prices are good until ${escape(longDay(estimate.valid_until))}. ` : ""}Questions? Just reply to this email.</p>
+</td></tr></table></td></tr></table></body></html>`;
+}
+
+/**
+ * Tell a one-time customer their tech is on the way, or the job is done:
+ * a text (if they agreed to texts) and an email.
+ */
+export async function deliverJobStatus(admin: Admin, job: any, org: any, member: any, status: "on_the_way" | "completed", techName: string | null) {
+  const onWay = status === "on_the_way";
+  const who = techName || job.technician_name || "Your technician";
+  const message = onWay
+    ? `${who} is on the way for your ${job.title}.`
+    : `Your ${job.title} is done. Thank you for choosing ${org.name}!${job.total > 0 ? " Your invoice will follow." : ""}`;
+  const sms = await textCustomer(admin, org, member, `${org.name}: ${message}`, `job_status:${job.id}:${status}`);
+  let email: any = { skipped: true };
+  if (member.email && member.notification_email !== false)
+    email = await sendEmail(
+      org,
+      member.email,
+      onWay ? `${org.name}: your technician is on the way` : `${org.name}: your job is done`,
+      brandedEmail(org, {
+        tag: onWay ? "ON THE WAY" : "JOB COMPLETE",
+        heading: onWay ? "Your technician is on the way" : "Your job is done",
+        intro: `Hi ${member.first_name || "there"}, ${message}`,
+        boxTitle: job.title,
+        boxLine: [job.properties?.address_line1, job.properties?.city].filter(Boolean).join(", ") || "Your property",
+        button: "",
+        url: "",
+        footer: "Questions? Just reply to this email.",
+      }),
+    );
+  return { sms, email };
+}
+
+/** Text the customer if they opted in (or asked for this text) and the company's texting is live. */
+export async function textCustomer(admin: Admin, org: any, member: any, body: string, key: string, requested: Requested = null) {
   try {
-    return await sendTransactionalSms(admin, org.id, member, `${body} Reply STOP to opt out.`, key);
+    return await sendTransactionalSms(admin, org.id, member, `${body} Reply STOP to opt out.`, key, requested);
   } catch (error) {
     return { skipped: true, reason: error instanceof Error ? error.message : "text_failed" };
   }
@@ -94,7 +178,9 @@ export const smsNote = (sms: any) =>
   sms?.sent
     ? "Text sent."
     : sms?.reason === "consent_required"
-      ? "No text: the customer hasn't agreed to texts."
+      ? "No text: the customer hasn't agreed to texts. If they gave you this number and asked for it by text, tick that box and send again."
+      : sms?.reason === "opted_out"
+        ? "No text: the customer replied STOP to your texts."
       : sms?.reason === "missing_phone"
         ? "No text: no phone number on file."
         : sms?.reason === "messaging_not_active"
@@ -149,16 +235,8 @@ export function estimateFromPrice(estimate: any) {
   return prices.length ? Math.min(...prices) : 0;
 }
 
-export async function deliverEstimate(admin: Admin, estimate: any, org: any, member: any, url: string, how: string) {
+export async function deliverEstimate(admin: Admin, estimate: any, org: any, member: any, url: string, how: string, requested: Requested = null) {
   const out: { email?: any; sms?: any } = {};
-  const options = estimate.options || [];
-  const from = estimateFromPrice(estimate);
-  const plan = options.find((o: any) => o.kind === "plan");
-  const line = [
-    `${options.length} option${options.length === 1 ? "" : "s"}`,
-    from ? `from ${formatMoney(from)}` : "",
-    plan ? `service plan from ${formatMoney(planTotals(plan).monthlyCents)}/month` : "",
-  ].filter(Boolean).join(" · ");
   if (how === "email" || how === "both") {
     if (!member.email) out.email = { ok: false, error: "No email on file." };
     else
@@ -166,20 +244,18 @@ export async function deliverEstimate(admin: Admin, estimate: any, org: any, mem
         org,
         member.email,
         `${org.name}: your estimate #${estimate.number}`,
-        brandedEmail(org, {
-          tag: "ESTIMATE READY",
-          heading: "Your estimate is ready",
-          intro: `Hi ${member.first_name || "there"}, here is your estimate from ${org.name}. Compare the options and approve the one you want. No account or login needed.`,
-          boxTitle: `${estimate.title} · #${estimate.number}`,
-          boxLine: line,
-          button: "View estimate",
-          url,
-          footer: estimate.valid_until ? `Prices are good until ${longDay(estimate.valid_until)}.` : "",
-        }),
+        estimateEmail(org, estimate, member, url),
       );
   }
   if (how === "text" || how === "both")
-    out.sms = await textCustomer(admin, org, member, `${org.name}: Hi ${member.first_name || "there"}, your estimate is ready: ${url}`, `estimate:${estimate.id}:${Date.now()}`);
+    out.sms = await textCustomer(
+      admin,
+      org,
+      member,
+      `${org.name}: Hi ${member.first_name || "there"}, here's your estimate from ${org.name}: ${url}`,
+      `estimate:${estimate.id}:${Date.now()}`,
+      requested,
+    );
   return out;
 }
 
@@ -327,7 +403,7 @@ export async function issueInvoiceLink(admin: Admin, invoice: any, org: any, ori
   return { url: `${appOrigin(org, origin)}/invoice?token=${encodeURIComponent(token)}`, due: (changes.due_date as string) || invoice.due_date };
 }
 
-export async function deliverInvoice(admin: Admin, invoice: any, org: any, member: any, url: string, how: string, due: string | null) {
+export async function deliverInvoice(admin: Admin, invoice: any, org: any, member: any, url: string, how: string, due: string | null, requested: Requested = null) {
   const out: { email?: any; sms?: any } = {};
   const amount = formatMoney(Math.max(0, toCents(invoice.total) - toCents(invoice.amount_paid)));
   if (how === "email" || how === "both") {
@@ -350,7 +426,7 @@ export async function deliverInvoice(admin: Admin, invoice: any, org: any, membe
       );
   }
   if (how === "text" || how === "both")
-    out.sms = await textCustomer(admin, org, member, `${org.name}: Hi ${member.first_name || "there"}, your invoice for ${amount} is ready: ${url}`, `invoice:${invoice.id}:${Date.now()}`);
+    out.sms = await textCustomer(admin, org, member, `${org.name}: Hi ${member.first_name || "there"}, your invoice for ${amount} is ready: ${url}`, `invoice:${invoice.id}:${Date.now()}`, requested);
   return out;
 }
 

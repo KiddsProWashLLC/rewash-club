@@ -157,6 +157,9 @@ export default function TechnicianApp() {
         body: { visit_id: job.id, status, origin: window.location.origin },
       });
       delivery = data?.error || sendError?.message || "";
+    } else if (job.kind === "job" && (status === "on_the_way" || status === "completed")) {
+      const { data, error: sendError } = await db.functions.invoke("sales-send", { body: { action: "job_status", job_id: job.id, status } });
+      delivery = data?.error || sendError?.message || "";
     }
     setWorking(false);
     const what = status === "on_the_way" ? "On my way" : status === "in_progress" ? "Started" : "Completed";

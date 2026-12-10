@@ -484,15 +484,16 @@ export function SendDialog({
 }: {
   title: string;
   customer: any;
-  send: (how: "email" | "text" | "both" | "link") => Promise<{ url?: string; message?: string; error?: string; warning?: boolean }>;
+  send: (how: "email" | "text" | "both" | "link", requested: boolean) => Promise<{ url?: string; message?: string; error?: string; warning?: boolean }>;
   onClose: () => void;
 }) {
   const [how, setHow] = useState<"email" | "text" | "both" | "link">(customer?.phone ? "both" : "email"),
     [busy, setBusy] = useState(false),
+    [requested, setRequested] = useState(false),
     [result, setResult] = useState<{ url?: string; message?: string; error?: string; warning?: boolean } | null>(null);
   const go = async () => {
     setBusy(true);
-    const r = await send(how);
+    const r = await send(how, (how === "text" || how === "both") && requested);
     if (how === "link" && r.url) {
       try {
         await navigator.clipboard.writeText(r.url);
@@ -521,7 +522,7 @@ export function SendDialog({
             <div className="sales-send-options">
               {(
                 [
-                  ["both", "Email and text", "Texts only go to customers who agreed to texts."],
+                  ["both", "Email and text", ""],
                   ["email", "Email only", ""],
                   ["text", "Text only", ""],
                   ["link", "Copy a link", "Send it yourself from your phone."],
@@ -536,6 +537,18 @@ export function SendDialog({
                 </label>
               ))}
             </div>
+            {(how === "text" || how === "both") && (
+              <label className="ds-check sales-requested">
+                <input type="checkbox" checked={requested} onChange={(e) => setRequested(e.target.checked)} />
+                <span>
+                  The customer gave me this number and asked to get this by text
+                  <small>
+                    Lets you text a new customer this one message. Customers who already agreed to texts don&apos;t need it. It ends with &quot;Reply STOP to opt
+                    out&quot; and never goes to anyone who replied STOP.
+                  </small>
+                </span>
+              </label>
+            )}
             <div className="ds-form-actions">
               <button className="ds-btn" onClick={onClose} disabled={busy}>
                 Cancel

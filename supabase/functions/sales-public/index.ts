@@ -62,6 +62,12 @@ Deno.serve(async (req) => {
         member = estimate.members;
 
       if (action === "estimate") {
+        const { data: pref } = await admin
+          .from("customer_communication_preferences")
+          .select("sms_consent_status")
+          .eq("member_id", member.id)
+          .maybeSingle();
+        const digits = String(member.phone || "").replace(/\D/g, "");
         if (estimate.status === "sent") {
           await admin.from("estimates").update({ status: "viewed", viewed_at: new Date().toISOString() }).eq("id", estimate.id);
           await notify(admin, org.id, "estimate_viewed", `${personName(member)} opened estimate #${estimate.number}`, null, "Estimates", member.id, `estimate_viewed:${estimate.id}`);
@@ -69,7 +75,13 @@ Deno.serve(async (req) => {
         }
         return json({
           organization: publicOrg(org),
-          customer: { first_name: member.first_name, last_name: member.last_name },
+          customer: {
+            first_name: member.first_name,
+            last_name: member.last_name,
+            // Only the last 4 digits, for the optional "text me job updates" box.
+            phone_last4: digits.length >= 10 ? digits.slice(-4) : null,
+            sms_status: pref?.sms_consent_status || "unknown",
+          },
           property: estimate.properties || null,
           estimate: {
             number: estimate.number,
@@ -100,6 +112,25 @@ Deno.serve(async (req) => {
           byStaff: false,
           origin: String(body.origin || ""),
         });
+        // Optional, unchecked box on the approval form: texts about this work.
+        const digits = String(member.phone || "").replace(/\D/g, "");
+        if (body.sms_opt_in === true && digits.length >= 10) {
+          const now = new Date().toISOString();
+          await admin.from("customer_communication_preferences").upsert(
+            {
+              member_id: member.id,
+              organization_id: org.id,
+              normalized_phone: `+1${digits.slice(-10)}`,
+              sms_consent_status: "opted_in",
+              consent_source: "estimate_web_form",
+              consent_note: `Optional unchecked SMS box ticked by ${signer} when approving estimate #${estimate.number}.`,
+              consent_captured_at: now,
+              opted_out_at: null,
+              updated_at: now,
+            },
+            { onConflict: "member_id" },
+          );
+        }
         return json(result);
       }
 

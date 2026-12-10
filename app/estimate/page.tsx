@@ -15,7 +15,7 @@ import { applyBrandColors } from "../tenant-brand";
 import { callFunction } from "../payments";
 import {
   FREQUENCIES,
-  formatMoney,
+  formatMoney as moneyWithCents,
   lineCents,
   oneTimeTotals,
   planTotals,
@@ -23,15 +23,26 @@ import {
   type EstimateOption,
 } from "../../supabase/functions/_shared/sales-math.mjs";
 
-const call = (body: Record<string, unknown>) => callFunction<any>("sales-public", body);
+/** "$375" for whole dollars, "$12.50" otherwise. */
+const formatMoney = (cents: number) =>
+  moneyWithCents(cents).replace(/\.00$/, "");
+const call = (body: Record<string, unknown>) =>
+  callFunction<any>("sales-public", body);
 const longDay = (iso?: string | null) =>
-  iso ? new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "";
+  iso
+    ? new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString(
+        "en-US",
+        { month: "long", day: "numeric", year: "numeric" },
+      )
+    : "";
 const today = () => new Date().toLocaleDateString("en-CA");
 const qtyText = (i: any) => {
   const unit = i.unit || "flat";
   if (unit === "flat") return "";
   const q = Number(i.quantity || 1);
-  return unit === "each" ? `${q} × ${formatMoney(Math.round(Number(i.unit_price || 0) * 100))}` : `${q.toLocaleString()} ${UNITS[unit as "sqft"].short}`;
+  return unit === "each"
+    ? `${q} × ${formatMoney(Math.round(Number(i.unit_price || 0) * 100))}`
+    : `${q.toLocaleString()} ${UNITS[unit as "sqft"].short}`;
 };
 
 export default function PublicEstimate() {
@@ -43,13 +54,15 @@ export default function PublicEstimate() {
     [addOns, setAddOns] = useState<Record<string, string[]>>({}),
     [name, setName] = useState(""),
     [agree, setAgree] = useState(false),
+    [smsOptIn, setSmsOptIn] = useState(false),
     [busy, setBusy] = useState(false),
     [done, setDone] = useState<"" | "approved" | "plan" | "declined">(""),
     [declining, setDeclining] = useState(false),
     [reason, setReason] = useState(""),
     [planUrl, setPlanUrl] = useState("");
   useEffect(() => {
-    const value = new URLSearchParams(window.location.search).get("token") || "";
+    const value =
+      new URLSearchParams(window.location.search).get("token") || "";
     setToken(value);
     void (async () => {
       const { data, error } = await call({ action: "estimate", token: value });
@@ -57,9 +70,15 @@ export default function PublicEstimate() {
       else {
         setData(data);
         if (data.organization) applyBrandColors(data.organization);
-        setName(`${data.customer.first_name || ""} ${data.customer.last_name || ""}`.trim());
+        setName(
+          `${data.customer.first_name || ""} ${data.customer.last_name || ""}`.trim(),
+        );
         const options = data.estimate.options || [];
-        setPicked(data.estimate.chosen_option_id || options.find((o: any) => o.recommended)?.id || (options.length === 1 ? options[0].id : ""));
+        setPicked(
+          data.estimate.chosen_option_id ||
+            options.find((o: any) => o.recommended)?.id ||
+            (options.length === 1 ? options[0].id : ""),
+        );
       }
       setLoading(false);
     })();
@@ -67,10 +86,14 @@ export default function PublicEstimate() {
   const est = data?.estimate;
   const options: EstimateOption[] = useMemo(() => est?.options || [], [est]);
   const chosen = options.find((o) => o.id === picked);
-  const open = est && ["sent", "viewed"].includes(est.status) && !(est.valid_until && est.valid_until < today());
+  const open =
+    est &&
+    ["sent", "viewed"].includes(est.status) &&
+    !(est.valid_until && est.valid_until < today());
   const approve = async () => {
     if (!chosen) return setError("Pick an option first.");
-    if (name.trim().length < 2) return setError("Type your full name to approve.");
+    if (name.trim().length < 2)
+      return setError("Type your full name to approve.");
     if (!agree) return setError("Check the box to approve.");
     setBusy(true);
     setError("");
@@ -80,6 +103,7 @@ export default function PublicEstimate() {
       option_id: chosen.id,
       optional_ids: addOns[chosen.id] || [],
       signer_name: name.trim(),
+      sms_opt_in: smsOptIn,
       origin: window.location.origin,
     });
     setBusy(false);
@@ -87,7 +111,10 @@ export default function PublicEstimate() {
     if (result.kind === "plan" && result.agreement_url) {
       setPlanUrl(result.agreement_url);
       setDone("plan");
-      window.setTimeout(() => window.location.assign(result.agreement_url), 1800);
+      window.setTimeout(
+        () => window.location.assign(result.agreement_url),
+        1800,
+      );
     } else setDone("approved");
   };
   const decline = async () => {
@@ -98,11 +125,35 @@ export default function PublicEstimate() {
     if (error) return setError(error);
     setDone("declined");
   };
-  const State = ({ tag, bad, title, copy, children }: { tag?: string; bad?: boolean; title: string; copy?: string; children?: React.ReactNode }) => (
+  const State = ({
+    tag,
+    bad,
+    title,
+    copy,
+    children,
+  }: {
+    tag?: string;
+    bad?: boolean;
+    title: string;
+    copy?: string;
+    children?: React.ReactNode;
+  }) => (
     <main className="ds-auth-state">
       <div className="ds-auth-card">
-        {data?.organization?.logo_url && <img className="ds-auth-logo" src={data.organization.logo_url} alt={data.organization.name} />}
-        {tag && <span className={`ds-auth-tag pa-tag${bad ? " ds-auth-tag-bad" : ""}`}>{tag}</span>}
+        {data?.organization?.logo_url && (
+          <img
+            className="ds-auth-logo"
+            src={data.organization.logo_url}
+            alt={data.organization.name}
+          />
+        )}
+        {tag && (
+          <span
+            className={`ds-auth-tag pa-tag${bad ? " ds-auth-tag-bad" : ""}`}
+          >
+            {tag}
+          </span>
+        )}
         <h2>{title}</h2>
         {copy && <p className="ds-auth-sub">{copy}</p>}
         {children}
@@ -116,13 +167,25 @@ export default function PublicEstimate() {
         <p>Opening your estimate…</p>
       </div>
     );
-  if (error && !data) return <State tag="Link problem" bad title="We could not open this estimate." copy={error} />;
+  if (error && !data)
+    return (
+      <State
+        tag="Link problem"
+        bad
+        title="We could not open this estimate."
+        copy={error}
+      />
+    );
   const o = data.organization,
     c = data.customer,
     p = data.property;
   if (done === "plan")
     return (
-      <State tag="Great choice" title={`Let's set up your plan, ${c.first_name}.`} copy="Next, review your service plan agreement, sign it and add a card. Taking you there now…">
+      <State
+        tag="Great choice"
+        title={`Let's set up your plan, ${c.first_name}.`}
+        copy="Next, review your service plan agreement, sign it and add a card. Taking you there now…"
+      >
         <a className="ds-auth-submit" href={planUrl}>
           Continue to your agreement
         </a>
@@ -144,7 +207,11 @@ export default function PublicEstimate() {
     );
   if (done === "declined")
     return (
-      <State tag="Estimate declined" title={`Thanks for letting us know, ${c.first_name}.`} copy={`${o.name} has been told. If you change your mind, contact them for a new estimate.`} />
+      <State
+        tag="Estimate declined"
+        title={`Thanks for letting us know, ${c.first_name}.`}
+        copy={`${o.name} has been told. If you change your mind, contact them for a new estimate.`}
+      />
     );
   const mark = String(o.name || "")
     .split(/\s+/)
@@ -153,45 +220,93 @@ export default function PublicEstimate() {
     .slice(0, 2)
     .toUpperCase();
   const statusLabel =
-    est.status === "approved" ? "Approved" : est.status === "declined" ? "Declined" : !open ? "Expired" : "Waiting for you";
+    est.status === "approved"
+      ? "Approved"
+      : est.status === "declined"
+        ? "Declined"
+        : !open
+          ? "Expired"
+          : "Waiting for you";
   const oneTime = options.filter((x) => x.kind !== "plan");
+  const plans = options.filter((x) => x.kind === "plan");
   // The plan card compares itself with the lowest one-time quote on this estimate.
   const anchor = oneTime
-    .map((x) => ({ name: x.name, cents: oneTimeTotals(x, est.tax_rate, []).total }))
+    .map((x) => ({
+      name: x.name,
+      cents: oneTimeTotals(x, est.tax_rate, []).total,
+    }))
     .filter((x) => x.cents > 0)
     .sort((a, b) => a.cents - b.cents)[0];
   return (
     <main className="app-shell pa">
       <div className="pa-wrap page">
-        <article className="ds-card mp-doc">
-          <header className="mp-doc-head">
-            <div className="mp-doc-brand">
-              {o.logo_url ? <img src={o.logo_url} alt={o.name} /> : <span className="ds-brand-mark">{mark}</span>}
-              <span>
+        <article className="ds-card mp-doc pe-doc">
+          <header className="pe-hero">
+            <div className="pe-hero-top">
+              <div className="mp-doc-brand pe-brand">
+                {o.logo_url ? (
+                  <img src={o.logo_url} alt={o.name} />
+                ) : (
+                  <span className="ds-brand-mark">{mark}</span>
+                )}
                 <b>{o.name}</b>
-                <small>Estimate #{est.number}</small>
-              </span>
+              </div>
+              <div className="pa-head-actions">
+                <StatusPill
+                  status={
+                    est.status === "approved"
+                      ? "approved"
+                      : est.status === "declined"
+                        ? "declined"
+                        : open
+                          ? "sent"
+                          : "expired"
+                  }
+                  label={statusLabel}
+                />
+                <button
+                  className="ds-btn ds-btn-sm pa-print"
+                  onClick={() => window.print()}
+                >
+                  <Icon name="agreement" size={14} /> Save PDF
+                </button>
+              </div>
             </div>
-            <div className="pa-head-actions">
-              <StatusPill status={est.status === "approved" ? "approved" : est.status === "declined" ? "declined" : open ? "sent" : "expired"} label={statusLabel} />
-              <button className="ds-btn ds-btn-sm pa-print" onClick={() => window.print()}>
-                <Icon name="agreement" size={14} /> Print or save PDF
-              </button>
+            <small className="pe-hero-kicker">Estimate #{est.number}</small>
+            <h1>{est.title}</h1>
+            <div className="pe-hero-meta">
+              <span>
+                <Icon name="user" size={14} /> {c.first_name} {c.last_name}
+              </span>
+              {p?.address_line1 && (
+                <span>
+                  <Icon name="home" size={14} />{" "}
+                  {[p.address_line1, p.city, p.state]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              )}
+              {est.valid_until && (
+                <span>
+                  <Icon name="calendar" size={14} /> Good until{" "}
+                  {longDay(est.valid_until)}
+                </span>
+              )}
             </div>
           </header>
-          <div className="mp-doc-body">
-            <h1>{est.title}</h1>
-            <p className="ds-note">
-              Prepared for {c.first_name} {c.last_name}
-              {p?.address_line1 ? ` · ${[p.address_line1, p.city, p.state].filter(Boolean).join(", ")}` : ""}
-              {est.valid_until ? ` · Good until ${longDay(est.valid_until)}` : ""}
-            </p>
+          <div className="mp-doc-body pe-body">
             {est.message && <p className="pe-message">{est.message}</p>}
-            <section className="mp-doc-section">
-              <h2>{options.length > 1 ? "Choose an option" : "Your estimate"}</h2>
-              <div className="pe-options" role="radiogroup" aria-label="Options">
-                {options.map((opt) =>
-                  opt.kind === "plan" ? (
+            <section
+              className="pe-section"
+              role="radiogroup"
+              aria-label="Options"
+            >
+              {plans.length > 0 && (
+                <>
+                  <h2 className="pe-section-title">
+                    {oneTime.length ? "Our recommendation" : "Your plan"}
+                  </h2>
+                  {plans.map((opt) => (
                     <PlanCard
                       key={opt.id}
                       opt={opt}
@@ -202,29 +317,54 @@ export default function PublicEstimate() {
                       programName={o.program_name}
                       anchor={anchor}
                     />
-                  ) : (
-                    <OneTimeCard
-                      key={opt.id}
-                      opt={opt}
-                      taxRate={est.tax_rate}
-                      picked={picked === opt.id}
-                      pick={() => open && setPicked(opt.id)}
-                      open={open}
-                      chosen={est.chosen_option_id === opt.id}
-                      addOns={est.chosen_option_id === opt.id ? est.chosen_optional : addOns[opt.id] || []}
-                      setAddOns={(ids: string[]) => setAddOns((m) => ({ ...m, [opt.id]: ids }))}
-                    />
-                  ),
-                )}
-              </div>
-              {oneTime.length > 0 && options.some((x) => x.kind === "plan") && (
-                <p className="ds-note pe-compare-note">One-time prices are for a single visit. The service plan covers the services listed all year.</p>
+                  ))}
+                </>
+              )}
+              {oneTime.length > 0 && (
+                <>
+                  <h2 className="pe-section-title">
+                    {plans.length
+                      ? "Or book one time"
+                      : oneTime.length > 1
+                        ? "Choose an option"
+                        : "Your estimate"}
+                    {plans.length > 0 && (
+                      <small>Prices are for a single visit.</small>
+                    )}
+                  </h2>
+                  <div className="pe-options">
+                    {oneTime.map((opt) => (
+                      <OneTimeCard
+                        key={opt.id}
+                        opt={opt}
+                        taxRate={est.tax_rate}
+                        picked={picked === opt.id}
+                        pick={() => open && setPicked(opt.id)}
+                        open={open}
+                        chosen={est.chosen_option_id === opt.id}
+                        addOns={
+                          est.chosen_option_id === opt.id
+                            ? est.chosen_optional
+                            : addOns[opt.id] || []
+                        }
+                        setAddOns={(ids: string[]) =>
+                          setAddOns((m) => ({ ...m, [opt.id]: ids }))
+                        }
+                      />
+                    ))}
+                  </div>
+                </>
               )}
             </section>
           </div>
           {!open ? (
-            <div className={`mp-signed ${est.status === "approved" ? "ok" : "bad"}`}>
-              <Icon name={est.status === "approved" ? "check" : "alert"} size={16} />
+            <div
+              className={`mp-signed ${est.status === "approved" ? "ok" : "bad"}`}
+            >
+              <Icon
+                name={est.status === "approved" ? "check" : "alert"}
+                size={16}
+              />
               <span>
                 {est.status === "approved"
                   ? `You approved this estimate on ${longDay(est.approved_at)}.`
@@ -235,42 +375,90 @@ export default function PublicEstimate() {
             </div>
           ) : (
             <div className="mp-sign">
-              <h2>{chosen ? `Approve: ${chosen.name}` : "Pick an option above"}</h2>
+              <h2>
+                {chosen ? `Approve: ${chosen.name}` : "Pick an option above"}
+              </h2>
               {chosen && (
                 <p className="pe-total-line">
-                  {chosen.kind === "plan"
-                    ? (() => {
-                        const t = planTotals(chosen);
-                        return (
-                          <>
-                            <b>{formatMoney(t.periodCents)}</b> per {FREQUENCIES[t.frequency].label}
-                            {t.prepayMonths ? `. Your first payment is ${formatMoney(t.firstPaymentCents)} (${t.prepayMonths} months), then monthly payments start next month` : t.setup ? ` plus a ${formatMoney(t.setup)} sign-up fee` : ""}. Next you&apos;ll sign the plan agreement and add a card.
-                          </>
-                        );
-                      })()
-                    : (
-                      <>
-                        Total <b>{formatMoney(oneTimeTotals(chosen, est.tax_rate, addOns[chosen.id] || []).total)}</b>. Pay after the work is done.
-                      </>
-                    )}
+                  {chosen.kind === "plan" ? (
+                    (() => {
+                      const t = planTotals(chosen);
+                      return (
+                        <>
+                          <b>{formatMoney(t.periodCents)}</b> per{" "}
+                          {FREQUENCIES[t.frequency].label}
+                          {t.prepayMonths
+                            ? `. Your first payment is ${formatMoney(t.firstPaymentCents)} (${t.prepayMonths} months), then monthly payments start next month`
+                            : t.setup
+                              ? ` plus a ${formatMoney(t.setup)} sign-up fee`
+                              : ""}
+                          . Next you&apos;ll sign the plan agreement and add a
+                          card.
+                        </>
+                      );
+                    })()
+                  ) : (
+                    <>
+                      Total{" "}
+                      <b>
+                        {formatMoney(
+                          oneTimeTotals(
+                            chosen,
+                            est.tax_rate,
+                            addOns[chosen.id] || [],
+                          ).total,
+                        )}
+                      </b>
+                      . Pay after the work is done.
+                    </>
+                  )}
                 </p>
               )}
               <div className="ds-form-grid">
                 <label className="ds-field">
                   Your full name
-                  <input value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+                  <input
+                    value={name}
+                    autoComplete="name"
+                    onChange={(e) => setName(e.target.value)}
+                  />
                 </label>
               </div>
               <label className="ds-check">
-                <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={agree}
+                  onChange={(e) => setAgree(e.target.checked)}
+                />
                 I approve this estimate and the price shown.
               </label>
+              {c.phone_last4 && c.sms_status !== "opted_in" && (
+                <label className="ds-check pe-sms-optin">
+                  <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} />
+                  <span>
+                    Optional: text me updates about this work at the number ending in {c.phone_last4} (on my way, job done, scheduling). Message
+                    frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. Not required to approve.
+                  </span>
+                </label>
+              )}
               {error && <div className="ds-alert-bad">{error}</div>}
               <div className="pa-sign-actions">
-                <button className="ds-btn ds-btn-primary" disabled={busy || !chosen} onClick={approve}>
-                  {busy ? "Saving…" : chosen?.kind === "plan" ? "Choose the plan" : "Approve estimate"}
+                <button
+                  className="ds-btn ds-btn-primary"
+                  disabled={busy || !chosen}
+                  onClick={approve}
+                >
+                  {busy
+                    ? "Saving…"
+                    : chosen?.kind === "plan"
+                      ? "Choose the plan"
+                      : "Approve estimate"}
                 </button>
-                <button className="ds-btn ds-btn-ghost" disabled={busy} onClick={() => setDeclining((v) => !v)}>
+                <button
+                  className="ds-btn ds-btn-ghost"
+                  disabled={busy}
+                  onClick={() => setDeclining((v) => !v)}
+                >
                   Decline
                 </button>
               </div>
@@ -278,10 +466,18 @@ export default function PublicEstimate() {
                 <div className="pa-decline">
                   <label className="ds-field">
                     Anything we should know? (optional)
-                    <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                    <textarea
+                      rows={2}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
                   </label>
                   <div>
-                    <button className="ds-btn ds-btn-danger" disabled={busy} onClick={decline}>
+                    <button
+                      className="ds-btn ds-btn-danger"
+                      disabled={busy}
+                      onClick={decline}
+                    >
                       Decline estimate
                     </button>
                   </div>
@@ -292,14 +488,25 @@ export default function PublicEstimate() {
         </article>
         <footer className="pa-footer">
           <span>{o.name} · Powered by ReWash Club</span>
-          {o.support_email && <a href={`mailto:${o.support_email}`}>Questions? Contact us</a>}
+          {o.support_email && (
+            <a href={`mailto:${o.support_email}`}>Questions? Contact us</a>
+          )}
         </footer>
       </div>
     </main>
   );
 }
 
-function OneTimeCard({ opt, taxRate, picked, pick, open, chosen, addOns, setAddOns }: any) {
+function OneTimeCard({
+  opt,
+  taxRate,
+  picked,
+  pick,
+  open,
+  chosen,
+  addOns,
+  setAddOns,
+}: any) {
   const t = oneTimeTotals(opt, taxRate, addOns);
   const required = (opt.items || []).filter((i: any) => !i.optional);
   const optional = (opt.items || []).filter((i: any) => i.optional);
@@ -310,10 +517,14 @@ function OneTimeCard({ opt, taxRate, picked, pick, open, chosen, addOns, setAddO
       aria-checked={picked}
       tabIndex={open ? 0 : -1}
       onClick={pick}
-      onKeyDown={(e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), pick())}
+      onKeyDown={(e) =>
+        (e.key === " " || e.key === "Enter") && (e.preventDefault(), pick())
+      }
     >
       <div className="pe-option-head">
-        <span className="pe-radio" aria-hidden="true">{picked && <Icon name="check" size={12} />}</span>
+        <span className="pe-radio" aria-hidden="true">
+          {picked && <Icon name="check" size={12} />}
+        </span>
         <div>
           <b>{opt.name}</b>
           {opt.description && <small>{opt.description}</small>}
@@ -325,9 +536,15 @@ function OneTimeCard({ opt, taxRate, picked, pick, open, chosen, addOns, setAddO
           <li key={i.id}>
             <span>
               {i.name}
-              {(qtyText(i) || i.description) && <small className="sales-pre">{[qtyText(i), i.description].filter(Boolean).join(" · ")}</small>}
+              {(qtyText(i) || i.description) && (
+                <small className="sales-pre">
+                  {[qtyText(i), i.description].filter(Boolean).join(" · ")}
+                </small>
+              )}
             </span>
-            <b>{formatMoney(t.lines.find((l: any) => l.id === i.id)?.cents ?? 0)}</b>
+            <b>
+              {formatMoney(t.lines.find((l: any) => l.id === i.id)?.cents ?? 0)}
+            </b>
           </li>
         ))}
       </ul>
@@ -344,7 +561,11 @@ function OneTimeCard({ opt, taxRate, picked, pick, open, chosen, addOns, setAddO
                   checked={on}
                   disabled={!open}
                   onChange={(e) => {
-                    setAddOns(e.target.checked ? [...addOns, i.id] : addOns.filter((x: string) => x !== i.id));
+                    setAddOns(
+                      e.target.checked
+                        ? [...addOns, i.id]
+                        : addOns.filter((x: string) => x !== i.id),
+                    );
                     pick();
                   }}
                 />
@@ -378,13 +599,22 @@ function OneTimeCard({ opt, taxRate, picked, pick, open, chosen, addOns, setAddO
   );
 }
 
-function PlanCard({ opt, picked, pick, open, chosen, programName, anchor }: any) {
+function PlanCard({
+  opt,
+  picked,
+  pick,
+  open,
+  chosen,
+  programName,
+  anchor,
+}: any) {
   const t = planTotals(opt);
   const per = FREQUENCIES[t.frequency].label;
   const size = Number(opt.square_feet) || 0;
-  const yourHome = size ? `A home your size (about ${size.toLocaleString("en-US")} sq ft)` : "A home like yours";
+  const yourHome = size
+    ? `A home your size (about ${size.toLocaleString("en-US")} sq ft)`
+    : "A home like yours";
   const showValue = t.oneTimeYear > t.planYear;
-  const visits = t.lines.reduce((n: number, l: any) => n + l.times, 0);
   return (
     <div
       className={`pe-option pe-plan ${picked ? "is-picked" : ""} ${chosen ? "is-chosen" : ""}`}
@@ -392,10 +622,14 @@ function PlanCard({ opt, picked, pick, open, chosen, programName, anchor }: any)
       aria-checked={picked}
       tabIndex={open ? 0 : -1}
       onClick={pick}
-      onKeyDown={(e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), pick())}
+      onKeyDown={(e) =>
+        (e.key === " " || e.key === "Enter") && (e.preventDefault(), pick())
+      }
     >
       <div className="pe-option-head">
-        <span className="pe-radio" aria-hidden="true">{picked && <Icon name="check" size={12} />}</span>
+        <span className="pe-radio" aria-hidden="true">
+          {picked && <Icon name="check" size={12} />}
+        </span>
         <div>
           <span className="pe-plan-tag">
             <Icon name="sparkle" size={12} /> {programName || "Service plan"}
@@ -405,69 +639,82 @@ function PlanCard({ opt, picked, pick, open, chosen, programName, anchor }: any)
         </div>
         {opt.recommended && <span className="pe-badge">Recommended</span>}
       </div>
-      <div className="pe-plan-price">
-        <b>{formatMoney(t.periodCents)}</b>
-        <span>/{per}</span>
-        {t.prepayMonths > 0 ? (
-          <small>
-            First payment {formatMoney(t.firstPaymentCents)} ({t.prepayMonths} months), then monthly starting next month
-          </small>
-        ) : (
-          t.setup > 0 && <small>+ {formatMoney(t.setup)} sign-up</small>
-        )}
-      </div>
-      {anchor && (
-        <div className="pe-compare">
-          <div>
-            <small>One time</small>
-            <b>{formatMoney(anchor.cents)}</b>
-            <span>{anchor.name}, one visit</span>
-          </div>
-          <em>or</em>
-          <div className="is-plan">
-            <small>On the plan</small>
-            <b>
-              {formatMoney(t.periodCents)}
-              <span>/{per}</span>
-            </b>
-            <span>
-              All {t.lines.length} services below{visits ? `, ${visits} services a year` : ""}
-            </span>
-          </div>
-        </div>
-      )}
-      {showValue && (
-        <div className="pe-value">
-          <p>
-            {t.valueFromSize ? (
-              <>
-                {yourHome} would typically pay <s>{formatMoney(t.oneTimeYear)}</s> a year to book all of this one time.
-              </>
+      <div className="pe-plan-grid">
+        <div className="pe-plan-main">
+          <div className="pe-plan-price">
+            <b>{formatMoney(t.periodCents)}</b>
+            <span>/{per}</span>
+            {t.prepayMonths > 0 ? (
+              <small>
+                First payment {formatMoney(t.firstPaymentCents)} (
+                {t.prepayMonths} months), then monthly starting next month
+              </small>
             ) : (
-              <>
-                Booked one time, all of this would cost <s>{formatMoney(t.oneTimeYear)}</s> a year.
-              </>
-            )}{" "}
-            On the plan it&apos;s {formatMoney(t.planYear)} a year.
-          </p>
-          <div className="pe-savings">
-            <Icon name="gift" size={16} />
-            <span>
-              You save <b>{formatMoney(t.oneTimeYear - t.planYear)} a year</b>
-            </span>
+              t.setup > 0 && <small>+ {formatMoney(t.setup)} sign-up</small>
+            )}
           </div>
+          {anchor && (
+            <div className="pe-compare">
+              <div>
+                <small>One time</small>
+                <b>{formatMoney(anchor.cents)}</b>
+                <span>{anchor.name}, one visit</span>
+              </div>
+              <em>or</em>
+              <div className="is-plan">
+                <small>On the plan</small>
+                <b>
+                  {formatMoney(t.periodCents)}
+                  <span>/{per}</span>
+                </b>
+                <span>
+                  All {t.lines.length} services, all year
+            </span>
+              </div>
+            </div>
+          )}
+          {showValue && (
+            <div className="pe-value">
+              <p>
+                {t.valueFromSize ? (
+                  <>
+                    {yourHome} would typically pay{" "}
+                    <s>{formatMoney(t.oneTimeYear)}</s> a year to book all of
+                    this one time.
+                  </>
+                ) : (
+                  <>
+                    Booked one time, all of this would cost{" "}
+                    <s>{formatMoney(t.oneTimeYear)}</s> a year.
+                  </>
+                )}{" "}
+                On the plan it&apos;s {formatMoney(t.planYear)} a year.
+              </p>
+              <div className="pe-savings">
+                <Icon name="gift" size={16} />
+                <span>
+                  You save{" "}
+                  <b>{formatMoney(t.oneTimeYear - t.planYear)} a year</b>
+                </span>
+              </div>
+            </div>
+          )}
         </div>
-      )}
-      <h3 className="pe-included-head">Everything included</h3>
-      <ul className="pe-included">
-        {t.lines.map((l: any) => (
-          <li key={l.id}>
-            <Icon name="check" size={14} />
-            <span>{l.name}</span>
-            <small>{l.times === 1 ? "once a year" : `${l.times}× a year`}</small>
-          </li>
-        ))}
-      </ul>
+        <div className="pe-plan-side">
+          <h3 className="pe-included-head">Everything included</h3>
+          <ul className="pe-included">
+            {t.lines.map((l: any) => (
+              <li key={l.id}>
+                <Icon name="check" size={14} />
+                <span>{l.name}</span>
+                <small>
+                  {l.times === 1 ? "once a year" : `${l.times}× a year`}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </div>
   );
 }
