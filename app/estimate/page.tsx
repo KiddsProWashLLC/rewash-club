@@ -325,7 +325,7 @@ function OneTimeCard({ opt, taxRate, picked, pick, open, chosen, addOns, setAddO
           <li key={i.id}>
             <span>
               {i.name}
-              {(qtyText(i) || i.description) && <small>{[qtyText(i), i.description].filter(Boolean).join(" · ")}</small>}
+              {(qtyText(i) || i.description) && <small className="sales-pre">{[qtyText(i), i.description].filter(Boolean).join(" · ")}</small>}
             </span>
             <b>{formatMoney(t.lines.find((l: any) => l.id === i.id)?.cents ?? 0)}</b>
           </li>

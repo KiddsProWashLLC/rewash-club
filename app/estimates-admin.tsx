@@ -530,6 +530,7 @@ function EstimateEditor({
                     tier={tier}
                     squareFeet={squareFeet}
                     applySize={() => setOption(o.id, { ...sizePricing(), items: planItems() })}
+                    refreshServices={() => setOption(o.id, { items: planItems() })}
                     change={(changes: Partial<EstimateOption>) => setOption(o.id, changes)}
                     move={(by: number) => move(index, by)}
                     remove={() => set({ options: form.options.filter((x: EstimateOption) => x.id !== o.id) })}
@@ -629,7 +630,7 @@ function EstimateEditor({
   );
 }
 
-function OptionEditor({ option, index, count, taxRate, catalog, settings, change, move, remove, copy, tier, squareFeet, applySize }: any) {
+function OptionEditor({ option, index, count, taxRate, catalog, settings, change, move, remove, copy, tier, squareFeet, applySize, refreshServices }: any) {
   const plan = option.kind === "plan";
   const one = !plan ? oneTimeTotals(option, taxRate, option.items.filter((i: any) => i.optional).map((i: any) => i.id)) : null;
   const base = !plan ? oneTimeTotals(option, taxRate) : null;
@@ -684,13 +685,19 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
           ) : null}
         </div>
       )}
-      {plan && (
-        <p className="ds-note">
-          Plan visits happen once per season (up to 4 a year). Set how many times a year each service is done. The customer sees the services and how often, not a
-          price for each one.
-        </p>
+      {plan ? (
+        <div className="sales-plan-services">
+          <span>
+            <b>Includes your standard plan ({option.items.length} services).</b> The customer sees the services and how often. You set them once in Settings &gt;
+            Price book &gt; What the plan includes.
+          </span>
+          <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={refreshServices}>
+            Refresh from Settings
+          </button>
+        </div>
+      ) : (
+        <ItemsEditor items={option.items} onChange={(items: any) => change({ items })} catalog={catalog} mode="one_time" />
       )}
-      <ItemsEditor items={option.items} onChange={(items: any) => change({ items })} catalog={catalog} mode={plan ? "plan" : "one_time"} />
       {plan ? (
         <>
           <div className="ds-form-grid ds-form-grid-3 sales-plan-fields">
@@ -703,11 +710,7 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
               </select>
             </label>
             <label className="ds-field">
-              Plan discount (%)
-              <input type="number" min="0" max="90" value={option.plan_discount_percent ?? ""} placeholder={String(settings.plan_discount_percent)} onChange={(e) => change({ plan_discount_percent: e.target.value })} />
-            </label>
-            <label className="ds-field">
-              Or set the price ($/{FREQUENCIES[(option.billing_frequency || "monthly") as "monthly"].label})
+              Plan price ($/{FREQUENCIES[(option.billing_frequency || "monthly") as "monthly"].label})
               <input type="number" min="0" step="0.01" value={option.price_override ?? ""} placeholder={(p!.periodCents / 100).toFixed(2)} onChange={(e) => change({ price_override: e.target.value })} />
             </label>
             {(option.billing_frequency || "monthly") === "monthly" && (

@@ -127,7 +127,7 @@ export default function PublicInvoice() {
                       <td>
                         <b>{i.name}</b>
                         {(i.description || (i.unit && i.unit !== "flat")) && (
-                          <span className="ds-cell-sub">
+                          <span className="ds-cell-sub sales-pre">
                             {[i.unit && i.unit !== "flat" ? `${Number(i.quantity || 1).toLocaleString()} ${UNITS[i.unit as "sqft"]?.short || ""}` : "", i.description].filter(Boolean).join(" · ")}
                           </span>
                         )}

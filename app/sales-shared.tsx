@@ -382,8 +382,9 @@ export function ItemsEditor({
                 value={item.name}
                 onChange={(e) => update(item.id, { name: e.target.value })}
               />
-              <input
+              <textarea
                 aria-label="Description"
+                rows={2}
                 className="sales-item-desc"
                 placeholder="Description the customer sees (optional)"
                 value={item.description || ""}

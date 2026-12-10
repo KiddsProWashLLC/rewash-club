@@ -146,7 +146,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
                     <tr key={row.id} className={row.active === false ? "sales-muted" : ""}>
                       <td>
                         <b>{row.name}</b>
-                        <span className="ds-cell-sub">
+                        <span className="ds-cell-sub sales-pre">
                           {[row.category, row.description || "No description", row.taxable ? "Taxable" : "", row.active === false ? "Hidden" : ""]
                             .filter(Boolean)
                             .join(" · ")}
@@ -208,8 +208,13 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
                 <input placeholder="e.g. Driveway cleaning" value={form.name} onChange={(e) => set({ name: e.target.value })} />
               </label>
               <label className="ds-field wide">
-                Short description
-                <input placeholder="What the customer sees" value={form.description} onChange={(e) => set({ description: e.target.value })} />
+                Description
+                <textarea
+                  rows={5}
+                  placeholder="What the customer sees. Press Enter for a new line or paragraph."
+                  value={form.description}
+                  onChange={(e) => set({ description: e.target.value })}
+                />
               </label>
               <label className="ds-field">
                 Category
