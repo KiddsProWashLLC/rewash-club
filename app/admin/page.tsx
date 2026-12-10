@@ -38,6 +38,7 @@ import {
 import { Icon } from "../theme/icons";
 import "../theme/design-system.css";
 import "../theme/auth.css";
+import "../theme/phone.css";
 import { PageHead } from "../theme/ui";
 
 const NAV = [
@@ -79,6 +80,11 @@ const SETTINGS_SECTIONS = new Set([
 export default function AdminPage() {
   const onboardingOpened = useRef(false);
   const { session, loading, callbackError } = useAuthSession();
+  // Reload the company only when the login or its company actually changes.
+  const loginKey = session
+    ? `${session.user.id}:${session.user.app_metadata?.role || ""}:${session.user.app_metadata?.organization_id || ""}`
+    : "";
+  const brandLoadedFor = useRef("");
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [sent, setSent] = useState(false),
@@ -114,7 +120,10 @@ export default function AdminPage() {
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
+    if (!session) brandLoadedFor.current = "";
     if (!session || session.user.app_metadata?.role !== "admin") return;
+    if (brandLoadedFor.current === loginKey) return;
+    brandLoadedFor.current = loginKey;
     setBrandLoading(true);
     void (async () => {
       try {
@@ -171,7 +180,8 @@ export default function AdminPage() {
         setBrandLoading(false);
       }
     })();
-  }, [session]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loginKey]);
   useEffect(() => {
     if (
       brand.id &&
@@ -257,7 +267,9 @@ export default function AdminPage() {
     );
     setMenu(false);
   };
-  if (loading || brandLoading) return <Loading brand={brand} />;
+  // Only cover the screen while the company is loading the first time. Covering
+  // it again later would unmount every open form.
+  if (loading || (brandLoading && !brand.id)) return <Loading brand={brand} />;
   if (!session)
     return (
       <main className="ds-auth">
@@ -629,8 +641,8 @@ export default function AdminPage() {
             <button className="ds-btn" onClick={() => go("Agreements")}>
               Send agreement
             </button>
-            <button className="ds-btn ds-btn-primary" onClick={addMember}>
-              <Icon name="plus" size={16} /> Add member
+            <button className="ds-btn ds-btn-primary" onClick={addMember} aria-label="Add member">
+              <Icon name="plus" size={16} /> <span className="top-label">Add member</span><span className="top-label-short">Member</span>
             </button>
             </>)}
           </div>

@@ -227,6 +227,9 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
   });
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  // A stray tap outside the drawer shouldn't throw away typing.
+  const [startForm] = useState(() => JSON.stringify(form));
+  const dirty = JSON.stringify(form) !== startForm;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
     window.addEventListener("keydown", onKey);
@@ -318,7 +321,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
   void organizationId;
   return (
     <div className="ds-drawer-layer">
-      <button className="ds-modal-backdrop" aria-label="Close customer" onClick={() => !busy && onClose()} />
+      <button className="ds-modal-backdrop" aria-label="Close customer" onClick={() => !busy && !dirty && onClose()} />
       <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="customer-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close customer" onClick={() => !busy && onClose()}>
           <Icon name="close" size={18} />
@@ -355,7 +358,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
               <small className="ds-note">Sets the service plan price on their estimates.</small>
             </label>
           </div>
-          <div className="ds-form-actions">
+          <div className="ds-form-actions ds-sticky-actions">
             <button className="ds-btn ds-btn-primary" disabled={busy} onClick={save}>
               {busy ? "Saving…" : customer ? "Save changes" : "Add customer"}
             </button>

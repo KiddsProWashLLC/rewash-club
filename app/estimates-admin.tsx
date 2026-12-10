@@ -4,7 +4,8 @@
 // of one-time services), plus a service plan option that shows the yearly
 // savings vs booking those services one time. Send it by email/text; the
 // customer approves one option from a private link.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
@@ -69,7 +70,8 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     [needsSql, setNeedsSql] = useState(false),
     [filter, setFilter] = useState<string>("all"),
     [search, setSearch] = useState(""),
-    [editing, setEditing] = useState<any>(null);
+    [editing, setEditing] = useState<any>(null),
+    [editorKey, setEditorKey] = useState(0);
   // A link from another screen opens that exact estimate.
   useOpenTarget("Estimates", !loading, (target) => {
     const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
@@ -97,6 +99,14 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     if (open) {
       sessionStorage.removeItem("rewash:new-estimate-member");
       setEditing({ member_id: open });
+    } else {
+      // Bring back an estimate that was left unsaved (tab reloaded, phone
+      // dropped the page, or you went to another screen and came back).
+      const draft = readDraft(draftKey("estimate", organizationId));
+      if (draft) {
+        setEditing(resumeFrom(draft));
+        showToast("Picked up the estimate you were working on.");
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId]);
@@ -210,6 +220,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
       </section>
       {editing && (
         <EstimateEditor
+          key={editorKey}
           organizationId={organizationId}
           programName={programName}
           initial={editing}
@@ -224,7 +235,10 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
             const fresh = next.find((x: any) => x.id === id);
             if (fresh) setEditing(fresh);
           }}
-          onDuplicate={(copy: any) => setEditing(copy)}
+          onDuplicate={(copy: any) => {
+            setEditing(copy);
+            setEditorKey((k) => k + 1);
+          }}
           onClose={() => {
             setEditing(null);
             void load();
@@ -252,7 +266,8 @@ function EstimateEditor({
   onClose,
 }: any) {
   const locked = ["approved", "declined"].includes(initial.status);
-  const [form, setForm] = useState<any>(() => ({
+  const restored = initial.__draft?.value;
+  const [form, setForm] = useState<any>(() => restored?.form ?? ({
     id: initial.id || "",
     member_id: initial.member_id || "",
     property_id: initial.property_id || "",
@@ -268,12 +283,18 @@ function EstimateEditor({
     [sending, setSending] = useState(false),
     [approveFor, setApproveFor] = useState<string>(""),
     [template, setTemplate] = useState<any>(null),
-    [homeSize, setHomeSize] = useState<string>("");
+    [homeSize, setHomeSize] = useState<string>(restored?.homeSize ?? "");
+  const draft = useFormDraft(locked ? null : draftKey("estimate", organizationId), { form, homeSize }, initial);
+  const keepRestoredSize = useRef(Boolean(restored));
   const customer = customers.find((c: any) => c.id === form.member_id);
   const homeProperty = customer?.properties?.find((x: any) => x.id === form.property_id) || customer?.properties?.[0];
   const savedSize = homeProperty?.square_feet ? String(homeProperty.square_feet) : "";
   // Show the customer's saved home size when they are picked.
   useEffect(() => {
+    if (keepRestoredSize.current) {
+      keepRestoredSize.current = false;
+      return;
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHomeSize(savedSize ? Number(savedSize).toLocaleString("en-US") : "");
   }, [form.member_id, savedSize]);
@@ -287,10 +308,20 @@ function EstimateEditor({
       .then(({ data }) => setTemplate(data || {}));
   }, [organizationId]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && !sending && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && !sending && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, sending, onClose]);
+  });
+  /** Closing on purpose drops the draft; unsaved changes ask first. */
+  const close = (fromBackdrop = false) => {
+    if (busy) return;
+    if (draft.dirty) {
+      if (fromBackdrop) return;
+      if (!window.confirm("Close this estimate? Changes you haven't saved will be lost.")) return;
+    }
+    draft.discard();
+    onClose();
+  };
   const set = (changes: any) => setForm((f: any) => ({ ...f, ...changes }));
   const setOption = (id: string, changes: Partial<EstimateOption>) =>
     set({ options: form.options.map((o: EstimateOption) => (o.id === id ? { ...o, ...changes } : changes.recommended ? { ...o, recommended: false } : o)) });
@@ -410,6 +441,7 @@ function EstimateEditor({
       return "";
     }
     set({ id: data.id });
+    draft.markSaved({ form: { ...form, id: data.id }, homeSize });
     if (!quiet) showToast("Estimate saved.");
     await onSaved(data.id);
     return data.id;
@@ -425,6 +457,7 @@ function EstimateEditor({
     const { error } = await db.from("estimates").delete().eq("id", form.id);
     if (error) return showToast(`It could not be deleted: ${error.message}`);
     showToast("Estimate deleted.");
+    draft.discard();
     onClose();
   };
   const approve = async () => {
@@ -453,9 +486,9 @@ function EstimateEditor({
   const shown = estimateShownStatus({ ...initial, status: form.status }, todayKey());
   return (
     <div className="ds-drawer-layer">
-      <button className="ds-modal-backdrop" aria-label="Close estimate" onClick={() => !busy && onClose()} />
+      <button className="ds-modal-backdrop" aria-label="Close estimate" onClick={() => close(true)} />
       <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="estimate-title">
-        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close estimate" onClick={() => !busy && onClose()}>
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close estimate" onClick={() => close()}>
           <Icon name="close" size={18} />
         </button>
         <div className="ds-drawer-body">
@@ -570,7 +603,7 @@ function EstimateEditor({
               </div>
 
               {problem && form.member_id && <p className="ds-note sales-problem">Before sending: {problem}</p>}
-              <div className="ds-form-actions sales-actions">
+              <div className="ds-form-actions sales-actions ds-sticky-actions">
                 {form.id && (
                   <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={remove} disabled={Boolean(busy)}>
                     Delete
@@ -621,7 +654,9 @@ function EstimateEditor({
           send={async (how) => {
             const { data, error } = await salesCall({ action: "send_estimate", estimate_id: form.id, delivery: how, origin: window.location.origin });
             if (error) return { error };
-            set({ status: form.status === "draft" ? "sent" : form.status });
+            const status = form.status === "draft" ? "sent" : form.status;
+            set({ status });
+            draft.markSaved({ form: { ...form, status }, homeSize });
             return data;
           }}
         />
