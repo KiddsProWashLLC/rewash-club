@@ -25,6 +25,7 @@ import {
   ORG_FIELDS,
   recordInvoicePayment,
   smsNote,
+  deliverJobStatus,
 } from "../_shared/sales.ts";
 
 const STAFF = ["owner", "admin", "staff"];
@@ -157,6 +158,39 @@ Deno.serve(async (req) => {
       if (how !== "link" && out.email && !out.email.ok && !(out.sms as any)?.sent)
         return json({ url: link.url, warning: true, message: `${summary(out, how, invoice.members.email)} Copy the link below and send it yourself.` });
       return json({ url: link.url, message: summary(out, how, invoice.members.email) || "Sent." });
+    }
+
+    // On my way / job done texts and emails for one-time jobs (office staff or the assigned tech).
+    if (action === "job_status") {
+      const status = body.status === "completed" ? "completed" : body.status === "on_the_way" ? "on_the_way" : "";
+      if (!status) return fail("Unknown status.", 400);
+      const { data: job } = await admin
+        .from("jobs")
+        .select(`*,properties(address_line1,city),members!inner(*),organizations!inner(${ORG_FIELDS})`)
+        .eq("id", String(body.job_id || ""))
+        .maybeSingle();
+      if (!job) return fail("Job not found.", 404);
+      const who = await companyUser(admin, req, job.organization_id);
+      if (!who) return fail("Please sign in again.", 401);
+      let techName: string | null = null;
+      if (!STAFF.includes(who.role)) {
+        const { data: tech } = await admin
+          .from("technicians")
+          .select("full_name")
+          .eq("organization_id", job.organization_id)
+          .eq("auth_user_id", who.user.id)
+          .eq("active", true)
+          .maybeSingle();
+        const same = (a: unknown, b: unknown) => String(a || "").trim().toLowerCase() !== "" && String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+        if (!tech || !same(job.technician_name, tech.full_name)) return fail("This job is not assigned to you.", 403);
+        techName = tech.full_name;
+      }
+      const out = await deliverJobStatus(admin, job, job.organizations, job.members, status, techName);
+      const parts = [
+        out.sms?.sent ? "Text sent." : smsNote(out.sms) || "",
+        out.email?.ok ? "Email sent." : out.email?.error ? `Email failed: ${out.email.error}.` : "",
+      ].filter(Boolean);
+      return json({ ...out, message: parts.join(" ") || "Saved. The customer has no email or text on file." });
     }
 
     return fail("Unknown action.", 400);

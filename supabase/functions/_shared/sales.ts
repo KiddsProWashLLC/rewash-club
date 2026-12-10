@@ -79,7 +79,7 @@ export async function sendEmail(org: any, to: string, subject: string, html: str
 /** A simple branded email with one button. */
 export function brandedEmail(org: any, o: { tag: string; heading: string; intro: string; boxTitle: string; boxLine: string; button: string; url: string; footer: string }) {
   const color = escape(org.primary_color || "#0797b4");
-  return `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:34px 16px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:590px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #dce7e9"><tr><td style="height:8px;background:${color}"></td></tr><tr><td style="padding:30px">${org.logo_url ? `<img src="${escape(org.logo_url)}" alt="${escape(org.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:19px;font-weight:800;margin-bottom:24px">${escape(org.name)}</div>`}<div style="font-size:12px;font-weight:800;letter-spacing:.12em;color:${color};margin-bottom:10px">${escape(o.tag)}</div><h1 style="font-size:28px;line-height:1.15;margin:0 0 14px;color:#123e49">${escape(o.heading)}</h1><p style="font-size:16px;line-height:1.6;color:#60777d;margin:0 0 22px">${escape(o.intro)}</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f9;border-radius:14px;margin-bottom:24px"><tr><td style="padding:18px"><b style="display:block;font-size:15px;color:#244f59">${escape(o.boxTitle)}</b><span style="display:block;font-size:13px;color:#72868c;margin-top:6px">${escape(o.boxLine)}</span></td></tr></table><a href="${escape(o.url)}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-size:14px;font-weight:800">${escape(o.button)}</a><p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">${escape(o.footer)}</p></td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:34px 16px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:590px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #dce7e9"><tr><td style="height:8px;background:${color}"></td></tr><tr><td style="padding:30px">${org.logo_url ? `<img src="${escape(org.logo_url)}" alt="${escape(org.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:19px;font-weight:800;margin-bottom:24px">${escape(org.name)}</div>`}<div style="font-size:12px;font-weight:800;letter-spacing:.12em;color:${color};margin-bottom:10px">${escape(o.tag)}</div><h1 style="font-size:28px;line-height:1.15;margin:0 0 14px;color:#123e49">${escape(o.heading)}</h1><p style="font-size:16px;line-height:1.6;color:#60777d;margin:0 0 22px">${escape(o.intro)}</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f9;border-radius:14px;margin-bottom:24px"><tr><td style="padding:18px"><b style="display:block;font-size:15px;color:#244f59">${escape(o.boxTitle)}</b><span style="display:block;font-size:13px;color:#72868c;margin-top:6px">${escape(o.boxLine)}</span></td></tr></table>${o.button ? `<a href="${escape(o.url)}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-size:14px;font-weight:800">${escape(o.button)}</a>` : ""}<p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">${escape(o.footer)}</p></td></tr></table></td></tr></table></body></html>`;
 }
 
 /** Staff confirmed the customer asked for this by text (see sendTransactionalSms). */
@@ -132,6 +132,37 @@ ${planBlock}${oneTimeBlock}
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><a href="${escape(url)}" style="display:block;background:${color};color:#fff;text-decoration:none;border-radius:12px;padding:16px 20px;font-size:16px;font-weight:800;text-align:center">View and approve your estimate</a></td></tr></table>
 <p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:22px 0 0;text-align:center">${estimate.valid_until ? `Prices are good until ${escape(longDay(estimate.valid_until))}. ` : ""}Questions? Just reply to this email.</p>
 </td></tr></table></td></tr></table></body></html>`;
+}
+
+/**
+ * Tell a one-time customer their tech is on the way, or the job is done:
+ * a text (if they agreed to texts) and an email.
+ */
+export async function deliverJobStatus(admin: Admin, job: any, org: any, member: any, status: "on_the_way" | "completed", techName: string | null) {
+  const onWay = status === "on_the_way";
+  const who = techName || job.technician_name || "Your technician";
+  const message = onWay
+    ? `${who} is on the way for your ${job.title}.`
+    : `Your ${job.title} is done. Thank you for choosing ${org.name}!${job.total > 0 ? " Your invoice will follow." : ""}`;
+  const sms = await textCustomer(admin, org, member, `${org.name}: ${message}`, `job_status:${job.id}:${status}`);
+  let email: any = { skipped: true };
+  if (member.email && member.notification_email !== false)
+    email = await sendEmail(
+      org,
+      member.email,
+      onWay ? `${org.name}: your technician is on the way` : `${org.name}: your job is done`,
+      brandedEmail(org, {
+        tag: onWay ? "ON THE WAY" : "JOB COMPLETE",
+        heading: onWay ? "Your technician is on the way" : "Your job is done",
+        intro: `Hi ${member.first_name || "there"}, ${message}`,
+        boxTitle: job.title,
+        boxLine: [job.properties?.address_line1, job.properties?.city].filter(Boolean).join(", ") || "Your property",
+        button: "",
+        url: "",
+        footer: "Questions? Just reply to this email.",
+      }),
+    );
+  return { sms, email };
 }
 
 /** Text the customer if they opted in (or asked for this text) and the company's texting is live. */

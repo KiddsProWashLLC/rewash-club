@@ -31,7 +31,7 @@ function compliantFlow(
 ) {
   const base =
     String(flow || "").trim() ||
-    `Customers opt in using a separate, optional, unchecked SMS consent checkbox presented with the ${company} online service agreement. Consent is not a condition of purchase.`;
+    `Customers opt in using a separate, optional, unchecked SMS consent checkbox presented with the ${company} online service agreement. Customers can also tick a separate, optional, unchecked SMS box when approving a ${company} estimate online. Consent is not a condition of purchase.`;
   const requested = /asked to receive|requested message/i.test(base)
     ? ""
     : `Customers who ask ${company} for a quote may also give their mobile number to staff by phone or in person and ask to receive their estimate or invoice by text; staff record that request before anything is sent, and only that requested message is sent unless the customer opts in separately.`;

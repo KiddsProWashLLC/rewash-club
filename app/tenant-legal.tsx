@@ -130,6 +130,13 @@ export function TenantSmsOptIn({ slug, brand }: { slug: string; brand: any }) {
             It does not sign the customer up for other texts, and nothing is
             sent to a number that replied STOP.
           </p>
+          <p>
+            When approving an estimate online, customers also see a separate,
+            optional, unchecked box: &quot;Text me updates about this work (on
+            my way, job done, scheduling). Message frequency varies. Message and
+            data rates may apply. Reply STOP to opt out, HELP for help. Not
+            required to approve.&quot;
+          </p>
         </section>
       </article>
       <footer className="legal-footer">

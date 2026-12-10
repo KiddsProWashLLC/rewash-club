@@ -242,3 +242,4 @@
 @media (max-width: 340px) {
   .pe-compare { grid-template-columns: 1fr; }
 }
+.pe-sms-optin { align-items: flex-start; font: 400 13px/1.45 var(--ds-font); color: var(--ds-muted); }

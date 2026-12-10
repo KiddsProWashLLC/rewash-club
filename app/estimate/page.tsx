@@ -54,6 +54,7 @@ export default function PublicEstimate() {
     [addOns, setAddOns] = useState<Record<string, string[]>>({}),
     [name, setName] = useState(""),
     [agree, setAgree] = useState(false),
+    [smsOptIn, setSmsOptIn] = useState(false),
     [busy, setBusy] = useState(false),
     [done, setDone] = useState<"" | "approved" | "plan" | "declined">(""),
     [declining, setDeclining] = useState(false),
@@ -102,6 +103,7 @@ export default function PublicEstimate() {
       option_id: chosen.id,
       optional_ids: addOns[chosen.id] || [],
       signer_name: name.trim(),
+      sms_opt_in: smsOptIn,
       origin: window.location.origin,
     });
     setBusy(false);
@@ -430,6 +432,15 @@ export default function PublicEstimate() {
                 />
                 I approve this estimate and the price shown.
               </label>
+              {c.phone_last4 && c.sms_status !== "opted_in" && (
+                <label className="ds-check pe-sms-optin">
+                  <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} />
+                  <span>
+                    Optional: text me updates about this work at the number ending in {c.phone_last4} (on my way, job done, scheduling). Message
+                    frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. Not required to approve.
+                  </span>
+                </label>
+              )}
               {error && <div className="ds-alert-bad">{error}</div>}
               <div className="pa-sign-actions">
                 <button

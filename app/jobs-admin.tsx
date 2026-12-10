@@ -12,6 +12,7 @@ import { formatCareDateTime } from "./local-date-time-input";
 import { isMissed } from "./schedule-helpers";
 import { openReschedule, useScheduleChanged } from "./reschedule";
 import { TechnicianSelect } from "./technicians";
+import { salesCall } from "./sales-shared";
 import { formatMoney, invoiceTotals } from "../supabase/functions/_shared/sales-math.mjs";
 import {
   CustomerPicker,
@@ -264,7 +265,15 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
   const markDone = async () => {
     if (!window.confirm(`Mark "${form.title}" done? ${invoice ? "" : "Its invoice will be drafted from these services."}`)) return;
     const id = await save({ status: "completed" }, true);
-    if (id) showToast("Job marked done. Its invoice is in Invoices.");
+    if (!id) return;
+    const { data } = await salesCall({ action: "job_status", job_id: id, status: "completed" });
+    showToast(`Job marked done. Its invoice is in Invoices.${data?.message ? ` ${data.message}` : ""}`);
+  };
+  const onMyWay = async () => {
+    const id = await save({ status: "on_the_way" }, true);
+    if (!id) return;
+    const { data, error } = await salesCall({ action: "job_status", job_id: id, status: "on_the_way" });
+    showToast(error ? `Marked on the way, but the customer wasn't told: ${error}` : `On the way. ${data?.message || ""}`);
   };
   const cancel = async () => {
     if (!window.confirm(`Cancel "${form.title}"? It comes off the schedule.`)) return;
@@ -310,6 +319,12 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
                 <Icon name="calendar" size={16} />
                 {initial.scheduled_start ? "Reschedule" : "Schedule"}
               </button>
+              {initial.scheduled_start && !["on_the_way", "in_progress"].includes(initial.status) && (
+                <button className="ds-btn" onClick={onMyWay} disabled={Boolean(busy)}>
+                  <Icon name="today" size={16} />
+                  On my way
+                </button>
+              )}
               <button className="ds-btn" onClick={markDone} disabled={Boolean(busy)}>
                 <Icon name="check" size={16} />
                 Mark done
