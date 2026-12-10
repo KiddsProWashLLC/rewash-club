@@ -49,3 +49,7 @@
 .notification-table td b { display: block; font-weight: 600; }
 .notification-check { width: 18px; height: 18px; accent-color: var(--brand); cursor: pointer; }
 .notification-person .ds-field input[aria-invalid="true"] { border-color: var(--ds-bad); }
+
+/* Settings > Customer alerts */
+.reminder-days { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
+.reminder-days .ds-check { white-space: nowrap; }

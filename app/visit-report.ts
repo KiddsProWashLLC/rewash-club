@@ -35,6 +35,7 @@ export async function publishVisitReport(
   if (error) return { error: "Report could not be published." };
   const unfinished = unfinishedServices(visit).length;
   const delivery = await alertMember({
+    event: "report_ready",
     memberId: visit.member_id,
     change: {
       title: visit.report_published_at

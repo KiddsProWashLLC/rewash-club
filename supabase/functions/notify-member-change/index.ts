@@ -10,6 +10,7 @@ import {
   changeKey,
   DUPLICATE_WINDOW_MINUTES,
 } from "../_shared/member-change-message.mjs";
+import { CUSTOMER_EVENTS, customerSettings } from "../_shared/customer-notifications.mjs";
 
 // Texts and emails a member about a change staff made to their service: a
 // visit's date, window, technician or status, a service added, removed or
@@ -48,6 +49,18 @@ Deno.serve(async (req) => {
       return json({ error: "You do not have access to this member." }, 403);
     const organization: any = member.organizations;
 
+    // The company chooses in Settings > Customer alerts which kinds of change
+    // are texted and which are emailed. Unknown or missing events send both.
+    const event = String(input.event || "");
+    const { data: settingsRow } = await admin
+      .from("organization_customer_notification_settings")
+      .select("event_channels")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    const allowed = CUSTOMER_EVENTS.some((e) => e.key === event)
+      ? customerSettings(settingsRow).channels[event]
+      : { sms: true, email: true };
+
     const origin = String(input.origin || "https://app.rewashclub.com").replace(/\/$/, "");
     const portalUrl = `${origin}/portal/${organization.slug}`;
     const copy = buildMemberChangeMessage({
@@ -73,8 +86,8 @@ Deno.serve(async (req) => {
         email: { skipped: true, reason: "duplicate" },
       });
 
-    let sms: unknown;
-    try {
+    let sms: unknown = { skipped: true, reason: "turned_off" };
+    if (allowed.sms) try {
       sms = await sendTransactionalSms(admin, organizationId, member, copy.sms, key);
     } catch (error) {
       sms = { sent: false, error: error instanceof Error ? error.message : "Text could not be sent." };
@@ -82,7 +95,8 @@ Deno.serve(async (req) => {
 
     let email: unknown;
     const resendKey = Deno.env.get("RESEND_API_KEY");
-    if (member.notification_email === false) email = { skipped: true, reason: "member_preference" };
+    if (!allowed.email) email = { skipped: true, reason: "turned_off" };
+    else if (member.notification_email === false) email = { skipped: true, reason: "member_preference" };
     else if (!member.email) email = { skipped: true, reason: "missing_email" };
     else if (!resendKey) email = { skipped: true, reason: "email_not_configured" };
     else {

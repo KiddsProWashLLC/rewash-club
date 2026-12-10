@@ -64,6 +64,7 @@ export default function DeferServiceDialog({
     const target = targets.find((v) => v.id === targetId);
     // defer_visit_service already posts the portal notification.
     const delivery = await alertMember({
+      event: "service_changes",
       memberId: sourceVisit.member_id,
       change: serviceMovedCopy({
         serviceName: service.service_name,

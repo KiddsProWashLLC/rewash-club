@@ -23,6 +23,7 @@ import BusinessInbox from "../business-inbox";
 import CommunicationsSettings from "../communications-settings";
 import ServiceLibrary from "../service-library";
 import NotificationSettings from "../notification-settings";
+import CustomerNotificationSettings from "../customer-notification-settings";
 import PaymentSettings from "../payment-settings";
 import TeamSettings from "../team-settings";
 import TechnicianApp from "../technician-app";
@@ -68,6 +69,7 @@ const SETTINGS_SECTIONS = new Set([
     "Communications",
     "Team",
     "Notifications",
+    "Customer alerts",
     "Payments",
     "Billing",
   ]),
@@ -357,6 +359,8 @@ export default function AdminPage() {
         userId={session.user.id}
         showToast={showToast}
       />
+    ) : settingsPage === "Customer alerts" ? (
+      <CustomerNotificationSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Payments" ? (
       <PaymentSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Billing" ? (
@@ -388,7 +392,8 @@ export default function AdminPage() {
           ["Price Book", "Price book"],
           ["Communications", "Messaging"],
           ["Team", "Team"],
-          ["Notifications", "Notifications"],
+          ["Notifications", "Team alerts"],
+          ["Customer alerts", "Customer alerts"],
           ["Payments", "Payments"],
           ["Billing", "Billing"],
         ].map(([route, label]) => (

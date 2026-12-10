@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { sendTransactionalSms } from "../_shared/messaging.ts";
+import { customerSettings, easternHour } from "../_shared/customer-notifications.mjs";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -68,7 +69,7 @@ Deno.serve(async (req) => {
       return json({ error: "Unauthorized." }, 401);
 
     const today = etDateKey(new Date());
-    const upperBound = new Date(Date.now() + 31 * 86400000).toISOString();
+    const upperBound = new Date(Date.now() + 61 * 86400000).toISOString();
     const { data: visits, error: visitError } = await admin
       .from("visits")
       .select(
@@ -89,15 +90,34 @@ Deno.serve(async (req) => {
     const fromAddress = addressMatch?.[1] || configuredFrom;
     const results: any[] = [];
 
+    // Each company picks its reminder days, channels and send hour in
+    // Settings > Customer alerts. Without that table yet, defaults apply.
+    const settingsByOrg = new Map<string, ReturnType<typeof customerSettings>>();
+    const settingsFor = async (organizationId: string) => {
+      if (!settingsByOrg.has(organizationId)) {
+        const { data } = await admin
+          .from("organization_customer_notification_settings")
+          .select("*")
+          .eq("organization_id", organizationId)
+          .maybeSingle();
+        settingsByOrg.set(organizationId, customerSettings(data));
+      }
+      return settingsByOrg.get(organizationId)!;
+    };
+    const hourNow = easternHour();
+
     for (const visit of visits || []) {
       const days = dayDifference(today, etDateKey(visit.scheduled_start));
-      if (![30, 15, 7, 3, 1, 0].includes(days)) continue;
-
       const member: any = visit.members;
       const organization: any = member.organizations;
+      const settings = await settingsFor(member.organization_id);
+      if (!settings.reminderDays.includes(days)) continue;
+      // Send once, from the company's chosen hour until 9 PM Eastern. With
+      // text and email both off, the member still gets the portal reminder.
+      if (hourNow < settings.reminderHour || hourNow >= 21) continue;
       const { data: existing } = await admin
         .from("visit_reminder_deliveries")
-        .select("id,status,notification_id")
+        .select("*")
         .eq("visit_id", visit.id)
         .eq("reminder_days", days)
         .maybeSingle();
@@ -165,8 +185,10 @@ Deno.serve(async (req) => {
       }
 
       const portalUrl = `https://app.rewashclub.com/portal/${organization.slug}`;
-      let sms: any;
-      try {
+      let sms: any = { skipped: true, reason: "turned_off" };
+      // The job runs hourly; a retry after an email failure must not text again.
+      if (delivery.sms_status === "sent") sms = { sent: true, reason: "already_sent" };
+      else if (settings.reminderSms) try {
         sms = await sendTransactionalSms(admin, member.organization_id, member, `${organization.name}: Hi ${member.first_name}, your ${visit.title} visit is ${timing} on ${visitDate} ET. View details: ${portalUrl} Reply STOP to opt out.`, `visit_reminder:${visit.id}:${days}`);
       } catch (smsError) {
         sms = { sent: false, error: smsError instanceof Error ? smsError.message : "SMS failed." };
@@ -175,13 +197,13 @@ Deno.serve(async (req) => {
         sms_status: sms?.sent ? "sent" : sms?.error ? "failed" : "skipped",
         sms_error: sms?.error || sms?.reason || null,
       });
-      if (member.notification_email === false) {
+      if (member.notification_email === false || !settings.reminderEmail) {
         await admin
           .from("visit_reminder_deliveries")
           .update({ status: sms.sent ? "sent" : "skipped", sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
           .eq("id", delivery.id);
         await recordChannel(admin, delivery.id, { email_status: "skipped" });
-        results.push({ visit_id: visit.id, days, skipped: "email_preference", sms });
+        results.push({ visit_id: visit.id, days, skipped: settings.reminderEmail ? "email_preference" : "email_turned_off", sms });
         continue;
       }
       if (!resendKey) {

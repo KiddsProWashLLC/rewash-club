@@ -120,6 +120,7 @@ export default function TouchupAdminCard({
     const change = touchupChangeCopy(touchup, { ...touchup, ...changes });
     const delivery = change
       ? await alertMember({
+          event: "touchup_updates",
           memberId: touchup.member_id,
           change,
           portal: { kind: "touchup", target_type: "touchup", target_id: touchup.id },

@@ -6,6 +6,7 @@ import { supabase as db } from "./supabase";
 import { careInputToIso, formatCareDateTime } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
 import { publishVisitReport } from "./visit-report";
+import { describeDelivery } from "./member-alert";
 import { MoveDayDialog, openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord } from "./admin-links";
 
@@ -196,7 +197,7 @@ export default function TodayOperations({
       );
     else
       showToast(
-        `${statusLabel(status)} alert sent by text, email, and in the portal.`,
+        `${statusLabel(status)} saved. ${describeDelivery(data?.sms, data?.email)}`,
       );
   };
   const toggleService = async (service: any) => {

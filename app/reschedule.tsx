@@ -91,6 +91,7 @@ export async function saveScheduleChange(kind: ScheduleKind, row: any, next: Dat
     delivery =
       change && notify
         ? await alertMember({
+            event: kind === "touchup" ? "touchup_updates" : "visit_changes",
             memberId: row.member_id,
             change,
             // One-time customers don't use the member portal: text and email only.
