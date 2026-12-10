@@ -20,8 +20,16 @@ export const metadata: Metadata = {
   icons: {
     icon: "/rewash-club-logo.png",
     shortcut: "/rewash-club-logo.png",
-    apple: "/rewash-club-logo.png",
+    apple: "/icons/apple-touch-icon.png",
   },
+  // Add to Home Screen opens full screen, like an app, with no Safari bars.
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "ReWash",
+    statusBarStyle: "default",
+  },
+  formatDetection: { telephone: false },
   openGraph: {
     title: "ReWash Club",
     description: "Service plans, beautifully managed.",
@@ -43,10 +51,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  width: "device-width",
+  // vinext ignores viewportFit, so it rides along in width. Without
+  // viewport-fit=cover iPhones report no safe areas, and the tab bar and
+  // home-screen app can't clear the notch and home bar.
+  width: "device-width, viewport-fit=cover",
   initialScale: 1,
   maximumScale: 5,
   viewportFit: "cover",
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({

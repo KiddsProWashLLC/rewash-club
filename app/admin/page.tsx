@@ -79,6 +79,25 @@ const SETTINGS_SECTIONS = new Set([
   ]),
   ADMIN_PAGE_KEY = "rewash:admin-page";
 
+// Phone tab bar: the screens people open most. Everything else is under More.
+const TABS = [
+  ["Dashboard", "Home", "dashboard"],
+  ["Schedule", "Schedule", "calendar"],
+  ["Inbox", "Inbox", "inbox"],
+  ["Members", "Members", "members"],
+] as const;
+const TAB_ROUTES = new Set<string>(TABS.map(([route]) => route));
+
+// Each screen gets its own address (#members, #price-book …) so the phone's
+// back button and swipe-back move between screens instead of leaving the app.
+const sectionSlug = (name: string) =>
+  name.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
+const SLUG_TO_SECTION = new Map(
+  [...ADMIN_SECTIONS].map((name) => [sectionSlug(name), name]),
+);
+const sectionUrl = (name: string) =>
+  `${window.location.pathname}${window.location.search}${name === "Dashboard" ? "" : `#${sectionSlug(name)}`}`;
+
 export default function AdminPage() {
   const onboardingOpened = useRef(false);
   const { session, loading, callbackError } = useAuthSession();
@@ -94,11 +113,14 @@ export default function AdminPage() {
     [toast, setToast] = useState(""),
     [section, setSection] = useState(() => {
       if (typeof window === "undefined") return "Dashboard";
+      const linked = SLUG_TO_SECTION.get(window.location.hash.slice(1));
+      if (linked) return linked;
       const saved = sessionStorage.getItem(ADMIN_PAGE_KEY);
       return saved && ADMIN_SECTIONS.has(saved) ? saved : "Dashboard";
     }),
     [history, setHistory] = useState<string[]>([]),
     [menu, setMenu] = useState(false),
+    [scrolled, setScrolled] = useState(false),
     [brand, setBrand] = useState<TenantBrand>(FALLBACK_BRAND),
     [brandLoading, setBrandLoading] = useState(false),
     [crm, setCrm] = useState<CrmState | null>(null);
@@ -226,26 +248,69 @@ export default function AdminPage() {
     setToast(message);
     setTimeout(() => setToast(""), 2600);
   };
+  // Where each screen was scrolled to, so going back lands where you left off.
+  const scrollMemory = useRef<Record<string, number>>({});
+  const pendingScroll = useRef<number | null>(null);
+  const sectionRef = useRef(section);
   useEffect(() => {
-    if (window.location.hash === "#schedule") setSection("Schedule");
-    // Back from Stripe's company signup.
-    if (window.location.hash === "#payments") setSection("Payments");
-    // Back from Stripe Checkout or the billing portal.
-    if (window.location.hash === "#billing") setSection("Billing");
+    // Back from Stripe's company signup or Checkout/billing portal, or a link to a screen.
+    // The first screen already came from the address (#payments, #billing …).
+    const linked = SLUG_TO_SECTION.get(window.location.hash.slice(1));
+    const saved = linked || sessionStorage.getItem(ADMIN_PAGE_KEY) || "Dashboard";
+    const current = ADMIN_SECTIONS.has(saved) ? saved : "Dashboard";
+    // Leave sign-in links (#access_token=…) alone; Supabase reads and clears them.
+    const foreignHash = window.location.hash.length > 1 && !linked;
+    window.history.replaceState(
+      { ...(window.history.state || {}), rwSection: current },
+      "",
+      foreignHash ? undefined : sectionUrl(current),
+    );
+    const onPop = (event: PopStateEvent) => {
+      const target = event.state?.rwSection;
+      if (typeof target !== "string" || !ADMIN_SECTIONS.has(target)) return;
+      scrollMemory.current[sectionRef.current] = window.scrollY;
+      setSection(target);
+      setHistory((list) => list.slice(0, -1));
+      pendingScroll.current = scrollMemory.current[target] ?? 0;
+      setMenu(false);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
   useEffect(() => {
+    sectionRef.current = section;
     sessionStorage.setItem(ADMIN_PAGE_KEY, section);
-  }, [section]);
-  const go = (name: string) => {
-    if (name !== section)
-      setHistory((current) => [...current, section].slice(-12));
-    setSection(name);
-    window.history.replaceState(
-      null,
-      "",
-      name === "Schedule" ? "#schedule" : window.location.pathname,
+    // New screen starts at the top; a screen you went back to returns to where
+    // you were once its list has loaded.
+    const target = pendingScroll.current ?? 0;
+    pendingScroll.current = null;
+    window.scrollTo(0, target);
+    if (!target) return;
+    const timers = [120, 350, 800].map((ms) =>
+      setTimeout(() => {
+        if (Math.abs(window.scrollY - target) > 4) window.scrollTo(0, target);
+      }, ms),
     );
+    return () => timers.forEach(clearTimeout);
+  }, [section]);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 40);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  const go = (name: string) => {
     setMenu(false);
+    if (name === section) {
+      // Tapping the screen you're on scrolls back to the top, like a phone app.
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    scrollMemory.current[section] = window.scrollY;
+    pendingScroll.current = 0;
+    setHistory((current) => [...current, section].slice(-12));
+    setSection(name);
+    window.history.pushState({ rwSection: name }, "", sectionUrl(name));
   };
   // Opens Members with the add-member form showing. AdminWorkspace restores an
   // open form from this session key, so a draft in progress is kept as-is.
@@ -259,15 +324,16 @@ export default function AdminPage() {
     } else go("Members");
   };
   const goBack = () => {
+    setMenu(false);
+    // Use the real history so the browser's own back and ours stay in step.
+    if (history.length && window.history.state?.rwSection) {
+      window.history.back();
+      return;
+    }
     const previous = history.at(-1) || "Dashboard";
     setHistory((current) => current.slice(0, -1));
     setSection(previous);
-    window.history.replaceState(
-      null,
-      "",
-      previous === "Schedule" ? "#schedule" : window.location.pathname,
-    );
-    setMenu(false);
+    window.history.replaceState({ rwSection: previous }, "", sectionUrl(previous));
   };
   // Only cover the screen while the company is loading the first time. Covering
   // it again later would unmount every open form.
@@ -543,11 +609,7 @@ export default function AdminPage() {
             .map(([route, label, icon]) => (
               <button
                 key={route}
-                className={
-                  isActive(route)
-                    ? "nav-item active admin-link"
-                    : "nav-item admin-link"
-                }
+                className={`nav-item admin-link${isActive(route) ? " active" : ""}${TAB_ROUTES.has(route) ? " is-tab" : ""}`}
                 aria-current={isActive(route) ? "page" : undefined}
                 onClick={() => go(route)}
               >
@@ -614,7 +676,7 @@ export default function AdminPage() {
         </div>
       </aside>
       <section className="content">
-        <header className="topbar ds-topbar">
+        <header className={`topbar ds-topbar${scrolled ? " is-scrolled" : ""}`}>
           <button
             className="admin-menu-button"
             aria-label="Open admin navigation"
@@ -623,6 +685,11 @@ export default function AdminPage() {
           >
             <Icon name="menu" size={20} />
           </button>
+          {!TAB_ROUTES.has(section) && history.length > 0 && (
+            <button className="ds-phone-back" onClick={goBack} aria-label="Back">
+              <Icon name="back" size={22} />
+            </button>
+          )}
           <div className="mobile-brand">
             {brand.logo_url ? (
               <img src={brand.logo_url} alt="" />
@@ -654,10 +721,36 @@ export default function AdminPage() {
         </header>
         <div className="page">
           {billingBanner}
-          {content}
+          <div className="ds-view" key={section}>
+            {content}
+          </div>
           {!locked && <RescheduleHost organizationId={brand.id} showToast={showToast} />}
         </div>
       </section>
+      {!locked && (
+        <nav className="ds-tabbar" aria-label="Main">
+          {TABS.map(([route, label, icon]) => (
+            <button
+              key={route}
+              className={isActive(route) && !menu ? "active" : undefined}
+              aria-current={isActive(route) ? "page" : undefined}
+              onClick={() => go(route)}
+            >
+              <Icon name={icon} size={22} />
+              <span>{label}</span>
+            </button>
+          ))}
+          <button
+            className={menu || !TAB_ROUTES.has(section) ? "active" : undefined}
+            aria-expanded={menu}
+            aria-label="More screens"
+            onClick={() => setMenu((open) => !open)}
+          >
+            <Icon name="more" size={22} />
+            <span>More</span>
+          </button>
+        </nav>
+      )}
       {toast && (
         <div className="toast" role="status" aria-live="polite">
           <Icon name="check" size={16} />
