@@ -551,6 +551,7 @@ export default function AdminPage() {
         organizationId={brand.id}
         companyName={brand.name}
         showToast={showToast}
+        navigate={go}
       />
     ) : section === "Members" ? (
       <AdminWorkspace
