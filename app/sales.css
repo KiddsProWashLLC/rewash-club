@@ -180,3 +180,9 @@
 .sales-kind { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font: 600 11px/1.5 var(--ds-font); vertical-align: 1px; }
 .sales-kind.is-member { background: var(--brand-50, #e7f4f7); color: var(--brand-700, #0b5f73); }
 .sales-kind.is-customer { background: #fff4e5; color: #8a4b00; }
+
+/* Descriptions keep the line breaks the admin typed */
+.sales-pre { white-space: pre-line; }
+.app-shell .page textarea.sales-item-desc { min-height: 48px; resize: vertical; }
+.sales-plan-services { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border-radius: var(--ds-radius-sm); background: #fff; border: 1px solid var(--ds-line-soft); font: 400 13px/1.45 var(--ds-font); color: var(--ds-ink-2); }
+.sales-plan-services > span { min-width: 0; flex: 1 1 260px; }
