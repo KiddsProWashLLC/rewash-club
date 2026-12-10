@@ -81,6 +81,7 @@ export default function TodayOperations({
     [loading, setLoading] = useState(true),
     [working, setWorking] = useState(false),
     [confirming, setConfirming] = useState(false),
+    [checkAll, setCheckAll] = useState(true),
     [undoing, setUndoing] = useState(false),
     [deferService, setDeferService] = useState<any>(null),
     [photoNote, setPhotoNote] = useState(() => readTodayWork().photoNote || ""),
@@ -230,12 +231,54 @@ export default function TodayOperations({
         : `${service.service_name} reopened.`,
     );
   };
+  // Finishing from an earlier step (forgot On my way / Start work) skips
+  // straight to completed. The skipped steps send nothing, so the member only
+  // gets the "visit complete" alert, never a late "on the way" text.
+  const skipping = Boolean(
+    selected && !["in_progress", "completed", "cancelled"].includes(selected.status),
+  );
   const completeJob = () => {
     if (!selected) return;
     const unfinished = (selected.visit_services || []).filter(
       (service: any) => !service.completed,
     );
-    if (unfinished.length) return setConfirming(true);
+    if (unfinished.length || skipping) {
+      setCheckAll(skipping);
+      return setConfirming(true);
+    }
+    void setStatus("completed");
+  };
+  const finishVisit = async () => {
+    if (!selected) return;
+    setConfirming(false);
+    const unfinished = (selected.visit_services || []).filter(
+      (service: any) => !service.completed,
+    );
+    if (checkAll && unfinished.length) {
+      setWorking(true);
+      const { error } = await db
+        .from("visit_services")
+        .update({ completed: true })
+        .eq("visit_id", selected.id)
+        .eq("completed", false);
+      if (error) {
+        setWorking(false);
+        return showToast("The checklist could not be checked off, so the visit was not finished.");
+      }
+      setVisits((current) =>
+        current.map((visit) =>
+          visit.id === selected.id
+            ? {
+                ...visit,
+                visit_services: visit.visit_services.map((item: any) => ({
+                  ...item,
+                  completed: true,
+                })),
+              }
+            : visit,
+        ),
+      );
+    }
     void setStatus("completed");
   };
   const publishReport = async () => {
@@ -450,6 +493,11 @@ export default function TodayOperations({
                     <Icon name="check" size={16} /> Complete job
                   </button>
                 )}
+                {skipping && (
+                  <button className="ds-btn ds-btn-finish" disabled={working} onClick={completeJob}>
+                    <Icon name="check" size={16} /> Finish visit
+                  </button>
+                )}
                 {selected.status === "completed" && !selected.report_published_at && (
                   <button className="ds-btn ds-btn-primary" disabled={working} onClick={() => void publishReport()}>
                     Publish report to member
@@ -591,15 +639,31 @@ export default function TodayOperations({
         <div className="ds-modal-layer">
           <button className="ds-modal-backdrop" aria-label="Cancel completion" onClick={() => setConfirming(false)} />
           <section className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="unfinished-title">
-            <h2 id="unfinished-title">Some work is still unchecked</h2>
-            <p>Complete this job anyway? These services aren&apos;t checked off:</p>
-            <ul>
-              {selected.visit_services
-                .filter((service: any) => !service.completed)
-                .map((service: any) => (
-                  <li key={service.id}>{service.service_name}</li>
-                ))}
-            </ul>
+            <h2 id="unfinished-title">
+              {skipping ? "Finish this visit now?" : "Some work is still unchecked"}
+            </h2>
+            {skipping && (
+              <p>
+                This skips On my way and Start work. {memberName(selected).split(" ")[0] || "The member"} only gets the
+                &ldquo;visit complete&rdquo; alert, with no late &ldquo;on the way&rdquo; text.
+              </p>
+            )}
+            {(selected.visit_services || []).some((service: any) => !service.completed) && (
+              <>
+                <p>{skipping ? "These services aren\u2019t checked off yet:" : "Complete this job anyway? These services aren\u2019t checked off:"}</p>
+                <ul>
+                  {selected.visit_services
+                    .filter((service: any) => !service.completed)
+                    .map((service: any) => (
+                      <li key={service.id}>{service.service_name}</li>
+                    ))}
+                </ul>
+                <label className="ds-check">
+                  <input type="checkbox" checked={checkAll} onChange={(e) => setCheckAll(e.target.checked)} />
+                  Check them all off as done
+                </label>
+              </>
+            )}
             <div className="ds-form-actions">
               <button className="ds-btn" onClick={() => setConfirming(false)}>
                 Back to checklist
@@ -607,12 +671,9 @@ export default function TodayOperations({
               <button
                 className="ds-btn ds-btn-primary"
                 disabled={working}
-                onClick={() => {
-                  setConfirming(false);
-                  void setStatus("completed");
-                }}
+                onClick={() => void finishVisit()}
               >
-                Complete anyway
+                {skipping ? "Finish visit" : "Complete anyway"}
               </button>
             </div>
           </section>

@@ -66,6 +66,7 @@ export default function TechnicianApp() {
     [sheet, setSheet] = useState<"" | "problem" | "move" | "complete">(""),
     [note, setNote] = useState(""),
     [noteDirty, setNoteDirty] = useState(false),
+    [checkAll, setCheckAll] = useState(true),
     [photoStage, setPhotoStage] = useState("before"),
     [uploading, setUploading] = useState(false);
 
@@ -166,9 +167,35 @@ export default function TechnicianApp() {
     showToast(delivery ? `${what} saved. The customer text/email didn't send, so the office will follow up.` : status === "completed" ? "Job completed. The office has been told." : `${what}. ${nameOf(job).split(" ")[0]} has been told.`);
   };
 
+  // Finish from an earlier step (forgot On my way / Start work). The skipped
+  // steps send nothing, so the customer only gets the "done" alert.
+  const skipping = Boolean(job && !["in_progress", ...CLOSED].includes(job.status));
   const complete = () => {
     if (!job) return;
-    if (job.services.some((s) => !s.completed) || noteDirty) return setSheet("complete");
+    if (job.services.some((s) => !s.completed) || noteDirty || skipping) {
+      setCheckAll(skipping);
+      return setSheet("complete");
+    }
+    void setStatus("completed");
+  };
+  const finish = async () => {
+    if (!job) return;
+    if (noteDirty && !(await saveNote())) return;
+    setSheet("");
+    const open = job.services.filter((s) => !s.completed);
+    if (checkAll && open.length) {
+      if (job.kind === "visit") {
+        setWorking(true);
+        for (const s of open) {
+          const { error } = await db.rpc("care_tech_toggle_service", { p_service_id: s.id, p_completed: true });
+          if (error) {
+            setWorking(false);
+            return showToast(errorText(error));
+          }
+        }
+      }
+      patch({ services: job.services.map((s) => ({ ...s, completed: true })) });
+    }
     void setStatus("completed");
   };
 
@@ -351,6 +378,11 @@ export default function TechnicianApp() {
                         <Icon name="check" size={16} /> Complete job
                       </button>
                     )}
+                    {skipping && (
+                      <button className="ds-btn ds-btn-finish" disabled={working} onClick={complete}>
+                        <Icon name="check" size={16} /> Finish job
+                      </button>
+                    )}
                     {addressOf(job) && (
                       <a className="ds-btn" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addressOf(job))}`} target="_blank" rel="noreferrer">
                         Directions
@@ -502,7 +534,12 @@ export default function TechnicianApp() {
         <div className="ds-modal-layer">
           <button className="ds-modal-backdrop" aria-label="Back to the job" onClick={() => setSheet("")} />
           <section className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="tech-complete-title">
-            <h2 id="tech-complete-title">Complete this job?</h2>
+            <h2 id="tech-complete-title">{skipping ? "Finish this job now?" : "Complete this job?"}</h2>
+            {skipping && (
+              <p>
+                This skips On my way and Start work. {nameOf(job).split(" ")[0]} only gets the &ldquo;job done&rdquo; alert, with no late &ldquo;on my way&rdquo; text.
+              </p>
+            )}
             {job.services.some((s) => !s.completed) && (
               <>
                 <p>These aren&apos;t checked off yet:</p>
@@ -511,6 +548,10 @@ export default function TechnicianApp() {
                     <li key={s.id || s.service_name}>{s.service_name}</li>
                   ))}
                 </ul>
+                <label className="ds-check">
+                  <input type="checkbox" checked={checkAll} onChange={(e) => setCheckAll(e.target.checked)} />
+                  Check them all off as done
+                </label>
               </>
             )}
             {noteDirty && <p>Your note will be saved first.</p>}
@@ -521,13 +562,9 @@ export default function TechnicianApp() {
               <button
                 className="ds-btn ds-btn-primary"
                 disabled={working}
-                onClick={async () => {
-                  if (noteDirty && !(await saveNote())) return;
-                  setSheet("");
-                  void setStatus("completed");
-                }}
+                onClick={() => void finish()}
               >
-                Complete job
+                {skipping ? "Finish job" : "Complete job"}
               </button>
             </div>
           </section>
