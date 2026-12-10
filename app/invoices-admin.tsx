@@ -502,8 +502,14 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
             setSending(false);
             void onSaved(form.id);
           }}
-          send={async (how) => {
-            const { data, error } = await salesCall({ action: "send_invoice", invoice_id: form.id, delivery: how, origin: window.location.origin });
+          send={async (how, requested) => {
+            const { data, error } = await salesCall({
+              action: "send_invoice",
+              invoice_id: form.id,
+              delivery: how,
+              customer_requested_text: requested,
+              origin: window.location.origin,
+            });
             return error ? { error } : data;
           }}
         />

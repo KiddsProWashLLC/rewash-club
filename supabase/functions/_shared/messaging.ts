@@ -139,6 +139,13 @@ export async function sendTransactionalSms(
   member: { id: string; phone?: string | null; first_name?: string | null; last_name?: string | null },
   body: string,
   automationKey: string,
+  /**
+   * Staff confirmed the customer gave this number and asked for this one
+   * message by text (e.g. the estimate they requested). Allows a text to a
+   * customer who hasn't opted in yet, never to one who replied STOP, and
+   * does not opt them in to anything else.
+   */
+  customerRequested?: { actorAuthUserId: string | null; note: string } | null,
 ) {
   const to = normalizePhone(member.phone || "");
   if (!to) return { skipped: true, reason: "missing_phone" };
@@ -147,7 +154,8 @@ export async function sendTransactionalSms(
     admin.from("organization_phone_numbers").select("phone_number").eq("organization_id", organizationId).eq("is_primary", true).eq("status", "active").maybeSingle(),
     admin.from("customer_communication_preferences").select("sms_consent_status").eq("member_id", member.id).maybeSingle(),
   ]);
-  if (preference?.sms_consent_status !== "opted_in") return { skipped: true, reason: "consent_required" };
+  if (preference?.sms_consent_status === "opted_out") return { skipped: true, reason: "opted_out" };
+  if (preference?.sms_consent_status !== "opted_in" && !customerRequested) return { skipped: true, reason: "consent_required" };
   if (!settings?.outbound_enabled || settings.status !== "active" || !settings.messaging_service_sid || !number?.phone_number)
     return { skipped: true, reason: "messaging_not_active" };
   const contactName = `${member.first_name || ""} ${member.last_name || ""}`.trim() || to;
@@ -156,5 +164,14 @@ export async function sendTransactionalSms(
   const provider = await twilioRequest(`/2010-04-01/Accounts/${Deno.env.get("TWILIO_ACCOUNT_SID")}/Messages.json`, { method: "POST", body: new URLSearchParams({ To: to, MessagingServiceSid: settings.messaging_service_sid, Body: body, StatusCallback: `${(Deno.env.get("TWILIO_WEBHOOK_BASE_URL") || `${Deno.env.get("SUPABASE_URL")}/functions/v1`).replace(/\/$/, "")}/twilio-status` }) });
   const { data: message, error } = await admin.from("messages").insert({ organization_id: organizationId, conversation_id: conversation.id, member_id: member.id, sender_type: "staff", body, channel: "sms", direction: "outbound", message_type: "automated", from_phone: number.phone_number, to_phone: to, provider: "twilio", provider_message_sid: provider.sid, provider_status: provider.status || "queued", is_automated: true, automation_key: automationKey, sent_at: new Date().toISOString() }).select().single();
   if (error) throw error;
+  if (customerRequested && preference?.sms_consent_status !== "opted_in")
+    await admin.from("messaging_audit_events").insert({
+      organization_id: organizationId,
+      actor_auth_user_id: customerRequested.actorAuthUserId,
+      event_type: "sms_sent_at_customer_request",
+      target_type: "member",
+      target_id: member.id,
+      metadata: { phone: to, note: customerRequested.note, automation_key: automationKey, message_id: message?.id || null },
+    });
   return { sent: true, message };
 }

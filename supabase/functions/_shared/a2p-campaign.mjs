@@ -32,7 +32,11 @@ function compliantFlow(
   const base =
     String(flow || "").trim() ||
     `Customers opt in using a separate, optional, unchecked SMS consent checkbox presented with the ${company} online service agreement. Consent is not a condition of purchase.`;
+  const requested = /asked to receive|requested message/i.test(base)
+    ? ""
+    : `Customers who ask ${company} for a quote may also give their mobile number to staff by phone or in person and ask to receive their estimate or invoice by text; staff record that request before anything is sent, and only that requested message is sent unless the customer opts in separately.`;
   const disclosures = [
+    requested,
     /message frequency/i.test(base) ? "" : "Message frequency varies.",
     /message and data rates may apply/i.test(base)
       ? ""
@@ -62,6 +66,7 @@ export function buildCampaignPayload({
   const fallback = [
     `${company}: Your service visit is scheduled for [Date] at [Time]. Reply STOP to opt out.`,
     `${company}: Your technician is on the way and should arrive around [Time]. Reply STOP to opt out.`,
+    `${company}: Hi [Name], here's your estimate: [Link] Reply STOP to opt out.`,
   ];
   const samples = (
     settings?.sample_messages?.length ? settings.sample_messages : fallback
@@ -73,14 +78,14 @@ export function buildCampaignPayload({
     a2pBrandRegistrationSid: brandSid,
     messagingServiceSid,
     useCaseCategories: ["ACCOUNT_NOTIFICATION", "CUSTOMER_CARE"],
-    useCaseDescription: `${company} sends opted-in service-plan customers appointment reminders, scheduling changes, technician arrival notifications, work-status updates, service-report links, and replies to customer support requests.`,
+    useCaseDescription: `${company} sends opted-in customers appointment reminders, scheduling changes, technician arrival notifications, work-status updates, service-report links, links to estimates and invoices the customer requested, and replies to customer support requests.`,
     ...Object.fromEntries(
       samples.map((sample, index) => [
         `useCaseSampleMessage${index + 1}`,
         sample,
       ]),
     ),
-    useCaseOptInTypes: ["WEB_FORM"],
+    useCaseOptInTypes: ["WEB_FORM", "VERBAL"],
     useCaseOptInDescription: compliantFlow(
       settings?.opt_in_description,
       company,

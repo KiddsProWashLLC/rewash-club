@@ -102,7 +102,10 @@ Deno.serve(async (req) => {
       if (["approved", "declined"].includes(estimate.status))
         return fail(`This estimate was already ${estimate.status}. Duplicate it to send a new one.`, 409);
       const url = await issueEstimateLink(admin, estimate, estimate.organizations, String(body.origin || ""));
-      const out = how === "link" ? {} : await deliverEstimate(admin, estimate, estimate.organizations, estimate.members, url, how);
+      const requested = body.customer_requested_text
+        ? { actorAuthUserId: who.user.id || null, note: `Staff (${who.user.email || "admin"}) confirmed the customer gave this number and asked for estimate #${estimate.number} by text.` }
+        : null;
+      const out = how === "link" ? {} : await deliverEstimate(admin, estimate, estimate.organizations, estimate.members, url, how, requested);
       if (how !== "link" && out.email && !out.email.ok && !(out.sms as any)?.sent)
         return json({ url, warning: true, message: `${summary(out, how, estimate.members.email)} Copy the link below and send it yourself.` });
       return json({ url, message: summary(out, how, estimate.members.email) || "Sent." });
@@ -147,7 +150,10 @@ Deno.serve(async (req) => {
         .eq("organization_id", invoice.organization_id)
         .maybeSingle();
       const link = await issueInvoiceLink(admin, invoice, invoice.organizations, String(body.origin || ""), settings?.invoice_due_days ?? 7);
-      const out = how === "link" ? {} : await deliverInvoice(admin, invoice, invoice.organizations, invoice.members, link.url, how, link.due);
+      const requested = body.customer_requested_text
+        ? { actorAuthUserId: who.user.id || null, note: `Staff (${who.user.email || "admin"}) confirmed the customer gave this number and asked for invoice #${invoice.number} by text.` }
+        : null;
+      const out = how === "link" ? {} : await deliverInvoice(admin, invoice, invoice.organizations, invoice.members, link.url, how, link.due, requested);
       if (how !== "link" && out.email && !out.email.ok && !(out.sms as any)?.sent)
         return json({ url: link.url, warning: true, message: `${summary(out, how, invoice.members.email)} Copy the link below and send it yourself.` });
       return json({ url: link.url, message: summary(out, how, invoice.members.email) || "Sent." });
