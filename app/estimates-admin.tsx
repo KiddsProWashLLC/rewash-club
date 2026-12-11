@@ -56,13 +56,8 @@ const FILTERS = [
 ] as const;
 
 /** What an estimate is worth for lists: the chosen option, else the lowest one-time option. */
-export function estimateValue(e: any) {
-  if (e.status === "approved" && e.chosen_total != null) return Number(e.chosen_total);
-  const totals = (e.options || [])
-    .filter((o: any) => o.kind !== "plan")
-    .map((o: any) => oneTimeTotals(o, Number(e.tax_rate || 0)).total / 100);
-  return totals.length ? Math.min(...totals) : 0;
-}
+import { estimateValue } from "./one-time-stats";
+export { estimateValue };
 
 export default function EstimatesAdmin({ organizationId, showToast, navigate, programName = "Service Plan" }: Props) {
   const [rows, setRows] = useState<any[]>([]),

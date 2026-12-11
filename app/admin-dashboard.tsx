@@ -1,10 +1,13 @@
 "use client";
+/* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
 import "./admin-dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord } from "./admin-links";
+import { DEFAULT_FEATURES, type BusinessFeatures } from "./business-features";
+import { oneTimeStats } from "./one-time-stats";
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -22,19 +25,36 @@ export default function AdminDashboard({
   organizationId,
   navigate,
   programName = "Service Plan",
+  features = DEFAULT_FEATURES,
 }: {
   organizationId: string;
   navigate: (s: string) => void;
   programName?: string;
   companyName?: string;
+  features?: BusinessFeatures;
 }) {
+  const plans = features.plans,
+    oneTime = features.oneTime;
   const [members, setMembers] = useState<any[]>([]),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
     [agreements, setAgreements] = useState<any[]>([]),
+    [sales, setSales] = useState<{ estimates: any[]; jobs: any[]; invoices: any[] }>({ estimates: [], jobs: [], invoices: [] }),
     [loading, setLoading] = useState(true);
   const load = async () => {
+    // One-time work. Errors (e.g. tables not created yet) just mean no cards.
+    const salesLoad = oneTime
+      ? Promise.all([
+          db.from("estimates").select("id,number,title,status,options,tax_rate,chosen_total,valid_until,sent_at,members(first_name,last_name)").eq("organization_id", organizationId),
+          db
+            .from("jobs")
+            .select("id,number,title,status,scheduled_start,completed_at,total,member_id,members(first_name,last_name),properties(address_line1,city),invoices(id,status)")
+            .eq("organization_id", organizationId)
+            .order("scheduled_start"),
+          db.from("invoices").select("id,number,status,total,amount_paid,due_date,paid_at,member_id,members(first_name,last_name)").eq("organization_id", organizationId),
+        ])
+      : Promise.resolve(null);
     const [m, v, t, msg, ag] = await Promise.all([
       db
         .from("members")
@@ -69,6 +89,8 @@ export default function AdminDashboard({
         )
         .eq("members.organization_id", organizationId),
     ]);
+    const s = await salesLoad;
+    if (s) setSales({ estimates: s[0].data || [], jobs: s[1].data || [], invoices: s[2].data || [] });
     setAgreements(ag.data || []);
     // One-time customers (no plan) are not members.
     setMembers((m.data || []).filter((x: any) => x.customer_type !== "one_time"));
@@ -93,7 +115,8 @@ export default function AdminDashboard({
       clearInterval(timer);
       void db.removeChannel(c);
     };
-  }, [organizationId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organizationId, oneTime]);
   const now = new Date(),
     todayKey = now.toLocaleDateString("en-CA", {
       timeZone: "America/New_York",
@@ -186,7 +209,22 @@ export default function AdminDashboard({
           }))
           .filter((x) => x.missing.length),
       [active, visits],
-    );
+    ),
+    one = oneTimeStats(sales, todayKey, visitDay),
+    // Today's route and upcoming list mix plan visits and one-time jobs.
+    route = [
+      ...(plans ? today.map((v) => ({ kind: "visit" as const, row: v })) : []),
+      ...one.jobsToday.map((j) => ({ kind: "job" as const, row: j })),
+    ].sort((a, b) => String(a.row.scheduled_start).localeCompare(String(b.row.scheduled_start))),
+    missedCount = (plans ? overdue.length : 0) + one.missedJobs.length,
+    soon = [
+      ...(plans ? upcoming.map((v) => ({ kind: "visit" as const, row: v })) : []),
+      ...sales.jobs
+        .filter((j) => j.scheduled_start && new Date(j.scheduled_start) > new Date() && !["completed", "cancelled", "unscheduled"].includes(j.status))
+        .map((j) => ({ kind: "job" as const, row: j })),
+    ]
+      .sort((a, b) => String(a.row.scheduled_start).localeCompare(String(b.row.scheduled_start)))
+      .slice(0, 6);
   if (loading)
     return (
       <div className="admin-dashboard-loading">
@@ -195,9 +233,14 @@ export default function AdminDashboard({
     );
   const name = (x?: { first_name?: string; last_name?: string }) =>
     `${x?.first_name || ""} ${x?.last_name || ""}`.trim() || "Member";
-  const attention = overdue.length + open.length;
+  const attentionCount =
+    missedCount +
+    (plans ? open.length + gaps.length : 0) +
+    (oneTime ? one.overdue.length + one.toInvoice.length + one.unscheduledJobs.length : 0);
+  const attention = missedCount + (plans ? open.length : 0) + (oneTime ? one.overdue.length : 0);
+  const stopWord = plans && !oneTime ? "visit" : oneTime && !plans ? "job" : "stop";
   const summary = [
-    `${today.length} ${today.length === 1 ? "visit" : "visits"} on today's route`,
+    `${route.length} ${route.length === 1 ? stopWord : `${stopWord}s`} on today's route`,
     attention
       ? `${attention} ${attention === 1 ? "thing needs" : "things need"} you`
       : "nothing overdue",
@@ -221,86 +264,136 @@ export default function AdminDashboard({
       <div className="ds-kpis">
         <Kpi
           icon="today"
-          label="Today's visits"
-          value={today.length}
-          copy={today.length ? "On today's route" : "Nothing scheduled"}
+          label={plans && !oneTime ? "Today's visits" : oneTime && !plans ? "Today's jobs" : "Today's stops"}
+          value={route.length}
+          copy={route.length ? "On today's route" : "Nothing scheduled"}
           click={() => navigate("Today")}
         />
         <Kpi
           icon="alert"
-          label="Missed visits"
-          value={overdue.length}
-          copy={overdue.length ? "Need rescheduling" : "All caught up"}
-          tone={overdue.length ? "bad" : "ok"}
+          label={plans && !oneTime ? "Missed visits" : "Missed"}
+          value={missedCount}
+          copy={missedCount ? "Need rescheduling" : "All caught up"}
+          tone={missedCount ? "bad" : "ok"}
           click={() => navigate("Schedule")}
         />
-        <Kpi
-          icon="wrench"
-          label="Open touch-ups"
-          value={open.length}
-          copy={`${open.filter((x) => x.status === "received").length} new`}
-          click={() => navigate("Operations")}
-        />
+        {plans && (
+          <Kpi
+            icon="wrench"
+            label="Open touch-ups"
+            value={open.length}
+            copy={`${open.filter((x) => x.status === "received").length} new`}
+            click={() => navigate("Operations")}
+          />
+        )}
         <Kpi
           icon="inbox"
           label="Unread messages"
           value={messages.length}
           copy={messages.length ? "Portal messages to answer" : "Inbox clear"}
-          click={() => navigate("Operations")}
+          click={() => navigate("Inbox")}
         />
-        <Kpi
-          icon="members"
-          label="Total members"
-          value={members.length}
-          copy={`${active.length} active`}
-          click={() => navigate("Members")}
-        />
-        <Kpi
-          icon="agreement"
-          label="Agreements out"
-          value={awaiting.length}
-          copy={`${acceptedThisMonth} accepted this month`}
-          click={() => navigate("Agreements")}
-        />
-        <Kpi
-          icon="sparkle"
-          label="Monthly recurring"
-          value={money(mrr)}
-          copy={`${money(mrr * 12)} a year`}
-          click={() => navigate("Agreements")}
-        />
-        <Kpi
-          icon="check"
-          label="Visits done"
-          value={completedThisMonth}
-          copy="Completed this month"
-          click={() => navigate("Visits")}
-        />
+        {plans && (
+          <>
+            <Kpi
+              icon="members"
+              label="Total members"
+              value={members.length}
+              copy={`${active.length} active`}
+              click={() => navigate("Members")}
+            />
+            <Kpi
+              icon="agreement"
+              label="Agreements out"
+              value={awaiting.length}
+              copy={`${acceptedThisMonth} accepted this month`}
+              click={() => navigate("Agreements")}
+            />
+            <Kpi
+              icon="sparkle"
+              label="Monthly recurring"
+              value={money(mrr)}
+              copy={`${money(mrr * 12)} a year`}
+              click={() => navigate("Agreements")}
+            />
+            <Kpi
+              icon="check"
+              label="Visits done"
+              value={completedThisMonth}
+              copy="Completed this month"
+              click={() => navigate("Visits")}
+            />
+          </>
+        )}
+        {oneTime && (
+          <>
+            <Kpi
+              icon="receipt"
+              label="One-time revenue"
+              value={money(one.revenueMonth)}
+              copy="Invoices paid this month"
+              click={() => navigate("Invoices")}
+            />
+            <Kpi
+              icon="briefcase"
+              label="Jobs done"
+              value={one.jobsDoneMonth.length}
+              copy={one.averageTicket ? `${money(one.averageTicket)} average job` : "Completed this month"}
+              click={() => navigate("Jobs")}
+            />
+            <Kpi
+              icon="clipboard"
+              label="Open estimates"
+              value={one.openEstimates.length}
+              copy={`${money(one.openEstimateValue)} waiting on customers`}
+              click={() => navigate("Estimates")}
+            />
+            <Kpi
+              icon="alert"
+              label="Unpaid invoices"
+              value={money(one.unpaidTotal)}
+              copy={one.overdue.length ? `${one.overdue.length} overdue` : `${one.unpaid.length} open`}
+              tone={one.overdue.length ? "bad" : undefined}
+              click={() => navigate("Invoices")}
+            />
+            {!plans && (
+              <Kpi
+                icon="calendar"
+                label="Jobs to schedule"
+                value={one.unscheduledJobs.length}
+                copy={one.toInvoice.length ? `${one.toInvoice.length} done, not billed` : "Approved, no date yet"}
+                tone={one.toInvoice.length ? "bad" : undefined}
+                click={() => navigate("Jobs")}
+              />
+            )}
+          </>
+        )}
       </div>
       <div className="ds-columns">
         <div className="ds-col-main">
           <Panel
             title={`Today's route`}
-            badge={`${today.length} ${today.length === 1 ? "stop" : "stops"}`}
+            badge={`${route.length} ${route.length === 1 ? "stop" : "stops"}`}
             action="Open Today"
             click={() => navigate("Today")}
-            empty="No visits on the route today."
+            empty="Nothing on the route today."
           >
-            {today.map((v) => (
-              <div className="ds-route-row" key={v.id}>
+            {route.map(({ kind, row: v }) => (
+              <div className="ds-route-row" key={`${kind}-${v.id}`}>
                 <div className="ds-route-time">
                   <b>{clock(v.scheduled_start)}</b>
                 </div>
                 <div className="ds-route-body">
                   <b>
                     {name(v.members)} <span>· {v.title}</span>
+                    {kind === "job" && plans && <span className="ds-pill ds-pill-idle ds-route-kind">One-time</span>}
                   </b>
                   <small>
                     {[v.properties?.address_line1, v.properties?.city]
                       .filter(Boolean)
                       .join(", ") || "Property"}
                   </small>
-                  {!!v.visit_services?.length && (
+                  {kind === "visit" && !!v.visit_services?.length && (
                     <div className="ds-chips">
                       {[...v.visit_services]
                         .sort(
@@ -321,19 +414,19 @@ export default function AdminDashboard({
             ))}
           </Panel>
           <Panel
-            title="Upcoming visits"
+            title={plans && !oneTime ? "Upcoming visits" : oneTime && !plans ? "Upcoming jobs" : "Coming up"}
             action="Open schedule"
             click={() => navigate("Schedule")}
             empty="Nothing booked yet."
           >
-            {upcoming.map((v) => (
+            {soon.map(({ kind, row: v }) => (
               <Row
-                key={v.id}
+                key={`${kind}-${v.id}`}
                 lead={day(v.scheduled_start)}
                 title={name(v.members)}
-                copy={`Q${v.quarter} · ${v.title}`}
+                copy={kind === "visit" ? `Q${v.quarter} · ${v.title}` : `${plans ? "One-time · " : ""}${v.title}`}
                 status={v.status}
-                act={["Reschedule", () => openReschedule({ kind: "visit", id: v.id })]}
+                act={["Reschedule", () => openReschedule({ kind, id: v.id })]}
               />
             ))}
           </Panel>
@@ -342,9 +435,45 @@ export default function AdminDashboard({
           <Panel
             title="Needs attention"
             empty="Nothing needs you right now."
-            count={overdue.length + open.length + gaps.length}
+            count={attentionCount}
           >
-            {overdue.slice(0, 4).map((v) => (
+            {one.missedJobs.slice(0, 4).map((j) => (
+              <Row
+                key={`job-${j.id}`}
+                tag={["Missed", "bad"]}
+                title={name(j.members)}
+                copy={`${j.title} was due ${day(j.scheduled_start)}`}
+                act={["Reschedule", () => openReschedule({ kind: "job", id: j.id })]}
+              />
+            ))}
+            {one.overdue.slice(0, 3).map((i) => (
+              <Row
+                key={`inv-${i.id}`}
+                tag={["Overdue", "bad"]}
+                title={name(i.members)}
+                copy={`Invoice #${i.number ?? ""} was due ${day(`${i.due_date}T12:00:00`)}`}
+                act={["Open", () => openRecord(navigate, { section: "Invoices", recordId: i.id })]}
+              />
+            ))}
+            {one.toInvoice.slice(0, 3).map((j) => (
+              <Row
+                key={`bill-${j.id}`}
+                tag={["Bill it", "warn"]}
+                title={name(j.members)}
+                copy={`${j.title} is done but has no invoice`}
+                act={["Open", () => openRecord(navigate, { section: "Jobs", recordId: j.id })]}
+              />
+            ))}
+            {one.unscheduledJobs.slice(0, 3).map((j) => (
+              <Row
+                key={`unsched-${j.id}`}
+                tag={["Needs a date", "warn"]}
+                title={name(j.members)}
+                copy={j.title}
+                act={["Schedule", () => openReschedule({ kind: "job", id: j.id })]}
+              />
+            ))}
+            {plans && overdue.slice(0, 4).map((v) => (
               <Row
                 key={v.id}
                 tag={["Missed", "bad"]}
@@ -353,7 +482,7 @@ export default function AdminDashboard({
                 act={["Reschedule", () => openReschedule({ kind: "visit", id: v.id })]}
               />
             ))}
-            {open.slice(0, 4).map((t) => (
+            {plans && open.slice(0, 4).map((t) => (
               <Row
                 key={t.id}
                 tag={["Touch-up", "info"]}
@@ -366,7 +495,7 @@ export default function AdminDashboard({
                 }
               />
             ))}
-            {gaps.slice(0, 3).map((x) => (
+            {plans && gaps.slice(0, 3).map((x) => (
               <Row
                 key={x.member.id}
                 tag={["Plan gap", "warn"]}
@@ -398,6 +527,7 @@ export default function AdminDashboard({
               </div>
             ))}
           </Panel>
+          {plans && (
           <Panel
             title="Home health"
             badge={needsHealth.length ? `${needsHealth.length} to do` : undefined}
@@ -413,6 +543,7 @@ export default function AdminDashboard({
               />
             ))}
           </Panel>
+          )}
         </div>
       </div>
     </section>
