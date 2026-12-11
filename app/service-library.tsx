@@ -366,6 +366,8 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
           auto_send_invoices: false,
           estimate_message: "",
           invoice_message: "",
+          estimate_terms: "",
+          invoice_terms: "",
           ...(data || {}),
         });
       });
@@ -374,8 +376,13 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
   const set = (k: string, v: unknown) => setForm((f: any) => ({ ...f, [k]: v }));
   const save = async () => {
     setSaving(true);
-    const { error } = await db.from("organization_sales_settings").upsert(
+    const terms = {
+      estimate_terms: String(form.estimate_terms || "").trim() || null,
+      invoice_terms: String(form.invoice_terms || "").trim() || null,
+    };
+    const upsert = (extra: Record<string, unknown>) => db.from("organization_sales_settings").upsert(
       {
+        ...extra,
         organization_id: organizationId,
         plan_discount_percent: Math.min(90, Math.max(0, Number(form.plan_discount_percent) || 0)),
         plan_billing_frequency: form.plan_billing_frequency,
@@ -389,9 +396,19 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
       },
       { onConflict: "organization_id" },
     );
+    let { error } = await upsert(terms);
+    let termsMissing = false;
+    if (error && /terms/.test(error.message || "")) {
+      termsMissing = true;
+      ({ error } = await upsert({}));
+    }
     setSaving(false);
     if (error) return showToast(`Settings could not be saved: ${error.message}`);
-    showToast("Estimate and invoice settings saved.");
+    showToast(
+      termsMissing
+        ? "Saved, but default terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql)."
+        : "Estimate and invoice settings saved.",
+    );
   };
   const example = 1800 * (1 - (Number(form.plan_discount_percent) || 0) / 100);
   return (
@@ -444,6 +461,26 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
           <label className="ds-field wide">
             Note on every invoice
             <textarea rows={2} placeholder="e.g. Thank you for your business!" value={form.invoice_message || ""} onChange={(e) => set("invoice_message", e.target.value)} />
+          </label>
+          <label className="ds-field wide">
+            Terms on every estimate
+            <textarea
+              rows={5}
+              placeholder="e.g. Prices are good for 30 days. We are not responsible for pre-existing damage. Rust and red clay stains may not come off."
+              value={form.estimate_terms || ""}
+              onChange={(e) => set("estimate_terms", e.target.value)}
+            />
+            <small>Shown at the bottom of each estimate. You can change them on any one estimate.</small>
+          </label>
+          <label className="ds-field wide">
+            Terms on every invoice
+            <textarea
+              rows={5}
+              placeholder="e.g. Payment is due within 7 days. A $35 fee applies to returned checks."
+              value={form.invoice_terms || ""}
+              onChange={(e) => set("invoice_terms", e.target.value)}
+            />
+            <small>Shown at the bottom of each invoice. You can change them on any one invoice.</small>
           </label>
         </div>
         <div className="ds-form-actions">

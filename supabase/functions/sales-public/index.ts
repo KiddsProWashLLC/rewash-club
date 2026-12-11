@@ -33,6 +33,40 @@ const publicOrg = (o: any) => ({
   support_email: o.support_email,
 });
 
+/**
+ * True when the person opening the link is signed in as this company's staff
+ * (or a platform owner): their views and previews never count as the
+ * customer's "Viewed".
+ */
+async function isStaffViewer(admin: any, req: Request, organizationId: string) {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || token === Deno.env.get("SUPABASE_ANON_KEY")) return false;
+  try {
+    const { data } = await admin.auth.getUser(token);
+    const user = data?.user;
+    if (!user) return false;
+    if (user.app_metadata?.platform_role === "owner") return true;
+    const { data: staff } = await admin
+      .from("organization_users")
+      .select("role")
+      .eq("auth_user_id", user.id)
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    if (staff) return true;
+    const { data: tech } = await admin.from("technicians").select("id").eq("auth_user_id", user.id).eq("organization_id", organizationId).maybeSingle();
+    return Boolean(tech);
+  } catch {
+    return false;
+  }
+}
+
+/** A document's terms: its own, or the company default when it has none set. */
+async function termsFor(admin: any, organizationId: string, own: unknown, key: "estimate_terms" | "invoice_terms") {
+  if (typeof own === "string") return own.trim() || null;
+  const { data } = await admin.from("organization_sales_settings").select("*").eq("organization_id", organizationId).maybeSingle();
+  return String(data?.[key] || "").trim() || null;
+}
+
 async function findByToken(admin: any, table: "estimates" | "invoices", token: string) {
   if (!token || token.length < 40) return null;
   const { data } = await admin
@@ -68,7 +102,7 @@ Deno.serve(async (req) => {
           .eq("member_id", member.id)
           .maybeSingle();
         const digits = String(member.phone || "").replace(/\D/g, "");
-        if (estimate.status === "sent") {
+        if (estimate.status === "sent" && !(await isStaffViewer(admin, req, org.id))) {
           await admin.from("estimates").update({ status: "viewed", viewed_at: new Date().toISOString() }).eq("id", estimate.id);
           await notify(admin, org.id, "estimate_viewed", `${personName(member)} opened estimate #${estimate.number}`, null, "Estimates", member.id, `estimate_viewed:${estimate.id}`);
           estimate.status = "viewed";
@@ -90,6 +124,7 @@ Deno.serve(async (req) => {
             options: estimate.options || [],
             tax_rate: Number(estimate.tax_rate || 0),
             message: estimate.message,
+            terms: await termsFor(admin, org.id, estimate.terms, "estimate_terms"),
             valid_until: estimate.valid_until,
             sent_at: estimate.sent_at,
             approved_at: estimate.approved_at,
@@ -161,7 +196,7 @@ Deno.serve(async (req) => {
       const account = stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
 
       if (action === "invoice") {
-        if (invoice.status === "sent") {
+        if (invoice.status === "sent" && !(await isStaffViewer(admin, req, org.id))) {
           await admin.from("invoices").update({ status: "viewed", viewed_at: new Date().toISOString() }).eq("id", invoice.id);
           invoice.status = "viewed";
         }
@@ -182,6 +217,7 @@ Deno.serve(async (req) => {
             issued_on: invoice.issued_on,
             due_date: invoice.due_date,
             message: invoice.message,
+            terms: await termsFor(admin, org.id, invoice.terms, "invoice_terms"),
             paid_at: invoice.paid_at,
             paid_method: invoice.paid_method,
           },
