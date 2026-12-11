@@ -46,10 +46,24 @@ const SECURITY_HEADERS: Record<string, string> = {
     "geolocation=(), microphone=(), payment=(), usb=(), interest-cohort=()",
 };
 
-function withSecurityHeaders(response: Response): Response {
+// The public quote request form (/quote/<company>) is meant to be embedded
+// on the company's own website, so any site may frame it.
+const EMBEDDABLE = /^\/quote\/[^/]+\/?$/;
+
+function withSecurityHeaders(response: Response, pathname = ""): Response {
   const secured = new Response(response.body, response);
-  for (const [name, value] of Object.entries(SECURITY_HEADERS))
+  const embeddable = EMBEDDABLE.test(pathname);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (embeddable && name === "X-Frame-Options") {
+      secured.headers.delete(name);
+      continue;
+    }
+    if (embeddable && name === "Content-Security-Policy") {
+      secured.headers.set(name, "frame-ancestors *");
+      continue;
+    }
     if (!secured.headers.has(name)) secured.headers.set(name, value);
+  }
   return secured;
 }
 
@@ -87,7 +101,7 @@ const worker = {
     env: Env,
     ctx: ExecutionContext,
   ): Promise<Response> {
-    return withSecurityHeaders(await route(request, env, ctx));
+    return withSecurityHeaders(await route(request, env, ctx), new URL(request.url).pathname);
   },
 };
 
