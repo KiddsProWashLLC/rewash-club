@@ -11,7 +11,9 @@ import EstimatesAdmin from "../estimates-admin";
 import JobsAdmin from "../jobs-admin";
 import CustomersAdmin from "../customers-admin";
 import InvoicesAdmin from "../invoices-admin";
+import UpcomingPayments from "../upcoming-payments";
 import VisitsAdmin from "../visits-admin";
+import PlansAdmin from "../plans-admin";
 import OperationsAdmin from "../operations-admin";
 import AgreementsAdmin from "../agreements-admin";
 import WorkspaceSettings from "../workspace-settings";
@@ -30,6 +32,8 @@ import TechnicianApp from "../technician-app";
 import CrmBillingSettings, { loadCrmState, type CrmState } from "../crm-billing-settings";
 import AdminNotificationBell from "../admin-notification-bell";
 import { RescheduleHost } from "../reschedule";
+import { sectionSlug } from "../admin-links";
+import { useIsNativeApp } from "../native-app";
 import {
   FALLBACK_BRAND,
   initials,
@@ -37,33 +41,32 @@ import {
   type TenantBrand,
 } from "../tenant-brand";
 import { Icon } from "../theme/icons";
+import QuickCreate from "../quick-create";
 import "../theme/design-system.css";
 import "../theme/auth.css";
 import "../theme/phone.css";
+import "../theme/touch.css";
 import { PageHead } from "../theme/ui";
+import FeatureSettings from "../feature-settings";
+import {
+  DEFAULT_FEATURES,
+  NAV_ITEMS,
+  featuresFrom,
+  menuFor,
+  screenAvailable,
+  tabsFor,
+  type BusinessFeatures,
+} from "../business-features";
+import { useTopSubpage } from "../nav-stack";
 
-const NAV = [
-  ["Getting Started", "Getting started", "start", "Workspace"],
-  ["Dashboard", "Dashboard", "dashboard", "Workspace"],
-  ["CEO", "CEO dashboard", "chart", "Workspace"],
-  ["Today", "Today", "today", "Workspace"],
-  ["Schedule", "Schedule", "calendar", "Workspace"],
-  ["Inbox", "Inbox", "inbox", "Workspace"],
-  ["Members", "Members", "members", "Customers"],
-  ["Agreements", "Agreements", "agreement", "Customers"],
-  ["Visits", "Visits & services", "drop", "Customers"],
-  ["Customers", "Customers", "user", "One-time work"],
-  ["Estimates", "Estimates", "clipboard", "One-time work"],
-  ["Jobs", "One-time jobs", "briefcase", "One-time work"],
-  ["Invoices", "Invoices", "receipt", "One-time work"],
-  ["Operations", "Touch-ups", "wrench", "Operations"],
-  ["Home Health", "Home health", "heart", "Operations"],
-  ["Settings", "Settings", "settings", "Account"],
-];
+// The menu lives in business-features.ts: which screens show depends on
+// whether the company sells service plans, one-time jobs or both.
+const NAV = NAV_ITEMS;
 
 const SETTINGS_SECTIONS = new Set([
     "Settings",
     "Workspace",
+    "Menu",
     "Templates",
     "Price Book",
     "Communications",
@@ -74,10 +77,19 @@ const SETTINGS_SECTIONS = new Set([
     "Billing",
   ]),
   ADMIN_SECTIONS = new Set([
-    ...NAV.map(([route]) => route),
+    ...NAV.map(({ route }) => route),
     ...SETTINGS_SECTIONS,
   ]),
   ADMIN_PAGE_KEY = "rewash:admin-page";
+
+
+// Each screen gets its own address (#members, #price-book …) so the phone's
+// back button and swipe-back move between screens instead of leaving the app.
+const SLUG_TO_SECTION = new Map(
+  [...ADMIN_SECTIONS].map((name) => [sectionSlug(name), name]),
+);
+const sectionUrl = (name: string) =>
+  `${window.location.pathname}${window.location.search}${name === "Dashboard" ? "" : `#${sectionSlug(name)}`}`;
 
 export default function AdminPage() {
   const onboardingOpened = useRef(false);
@@ -94,14 +106,31 @@ export default function AdminPage() {
     [toast, setToast] = useState(""),
     [section, setSection] = useState(() => {
       if (typeof window === "undefined") return "Dashboard";
+      const linked = SLUG_TO_SECTION.get(window.location.hash.slice(1));
+      if (linked) return linked;
       const saved = sessionStorage.getItem(ADMIN_PAGE_KEY);
       return saved && ADMIN_SECTIONS.has(saved) ? saved : "Dashboard";
     }),
     [history, setHistory] = useState<string[]>([]),
     [menu, setMenu] = useState(false),
+    [quickOpen, setQuickOpen] = useState(false),
+    // iPhone Duo side menu folded into one bubble (remembered on this device).
+    [railFolded, setRailFolded] = useState(() => {
+      try {
+        return typeof window !== "undefined" && localStorage.getItem("rewash:duo-rail-folded") === "1";
+      } catch {
+        return false;
+      }
+    }),
+    [scrolled, setScrolled] = useState(false),
     [brand, setBrand] = useState<TenantBrand>(FALLBACK_BRAND),
     [brandLoading, setBrandLoading] = useState(false),
-    [crm, setCrm] = useState<CrmState | null>(null);
+    [crm, setCrm] = useState<CrmState | null>(null),
+    [features, setFeatures] = useState<BusinessFeatures>(DEFAULT_FEATURES);
+  // Inside the iPhone app, Apple's rules don't allow buying the ReWash Club
+  // subscription (a digital service) outside in-app purchase, so the app only
+  // shows billing status, with no buttons that lead to Stripe.
+  const nativeApp = useIsNativeApp();
   useEffect(() => {
     if (callbackError) setError(callbackError);
   }, [callbackError]);
@@ -202,6 +231,24 @@ export default function AdminPage() {
       if (data) setCrm(data);
     });
   }, [brand.id]);
+  // What this company sells (plans, one-time jobs or both) and which screens
+  // it hid. Loaded on its own so that, before the database update is run, the
+  // app simply shows everything.
+  useEffect(() => {
+    if (!brand.id) return;
+    let alive = true;
+    void supabase
+      .from("organizations")
+      .select("offers_plans,offers_one_time,hidden_screens")
+      .eq("id", brand.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (alive) setFeatures(error ? DEFAULT_FEATURES : featuresFrom(data));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [brand.id]);
   useTenantBrandDom(brand, Boolean(session));
   const signIn = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -226,48 +273,100 @@ export default function AdminPage() {
     setToast(message);
     setTimeout(() => setToast(""), 2600);
   };
+  // Where each screen was scrolled to, so going back lands where you left off.
+  const scrollMemory = useRef<Record<string, number>>({});
+  const subpage = useTopSubpage();
+  const pendingScroll = useRef<number | null>(null);
+  const sectionRef = useRef(section);
   useEffect(() => {
-    if (window.location.hash === "#schedule") setSection("Schedule");
-    // Back from Stripe's company signup.
-    if (window.location.hash === "#payments") setSection("Payments");
-    // Back from Stripe Checkout or the billing portal.
-    if (window.location.hash === "#billing") setSection("Billing");
+    // Back from Stripe's company signup or Checkout/billing portal, or a link to a screen.
+    // The first screen already came from the address (#payments, #billing …).
+    const linked = SLUG_TO_SECTION.get(window.location.hash.slice(1));
+    const saved = linked || sessionStorage.getItem(ADMIN_PAGE_KEY) || "Dashboard";
+    const current = ADMIN_SECTIONS.has(saved) ? saved : "Dashboard";
+    // Leave sign-in links (#access_token=…) alone; Supabase reads and clears them.
+    const foreignHash = window.location.hash.length > 1 && !linked;
+    window.history.replaceState(
+      { ...(window.history.state || {}), rwSection: current },
+      "",
+      foreignHash ? undefined : sectionUrl(current),
+    );
+    const onPop = (event: PopStateEvent) => {
+      const target = event.state?.rwSection;
+      if (typeof target !== "string" || !ADMIN_SECTIONS.has(target)) return;
+      scrollMemory.current[sectionRef.current] = window.scrollY;
+      setSection(target);
+      setHistory((list) => list.slice(0, -1));
+      pendingScroll.current = scrollMemory.current[target] ?? 0;
+      setMenu(false);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
   useEffect(() => {
+    sectionRef.current = section;
     sessionStorage.setItem(ADMIN_PAGE_KEY, section);
-  }, [section]);
-  const go = (name: string) => {
-    if (name !== section)
-      setHistory((current) => [...current, section].slice(-12));
-    setSection(name);
-    window.history.replaceState(
-      null,
-      "",
-      name === "Schedule" ? "#schedule" : window.location.pathname,
+    // New screen starts at the top; a screen you went back to returns to where
+    // you were once its list has loaded.
+    const target = pendingScroll.current ?? 0;
+    pendingScroll.current = null;
+    window.scrollTo(0, target);
+    if (!target) return;
+    const timers = [120, 350, 800].map((ms) =>
+      setTimeout(() => {
+        if (Math.abs(window.scrollY - target) > 4) window.scrollTo(0, target);
+      }, ms),
     );
-    setMenu(false);
-  };
-  // Opens Members with the add-member form showing. AdminWorkspace restores an
-  // open form from this session key, so a draft in progress is kept as-is.
-  const addMember = () => {
-    const key = `rewash:add-member:${brand.slug || "default"}`;
-    if (!sessionStorage.getItem(key))
-      sessionStorage.setItem(key, JSON.stringify({ open: true }));
-    if (section === "Members") {
+    return () => timers.forEach(clearTimeout);
+  }, [section]);
+  useEffect(() => {
+    // A screen this company turned off (or hid) opens the Dashboard instead.
+    const templatesOff = section === "Templates" && !features.plans;
+    if (templatesOff || !screenAvailable(section, features)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSection("Dashboard");
-      setTimeout(() => setSection("Members"));
-    } else go("Members");
+      window.history.replaceState({ rwSection: "Dashboard" }, "", sectionUrl("Dashboard"));
+    }
+  }, [section, features]);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 40);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  const go = (name: string) => {
+    setMenu(false);
+    setQuickOpen(false);
+    if (name === section && subpage) {
+      // Tapping the tab you're on closes a member page opened on top of it.
+      subpage.close();
+      return;
+    }
+    if (name === section) {
+      // Tapping the screen you're on scrolls back to the top, like a phone app.
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    scrollMemory.current[section] = window.scrollY;
+    pendingScroll.current = 0;
+    setHistory((current) => [...current, section].slice(-12));
+    setSection(name);
+    window.history.pushState({ rwSection: name }, "", sectionUrl(name));
   };
+  const backTo = history.at(-1) || "Dashboard";
+  const backLabel =
+    backTo === "Dashboard" ? "Home" : NAV.find(({ route }) => route === backTo)?.label || backTo;
   const goBack = () => {
+    setMenu(false);
+    // Use the real history so the browser's own back and ours stay in step.
+    if (history.length && window.history.state?.rwSection) {
+      window.history.back();
+      return;
+    }
     const previous = history.at(-1) || "Dashboard";
     setHistory((current) => current.slice(0, -1));
     setSection(previous);
-    window.history.replaceState(
-      null,
-      "",
-      previous === "Schedule" ? "#schedule" : window.location.pathname,
-    );
-    setMenu(false);
+    window.history.replaceState({ rwSection: previous }, "", sectionUrl(previous));
   };
   // Only cover the screen while the company is loading the first time. Covering
   // it again later would unmount every open form.
@@ -339,7 +438,14 @@ export default function AdminPage() {
     );
   const settingsPage = section === "Settings" ? "Workspace" : section;
   const settingsContent =
-    settingsPage === "Templates" ? (
+    settingsPage === "Menu" ? (
+      <FeatureSettings
+        organizationId={brand.id}
+        features={features}
+        onChange={setFeatures}
+        showToast={showToast}
+      />
+    ) : settingsPage === "Templates" ? (
       <TemplateSettings
         organizationId={brand.id}
         programName={brand.program_name}
@@ -388,7 +494,8 @@ export default function AdminPage() {
       <div className="ds-tabs" role="tablist" aria-label="Settings sections">
         {[
           ["Workspace", "Company & brand"],
-          ["Templates", "Service templates"],
+          ["Menu", "What you sell"],
+          ...(features.plans ? [["Templates", "Service templates"]] : []),
           ["Price Book", "Price book"],
           ["Communications", "Messaging"],
           ["Team", "Team"],
@@ -427,12 +534,14 @@ export default function AdminPage() {
             : crm.access.state === "grace"
               ? `Your last ReWash Club payment failed. Update your card within ${crm.access.days_left} day${crm.access.days_left === 1 ? "" : "s"} to keep full access.`
               : crm.access.days_left
-                ? `Your free trial ends in ${crm.access.days_left} day${crm.access.days_left === 1 ? "" : "s"}. Choose a plan to keep your workspace running.`
-                : "Your free trial ends today. Choose a plan to keep your workspace running."}
+                ? `Your free trial ends in ${crm.access.days_left} day${crm.access.days_left === 1 ? "" : "s"}.${nativeApp ? "" : " Choose a plan to keep your workspace running."}`
+                : `Your free trial ends today.${nativeApp ? "" : " Choose a plan to keep your workspace running."}`}
         </span>
-        <button className="ds-btn ds-btn-sm" onClick={() => go("Billing")}>
-          {crm.access.state === "grace" ? "Update card" : "Go to billing"}
-        </button>
+        {!nativeApp && (
+          <button className="ds-btn ds-btn-sm" onClick={() => go("Billing")}>
+            {crm.access.state === "grace" ? "Update card" : "Go to billing"}
+          </button>
+        )}
       </div>
     ) : null;
   const content = locked ? (
@@ -446,6 +555,7 @@ export default function AdminPage() {
   ) : section === "Getting Started" ? (
       <OnboardingGuide
         brand={brand}
+        features={features}
         navigate={go}
         showToast={showToast}
         onBrandChange={setBrand}
@@ -455,6 +565,7 @@ export default function AdminPage() {
     ) : section === "Dashboard" ? (
       <AdminDashboard
         organizationId={brand.id}
+        features={features}
         navigate={go}
         programName={brand.program_name}
         companyName={brand.name}
@@ -462,6 +573,7 @@ export default function AdminPage() {
     ) : section === "CEO" ? (
       <CeoDashboard
         organizationId={brand.id}
+        features={features}
         showToast={showToast}
         navigate={go}
         programName={brand.program_name}
@@ -485,6 +597,7 @@ export default function AdminPage() {
         organizationId={brand.id}
         companyName={brand.name}
         showToast={showToast}
+        navigate={go}
       />
     ) : section === "Members" ? (
       <AdminWorkspace
@@ -494,6 +607,13 @@ export default function AdminPage() {
         showToast={showToast}
         programName={brand.program_name}
         companyName={brand.name}
+      />
+    ) : section === "Plans" ? (
+      <PlansAdmin
+        organizationId={brand.id}
+        programName={brand.program_name}
+        showToast={showToast}
+        navigate={go}
       />
     ) : section === "Agreements" ? (
       <AgreementsAdmin
@@ -516,6 +636,8 @@ export default function AdminPage() {
       <JobsAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
     ) : section === "Invoices" ? (
       <InvoicesAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
+    ) : section === "Upcoming Payments" ? (
+      <UpcomingPayments organizationId={brand.id} showToast={showToast} navigate={go} features={features} />
     ) : section === "Operations" ? (
       <OperationsAdmin
         organizationId={brand.id}
@@ -526,10 +648,11 @@ export default function AdminPage() {
     ) : (
       <HealthAdmin organizationId={brand.id} showToast={showToast} />
     );
-  const visibleNav = brand.onboarding_completed_at
-    ? NAV.filter(([route]) => route !== "Getting Started")
-    : NAV;
-  const groups = [...new Set(visibleNav.map((item) => item[3]))];
+  const visibleNav = menuFor(features, Boolean(brand.onboarding_completed_at));
+  const groups = [...new Set(visibleNav.map((item) => item.group))];
+  // Phone tab bar: the screens people open most. Everything else is under More.
+  const TABS = tabsFor(features);
+  const TAB_ROUTES = new Set<string>(TABS.map(({ route }) => route));
   const isActive = (route: string) =>
     section === route ||
     (route === "Settings" && SETTINGS_SECTIONS.has(section));
@@ -539,15 +662,11 @@ export default function AdminPage() {
         <div className="ds-nav-group" key={group}>
           {group !== "Account" && <div className="nav-label">{group}</div>}
           {visibleNav
-            .filter((item) => item[3] === group)
-            .map(([route, label, icon]) => (
+            .filter((item) => item.group === group)
+            .map(({ route, label, icon }) => (
               <button
                 key={route}
-                className={
-                  isActive(route)
-                    ? "nav-item active admin-link"
-                    : "nav-item admin-link"
-                }
+                className={`nav-item admin-link${isActive(route) ? " active" : ""}${TAB_ROUTES.has(route) ? " is-tab" : ""}`}
                 aria-current={isActive(route) ? "page" : undefined}
                 onClick={() => go(route)}
               >
@@ -614,7 +733,7 @@ export default function AdminPage() {
         </div>
       </aside>
       <section className="content">
-        <header className="topbar ds-topbar">
+        <header className={`topbar ds-topbar${scrolled ? " is-scrolled" : ""}${TAB_ROUTES.has(section) && !subpage ? "" : " has-back"}`}>
           <button
             className="admin-menu-button"
             aria-label="Open admin navigation"
@@ -623,13 +742,27 @@ export default function AdminPage() {
           >
             <Icon name="menu" size={20} />
           </button>
+          {(subpage || !TAB_ROUTES.has(section)) && (
+            // Every screen below the tabs, and every page opened on top of a
+            // screen (a member, say), gets a labeled back button like an
+            // iPhone app: it names where it goes, or Home when the app opened
+            // straight onto this screen. The main tabs never show one.
+            <button
+              className="ds-phone-back"
+              onClick={subpage ? subpage.close : goBack}
+              aria-label={`Back to ${subpage ? subpage.label : backLabel}`}
+            >
+              <Icon name="back" size={22} />
+              <span>{subpage ? subpage.label : backLabel}</span>
+            </button>
+          )}
           <div className="mobile-brand">
             {brand.logo_url ? (
               <img src={brand.logo_url} alt="" />
             ) : (
               <div className="ds-brand-mark">{initials(brand.name)}</div>
             )}
-            <strong>{NAV.find(([route]) => route === section)?.[1] || section}</strong>
+            <strong>{NAV.find(({ route }) => route === section)?.label || section}</strong>
           </div>
           {section !== "Dashboard" && (
             <button className="ds-back" onClick={goBack}>
@@ -643,21 +776,87 @@ export default function AdminPage() {
               userId={session.user.id}
               navigate={go}
             />
-            <button className="ds-btn" onClick={() => go("Agreements")}>
-              Send agreement
-            </button>
-            <button className="ds-btn ds-btn-primary" onClick={addMember} aria-label="Add member">
-              <Icon name="plus" size={16} /> <span className="top-label">Add member</span><span className="top-label-short">Member</span>
+            {/* One "New" button opens the quick-create list (phones use the
+                round + beside the tab bar instead). */}
+            <button
+              className="ds-btn ds-btn-primary rw-quick-top"
+              onClick={() => {
+                setQuickOpen(!quickOpen);
+                setMenu(false);
+              }}
+              aria-expanded={quickOpen}
+              aria-haspopup="menu"
+            >
+              <Icon name="plus" size={16} /> New
             </button>
             </>)}
           </div>
         </header>
         <div className="page">
           {billingBanner}
-          {content}
+          <div className="ds-view" key={section}>
+            {content}
+          </div>
           {!locked && <RescheduleHost organizationId={brand.id} showToast={showToast} />}
         </div>
       </section>
+      {!locked && (
+        <nav className={`ds-tabbar${railFolded ? " is-folded" : ""}`} aria-label="Main">
+          {TABS.map(({ route, label, icon }) => (
+            <button
+              key={route}
+              className={isActive(route) && !menu ? "active" : undefined}
+              aria-current={isActive(route) ? "page" : undefined}
+              onClick={() => go(route)}
+            >
+              <Icon name={icon} size={22} />
+              <span>{label}</span>
+            </button>
+          ))}
+          <button
+            className={menu || !TAB_ROUTES.has(section) ? "active" : undefined}
+            aria-expanded={menu}
+            aria-label="More screens"
+            onClick={() => setMenu((open) => !open)}
+          >
+            <Icon name="more" size={22} />
+            <span>More</span>
+          </button>
+          {/* Only shows on the iPhone Duo's side menu (phone.css): folds the
+              menu into one bubble so it stops covering the page, and opens
+              it again. */}
+          <button
+            className="ds-rail-toggle"
+            aria-expanded={!railFolded}
+            aria-label={railFolded ? "Show menu" : "Hide menu"}
+            onClick={() => {
+              const next = !railFolded;
+              setRailFolded(next);
+              try {
+                localStorage.setItem("rewash:duo-rail-folded", next ? "1" : "0");
+              } catch {
+                /* private mode: just don't remember */
+              }
+            }}
+          >
+            <Icon name="chevron" size={20} />
+            <span>{railFolded ? "Show menu" : "Hide menu"}</span>
+          </button>
+        </nav>
+      )}
+      {!locked && (
+        <QuickCreate
+          open={quickOpen}
+          setOpen={(next) => {
+            setQuickOpen(next);
+            if (next) setMenu(false);
+          }}
+          features={features}
+          organizationId={brand.id}
+          navigate={go}
+          section={section}
+        />
+      )}
       {toast && (
         <div className="toast" role="status" aria-live="polite">
           <Icon name="check" size={16} />

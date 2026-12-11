@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
 // Pieces shared by Estimates, Jobs and Invoices: customer picker, line item
 // editor, sales settings, and the "send" dialog.
+import AddressInput from "./address-input";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
@@ -12,12 +13,16 @@ import {
   withDefaultValues,
   lineCents,
   MAX_TIMES_PER_YEAR,
+  servicePricing,
+  servicePriceText,
   type SizeTier,
   UNITS,
   type EstimateItem,
   type Unit,
 } from "../supabase/functions/_shared/sales-math.mjs";
 import type { CatalogService } from "./service-library";
+import { useMeasurements } from "./property-measure";
+import { colorFor, measurementValue, quantityFor, suggestionsFor } from "./measure-math";
 import "./sales.css";
 
 export const salesCall = <T = any,>(body: Record<string, unknown>) => callFunction<T>("sales-send", body);
@@ -40,13 +45,16 @@ export const addDays = (key: string, days: number) => {
 
 export type SalesSettings = {
   plan_discount_percent: number;
-  plan_billing_frequency: "monthly" | "quarterly" | "annual";
+  plan_billing_frequency: "monthly" | "quarterly" | "semiannual" | "annual";
   tax_rate: number;
   estimate_valid_days: number;
   invoice_due_days: number;
   auto_send_invoices: boolean;
   estimate_message: string | null;
   invoice_message: string | null;
+  /** Default terms printed on every estimate / invoice (needs SQL 20261229100000). */
+  estimate_terms: string | null;
+  invoice_terms: string | null;
   /** Plan price per home size. */
   plan_size_tiers: SizeTier[];
   /** Months the first plan payment covers (3 = three months up front). */
@@ -63,6 +71,8 @@ export const DEFAULT_SALES: SalesSettings = {
   auto_send_invoices: false,
   estimate_message: null,
   invoice_message: null,
+  estimate_terms: null,
+  invoice_terms: null,
   plan_size_tiers: DEFAULT_SIZE_TIERS,
   plan_prepay_months: 3,
   plan_services: [],
@@ -97,6 +107,87 @@ export function useSalesSettings(organizationId: string) {
       });
   }, [organizationId]);
   return { settings, needsSql };
+}
+
+/**
+ * Insert or update an estimate/invoice row. Columns from a newer database
+ * update (like terms) are dropped and saved without them if the database
+ * doesn't have them yet; missing lists what was left out.
+ */
+export async function saveSalesRow(table: "estimates" | "invoices", id: string, row: Record<string, unknown>, optional: string[]) {
+  const run = (values: Record<string, unknown>) =>
+    id ? db.from(table).update(values).eq("id", id).select("id").single() : db.from(table).insert(values).select("id").single();
+  let result = await run(row);
+  const missing: string[] = [];
+  if (result.error && optional.some((k) => (result.error?.message || "").includes(k))) {
+    const rest = { ...row };
+    for (const k of optional) {
+      if (k in rest) missing.push(k);
+      delete rest[k];
+    }
+    result = await run(rest);
+  }
+  return { ...result, missing };
+}
+
+/** The company's public look (what customers see on estimates and invoices). */
+export function useOrgBrand(organizationId: string) {
+  const [brand, setBrand] = useState<any>(null);
+  useEffect(() => {
+    if (!organizationId) return;
+    db.from("organizations")
+      .select("name,slug,program_name,logo_url,primary_color,accent_color,support_email")
+      .eq("id", organizationId)
+      .maybeSingle()
+      .then(({ data }) => setBrand(data || { name: "" }));
+  }, [organizationId]);
+  return brand;
+}
+
+/**
+ * Shows the customer's estimate or invoice page inside the app, filled from
+ * the editor's draft. Nothing is sent, fetched by link, or marked viewed.
+ */
+export function PreviewDialog({ kind, payload, onClose, onSend }: { kind: "estimate" | "invoice"; payload: any; onClose: () => void; onSend?: () => void }) {
+  const [width, setWidth] = useState<"phone" | "computer">(typeof window !== "undefined" && window.innerWidth < 700 ? "phone" : "computer");
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    sessionStorage.setItem(`rewash:preview:${kind}`, JSON.stringify(payload));
+    setSrc(`/${kind}?preview=1&at=${Date.now()}`);
+  }, [kind, payload]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="ds-modal-layer">
+      <button className="ds-modal-backdrop" aria-label="Close preview" onClick={onClose} />
+      <div className="ds-modal sales-preview" role="dialog" aria-modal="true" aria-labelledby="sales-preview-title">
+        <div className="ds-modal-head">
+          <h2 id="sales-preview-title">Preview: what your customer sees</h2>
+          <div className="sales-preview-sizes" role="group" aria-label="Preview size">
+            {(["phone", "computer"] as const).map((w) => (
+              <button key={w} className={`ds-btn ds-btn-sm ${width === w ? "ds-btn-primary" : "ds-btn-ghost"}`} onClick={() => setWidth(w)}>
+                {w === "phone" ? "Phone" : "Computer"}
+              </button>
+            ))}
+          </div>
+          {onSend && (
+            <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={onSend}>
+              <Icon name="inbox" size={14} /> Send
+            </button>
+          )}
+          <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Close" onClick={onClose}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <div className="sales-preview-frame">
+          <div className={`sales-preview-device is-${width}`}>{src && <iframe title="Customer preview" src={src} />}</div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function useCatalog(organizationId: string) {
@@ -185,19 +276,32 @@ export function findExistingPerson(
   );
 }
 
-export const newItem = (from?: Partial<CatalogService>, plan = false): EstimateItem => ({
-  id: uid(),
-  catalog_id: from?.id || null,
-  name: from?.name || "",
-  description: from?.description || "",
-  unit: ((from as any)?.unit as Unit) || "flat",
-  quantity: 1,
-  unit_price: from ? Number(from.base_price_cents || 0) / 100 : "",
-  minimum: from ? Number((from as any).minimum_cents || 0) / 100 : 0,
-  taxable: Boolean((from as any)?.taxable),
-  optional: false,
-  ...(plan ? { times_per_year: 1 } : {}),
-});
+/** Measured sizes known for this job (from satellite measuring or the home's size). */
+export type KnownSizes = Partial<Record<"sqft" | "linear_ft", number>>;
+
+/**
+ * A new estimate line, from a price book service when given. "Flat unless
+ * measured": with a measured size and a per sq ft (or per linear ft) rate the
+ * line is size x rate, otherwise the flat price. The minimum always applies.
+ */
+export const newItem = (from?: Partial<CatalogService>, plan = false, sizes: KnownSizes = {}): EstimateItem => {
+  const p = from ? servicePricing(from) : null;
+  const size = p?.rateUnit ? Number(sizes[p.rateUnit]) || 0 : 0;
+  const measured = Boolean(p && p.rateCents && (size > 0 || !p.flatCents));
+  return {
+    id: uid(),
+    catalog_id: from?.id || null,
+    name: from?.name || "",
+    description: from?.description || "",
+    unit: measured ? (p!.rateUnit as Unit) : (p?.flatUnit as Unit) || "flat",
+    quantity: measured && size > 0 ? size : 1,
+    unit_price: p ? (measured ? p.rateCents : p.flatCents) / 100 : "",
+    minimum: p ? p.minimumCents / 100 : 0,
+    taxable: Boolean((from as any)?.taxable),
+    optional: false,
+    ...(plan ? { times_per_year: 1 } : {}),
+  };
+};
 
 /** Pick an existing customer or add a new one (name, email, phone, address). */
 export function CustomerPicker({
@@ -324,7 +428,7 @@ export function CustomerPicker({
           <label className="ds-field">Last name<input value={form.last_name} onChange={(e) => set("last_name", e.target.value)} /></label>
           <label className="ds-field">Email<input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></label>
           <label className="ds-field">Mobile phone<input type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} /></label>
-          <label className="ds-field wide">Service address<input value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
+          <label className="ds-field wide">Service address<AddressInput value={form.address} onChange={(text) => set("address", text)} onPick={(a) => setForm((f) => ({ ...f, address: a.line1, city: a.city || f.city, state: a.state || f.state, zip: a.zip || f.zip }))} /></label>
           <label className="ds-field">City<input value={form.city} onChange={(e) => set("city", e.target.value)} /></label>
           <div className="sales-two">
             <label className="ds-field">State<input value={form.state} maxLength={2} onChange={(e) => set("state", e.target.value.toUpperCase())} /></label>
@@ -363,15 +467,27 @@ export function ItemsEditor({
 }) {
   const update = (id: string, changes: Partial<EstimateItem>) => onChange(items.map((i) => (i.id === id ? { ...i, ...changes } : i)));
   const remove = (id: string) => onChange(items.filter((i) => i.id !== id));
+  // The customer's satellite measurements (estimate editor only).
+  const measurements = useMeasurements();
   const add = (catalogId: string) => {
     const from = catalog.find((c) => c.id === catalogId);
-    onChange([...items, newItem(from, mode === "plan")]);
+    // Flat unless measured: a measurement that goes with this service prices it by size.
+    const hit = from ? measurements.flatMap((m) => suggestionsFor(m, [], [from as any]))[0] : undefined;
+    const p = from ? servicePricing(from) : null;
+    onChange([...items, newItem(from, mode === "plan", hit && p?.rateUnit ? { [p.rateUnit]: hit.quantity } : {})]);
   };
   return (
     <div className="sales-items">
       {items.map((item) => {
         const unit = (item.unit || "flat") as Unit;
         const line = lineCents(item);
+        // The price book service behind this line, if it has both a flat price and a rate.
+        const svc = item.catalog_id ? catalog.find((c) => c.id === item.catalog_id) : undefined;
+        const prices = svc ? servicePricing(svc) : null;
+        const sizeUnit: "sqft" | "linear_ft" | null = unit === "sqft" || unit === "linear_ft" ? unit : prices?.rateCents ? prices.rateUnit : null;
+        const byRate = Boolean(sizeUnit && unit === sizeUnit);
+        const pickSize = (q: number) =>
+          update(item.id, byRate ? { quantity: q } : { unit: sizeUnit as Unit, quantity: q, unit_price: prices!.rateCents / 100 });
         return (
           <div className="sales-item" key={item.id}>
             <div className="sales-item-main">
@@ -432,6 +548,38 @@ export function ItemsEditor({
                 <Icon name="close" size={16} />
               </button>
             </div>
+            {sizeUnit && (measurements.some((m) => quantityFor(sizeUnit, m)) || (byRate && prices?.flatCents)) ? (
+              <div className="pm-use">
+                {measurements.some((m) => quantityFor(sizeUnit, m)) && (
+                  <span>{byRate ? "Use measurement:" : `Price by size (${formatMoney(prices!.rateCents)} / ${UNITS[sizeUnit].short}):`}</span>
+                )}
+                {measurements.map((m, i) => {
+                  const q = quantityFor(sizeUnit, m);
+                  if (!q) return null;
+                  return (
+                    <button
+                      type="button"
+                      key={m.id}
+                      className={byRate && Number(item.quantity) === q ? "active" : ""}
+                      onClick={() => pickSize(q)}
+                      title={sizeUnit === "linear_ft" && m.kind === "area" ? `${m.label} edge` : m.label}
+                    >
+                      <span className="pm-dot" style={{ background: colorFor(i) }} />
+                      {m.label} {sizeUnit === "linear_ft" && m.kind === "area" ? `edge ${q.toLocaleString("en-US")} ft` : measurementValue(m)}
+                    </button>
+                  );
+                })}
+                {byRate && prices?.flatCents ? (
+                  <button
+                    type="button"
+                    onClick={() => update(item.id, { unit: prices.flatUnit, quantity: 1, unit_price: prices.flatCents / 100 })}
+                    title="Go back to this service's flat price"
+                  >
+                    Use flat price {servicePriceText({ ...svc, measured_unit: null, measured_price_cents: null }, formatMoney)}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             <div className="sales-item-flags">
               {Number(item.minimum || 0) > 0 && <span className="ds-note">Minimum {money(item.minimum)}</span>}
               {mode !== "plan" && (
@@ -461,8 +609,8 @@ export function ItemsEditor({
           <option value="">+ Add from price book…</option>
           {catalog.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name} · {formatMoney(c.base_price_cents)}
-              {(c as any).unit && (c as any).unit !== "flat" ? ` per ${UNITS[(c as any).unit as Unit]?.short}` : ""}
+              {c.name}
+              {servicePriceText(c) ? ` · ${servicePriceText(c)}` : ""}
             </option>
           ))}
         </select>

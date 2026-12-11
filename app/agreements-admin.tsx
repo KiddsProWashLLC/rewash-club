@@ -36,7 +36,7 @@ const money = (n: number) =>
   );
 const monthly = (a: any) =>
   Number(a.recurring_amount || 0) *
-  ({ monthly: 1, quarterly: 1 / 3, annual: 1 / 12 }[
+  ({ monthly: 1, quarterly: 1 / 3, semiannual: 1 / 6, annual: 1 / 12 }[
     a.billing_frequency as "monthly"
   ] || 1);
 const annual = (a: any) =>
@@ -236,6 +236,11 @@ export default function AgreementsAdmin({
   );
   // Links from a member page or an alert open that member's newest agreement.
   useOpenTarget("Agreements", loaded, (target) => {
+    if (target.create) {
+      // Quick-create: the new plan form, for this member when one was picked.
+      setDetailId("");
+      return setPlanFor(target.memberId || "");
+    }
     const match =
       agreements.find((a) => a.id === target.agreementId) ||
       agreements.find((a) => a.member_id === target.memberId);
@@ -489,6 +494,7 @@ export default function AgreementsAdmin({
                   >
                     <option value="monthly">Monthly</option>
                     <option value="quarterly">Quarterly</option>
+                    <option value="semiannual">Twice a year</option>
                     <option value="annual">Annual</option>
                   </select>
                 </label>

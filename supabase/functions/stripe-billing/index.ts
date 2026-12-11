@@ -14,6 +14,11 @@
 //   checkout  -> { url }  Stripe Checkout page to add (or replace) a card
 //   confirm   -> finishes card setup right after Checkout returns
 //   cancel    -> stops billing (owners/admins)
+//   setup_paid      -> records the first payment as taken outside the app
+//                      (cash/check), so adding a card only starts the plan
+//                      price (owners/admins)
+//   undo_setup_paid -> removes that record while no card is on file yet
+//   retry           -> charges a failed plan payment again now (owners/admins)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { billingPlan } from "../_shared/billing-schedule.mjs";
@@ -24,6 +29,7 @@ import {
   ensureBilling,
   fail,
   readyPaymentAccount,
+  setupAlreadyPaid,
   stripeClient,
   stripeConfigured,
   today,
@@ -87,7 +93,8 @@ Deno.serve(async (req) => {
 
     const account = stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
     const enabled = Boolean(account?.charges_enabled);
-    const plan = billingPlan(agreement, today());
+    const setupPaid = await setupAlreadyPaid(admin, agreement.id);
+    const plan = billingPlan(agreement, today(), { setupPaid });
     const loadBilling = async () => {
       const { data } = await admin
         .from("agreement_billing")
@@ -102,7 +109,7 @@ Deno.serve(async (req) => {
       const billing = await loadBilling();
       const { data: payments } = await admin
         .from("payments")
-        .select("id,kind,amount,status,description,failure_message,hosted_invoice_url,paid_at,created_at")
+        .select("id,kind,method,amount,status,description,failure_message,hosted_invoice_url,paid_at,created_at")
         .eq("agreement_id", agreement.id)
         .order("created_at", { ascending: false })
         .limit(24);
@@ -121,8 +128,13 @@ Deno.serve(async (req) => {
           recurring_starts_now: plan.recurringStartsNow,
           due_now_cents: plan.dueNowCents,
           period: plan.cadence.label,
+          setup_paid: plan.setupPaid,
+          plan_setup_cents: plan.planSetupCents,
         },
         payments: payments || [],
+        // Staff only: lets the drawer open a text to the customer with the card link.
+        customer_phone: via === "staff" ? member.phone || null : undefined,
+        customer_first_name: via === "staff" ? member.first_name || null : undefined,
       });
     }
 
@@ -151,10 +163,107 @@ Deno.serve(async (req) => {
       return json({ canceled: true, billing: await loadBilling() });
     }
 
+    // 3b. First payment taken outside the app (cash, check, Venmo...).
+    if (action === "setup_paid" || action === "undo_setup_paid") {
+      if (via !== "staff" || !["owner", "admin"].includes(staffRole))
+        return fail("Only the company owner or an admin can record payments.", 403);
+      const { data: billing } = await admin
+        .from("agreement_billing")
+        .select("status")
+        .eq("agreement_id", agreement.id)
+        .maybeSingle();
+      const started = billing && !["card_needed", "canceled"].includes(billing.status);
+      if (action === "undo_setup_paid") {
+        if (started) return fail("Billing has already started, so this payment can't be removed here.", 409);
+        const { data: removed } = await admin
+          .from("payments")
+          .delete()
+          .eq("agreement_id", agreement.id)
+          .eq("kind", "setup")
+          .eq("status", "paid")
+          .neq("method", "card")
+          .is("stripe_invoice_id", null)
+          .select("id");
+        if (!removed?.length) return fail("There's no outside payment to remove.", 409);
+        await admin.from("service_agreement_events").insert({
+          agreement_id: agreement.id,
+          event_type: "payment_removed",
+          actor_type: "admin",
+          note: "First payment record removed. Adding a card will charge it.",
+        });
+        return json({ removed: true });
+      }
+      if (agreement.status !== "accepted") return fail("The customer needs to sign the agreement first.", 409);
+      const planSetup = plan.planSetupCents;
+      if (!planSetup) return fail("This plan has no first payment.", 409);
+      if (setupPaid) return fail("The first payment is already recorded as paid.", 409);
+      if (started) return fail("Billing has already started for this plan.", 409);
+      const method = ["cash", "check", "other"].includes(String(body.method)) ? String(body.method) : "other";
+      const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(body.paid_on || "")) ? String(body.paid_on) : today();
+      const note = String(body.note || "").trim().slice(0, 200);
+      const methodLabel = method === "cash" ? "cash" : method === "check" ? "check" : "outside the app";
+      const { error } = await admin.from("payments").insert({
+        organization_id: org.id,
+        member_id: member.id,
+        agreement_id: agreement.id,
+        kind: "setup",
+        method,
+        amount: planSetup / 100,
+        status: "paid",
+        description: `First payment (paid by ${methodLabel})${note ? `: ${note}` : ""}`,
+        paid_at: new Date(`${paidOn}T12:00:00Z`).toISOString(),
+      });
+      if (error) throw new Error(error.message);
+      await admin.from("service_agreement_events").insert({
+        agreement_id: agreement.id,
+        event_type: "payment_recorded",
+        actor_type: "admin",
+        note: `First payment ${dollarsText(planSetup)} recorded as paid by ${methodLabel}. Adding a card won't charge it again.`,
+      });
+      return json({ recorded: true });
+    }
+
     if (!enabled)
       return fail(`${org.name} isn't taking card payments online yet.`, 409, "payments_off");
     if (agreement.status !== "accepted")
       return fail("Accept the agreement before adding a card.", 409);
+
+    // 3c. Try a failed plan payment again now (owners/admins). Stripe also
+    // retries on its own; this just doesn't wait. The webhook records the result.
+    if (action === "retry") {
+      if (via !== "staff" || !["owner", "admin"].includes(staffRole))
+        return fail("Only the company owner or an admin can retry payments.", 403);
+      const { data: billing } = await admin
+        .from("agreement_billing")
+        .select("status,stripe_account_id,stripe_subscription_id")
+        .eq("agreement_id", agreement.id)
+        .maybeSingle();
+      if (!billing?.stripe_subscription_id) return fail("This plan has no card billing to retry.", 409);
+      const stripe = stripeClient();
+      const opts = { stripeAccount: billing.stripe_account_id };
+      const open: any = await stripe.invoices.list({ subscription: billing.stripe_subscription_id, status: "open", limit: 5 }, opts);
+      const invoice = open.data?.[0];
+      if (!invoice) return fail("There's no unpaid payment to retry. It may have already gone through.", 409);
+      try {
+        const paid: any = await stripe.invoices.pay(invoice.id, {}, opts);
+        await admin.from("service_agreement_events").insert({
+          agreement_id: agreement.id,
+          event_type: "payment_retry",
+          actor_type: "admin",
+          note: `Payment of ${dollarsText(invoice.amount_due)} retried: ${paid.status === "paid" ? "it went through" : paid.status}.`,
+        });
+        return json({ paid: paid.status === "paid", amount_cents: invoice.amount_due });
+      } catch (error: any) {
+        const reason = error?.raw?.message || error?.message || "The card was declined.";
+        await admin.from("service_agreement_events").insert({
+          agreement_id: agreement.id,
+          event_type: "payment_retry",
+          actor_type: "admin",
+          note: `Payment of ${dollarsText(invoice.amount_due)} retried and failed: ${reason}`.slice(0, 500),
+        });
+        return json({ paid: false, amount_cents: invoice.amount_due, reason });
+      }
+    }
 
     // 4. Finish card setup after Checkout.
     if (action === "confirm") {
@@ -210,6 +319,9 @@ Deno.serve(async (req) => {
         ? [`Your new card will be used for your ${org.program_name} payments going forward.`]
         : [
             plan.setupCents ? `You'll be charged ${dollarsText(plan.setupCents)} today for your first payment.` : "",
+            plan.setupPaid
+              ? `Your first payment of ${dollarsText(plan.planSetupCents)} is already paid, so nothing is charged today.`
+              : "",
             plan.recurringCents
               ? plan.recurringStartsNow
                 ? `${dollarsText(plan.recurringCents)} per ${plan.cadence.label} starts today.`

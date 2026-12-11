@@ -33,13 +33,14 @@ interface ExecutionContext {
 // const imageConfig: ImageConfig = { dangerouslyAllowSVG: true };
 
 // Security headers on every response. Kept to ones that can't break the app:
-// no full Content-Security-Policy yet, only "nobody may frame these pages"
-// (stops clickjacking on the agreement, estimate and invoice pages).
+// no full Content-Security-Policy yet, only "no other site may frame these
+// pages" (stops clickjacking on the agreement, estimate and invoice pages).
+// The app itself may frame them: the estimate/invoice preview in the editor.
 const SECURITY_HEADERS: Record<string, string> = {
   "Strict-Transport-Security": "max-age=31536000",
   "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
-  "Content-Security-Policy": "frame-ancestors 'none'",
+  "X-Frame-Options": "SAMEORIGIN",
+  "Content-Security-Policy": "frame-ancestors 'self'",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy":
     "geolocation=(), microphone=(), payment=(), usb=(), interest-cohort=()",

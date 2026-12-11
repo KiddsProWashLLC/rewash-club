@@ -3,10 +3,13 @@
 // Customers: people with one-time work only (estimates, jobs, invoices). They
 // are not plan members, so they get no portal invite and don't count as
 // members. Signing a service plan moves them to Members (database trigger).
+import AddressInput from "./address-input";
 import { useEffect, useMemo, useState } from "react";
+import DrawerBack from "./drawer-back";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
+import { HouseMeasureCard } from "./property-measure";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { balanceCents, estimateShownStatus, invoiceShownStatus } from "../supabase/functions/_shared/sales-math.mjs";
 import { findExistingPerson, markOneTimeCustomer, money, parseSquareFeet, personName, saveSquareFeet, shortDate, todayKey } from "./sales-shared";
@@ -71,9 +74,18 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
+    // The top bar's "Add customer" button (one-time-only companies).
+    if (sessionStorage.getItem("rewash:add-customer")) {
+      sessionStorage.removeItem("rewash:add-customer");
+      setAdding(true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId]);
   useOpenTarget("Customers", !loading, (target) => {
+    if (target.create) {
+      setEditing(null);
+      return setAdding(true);
+    }
     const row = rows.find((x) => x.id === target.memberId);
     if (row) setEditing(row);
   });
@@ -324,7 +336,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
       <button className="ds-modal-backdrop" aria-label="Close customer" onClick={() => !busy && !dirty && onClose()} />
       <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="customer-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close customer" onClick={() => !busy && onClose()}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={() => !busy && onClose()} />
         </button>
         <div className="ds-drawer-body">
           <div className="ds-drawer-head">
@@ -338,7 +350,24 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
                 <Icon name="clipboard" size={16} />
                 New estimate
               </button>
+              <button
+                className="ds-btn"
+                onClick={() => {
+                  // Skip the estimate: open a new job for them on Jobs.
+                  sessionStorage.setItem("rewash:new-job-member", String(customer.id));
+                  navigate("Jobs");
+                }}
+              >
+                <Icon name="calendar" size={16} />
+                Schedule job
+              </button>
             </div>
+          )}
+          {customer && home?.id && (
+            <>
+              <h3 className="sales-section">House and measurements</h3>
+              <HouseMeasureCard organizationId={organizationId} propertyId={home.id} showToast={showToast} />
+            </>
           )}
           <h3 className="sales-section">Contact and home</h3>
           <div className="ds-form-grid">
@@ -346,7 +375,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
             <label className="ds-field">Last name<input value={form.last_name} onChange={(e) => set("last_name", e.target.value)} /></label>
             <label className="ds-field">Email<input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></label>
             <label className="ds-field">Mobile phone<input type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} /></label>
-            <label className="ds-field wide">Service address<input value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
+            <label className="ds-field wide">Service address<AddressInput value={form.address} onChange={(text) => set("address", text)} onPick={(a) => setForm((f) => ({ ...f, address: a.line1, city: a.city || f.city, state: a.state || f.state, zip: a.zip || f.zip }))} /></label>
             <label className="ds-field">City<input value={form.city} onChange={(e) => set("city", e.target.value)} /></label>
             <div className="sales-two">
               <label className="ds-field">State<input value={form.state} onChange={(e) => set("state", e.target.value)} /></label>

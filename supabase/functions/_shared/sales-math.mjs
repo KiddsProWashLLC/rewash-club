@@ -16,6 +16,7 @@ export const UNITS = {
 export const FREQUENCIES = {
   monthly: { label: "month", perYear: 12 },
   quarterly: { label: "quarter", perYear: 4 },
+  semiannual: { label: "6 months", perYear: 2 },
   annual: { label: "year", perYear: 1 },
 };
 
@@ -34,6 +35,43 @@ export function lineCents(item) {
   const qty = Math.max(0, num(item?.quantity, 1));
   const raw = Math.round(qty * toCents(item?.unit_price));
   return Math.max(raw, toCents(item?.minimum));
+}
+
+const MEASURED_UNITS = ["sqft", "linear_ft"];
+
+/**
+ * A price book service's prices. One service can have any mix of a flat price
+ * (flat, per item or per hour), a measured rate (per sq ft or per linear ft)
+ * and a minimum, or no price at all. Rule ("flat unless measured"): the flat
+ * price is used until the job is measured, then size x rate; the minimum
+ * always applies. Older rows saved with unit sqft/linear_ft keep their rate in
+ * base_price_cents and have no flat price.
+ */
+export function servicePricing(service) {
+  const unit = service?.unit || "flat";
+  const base = Math.max(0, Math.round(num(service?.base_price_cents)));
+  const minimumCents = Math.max(0, Math.round(num(service?.minimum_cents)));
+  const legacyRate = MEASURED_UNITS.includes(unit);
+  const ownRate = MEASURED_UNITS.includes(service?.measured_unit) && num(service?.measured_price_cents) > 0;
+  if (ownRate)
+    return {
+      flatCents: legacyRate ? 0 : base,
+      flatUnit: legacyRate ? "flat" : unit,
+      rateCents: Math.round(num(service.measured_price_cents)),
+      rateUnit: service.measured_unit,
+      minimumCents,
+    };
+  if (legacyRate) return { flatCents: 0, flatUnit: "flat", rateCents: base, rateUnit: unit, minimumCents };
+  return { flatCents: base, flatUnit: unit, rateCents: 0, rateUnit: null, minimumCents };
+}
+
+/** Short price text for a service, e.g. "$300 or $0.25 / sq ft". */
+export function servicePriceText(service, money = formatMoney) {
+  const p = servicePricing(service);
+  const parts = [];
+  if (p.flatCents) parts.push(`${money(p.flatCents)}${p.flatUnit !== "flat" ? ` / ${UNITS[p.flatUnit]?.short || p.flatUnit}` : ""}`);
+  if (p.rateCents) parts.push(`${money(p.rateCents)} / ${UNITS[p.rateUnit].short}`);
+  return parts.join(" or ");
 }
 
 export const timesPerYear = (item) =>

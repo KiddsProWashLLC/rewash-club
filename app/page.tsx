@@ -220,18 +220,41 @@ function Auth({
     }
   };
   const mark = brand.name.split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase();
+  // app.rewashclub.com itself (and the iPhone app, which opens it) belongs to
+  // no one company: everyone signs in here, staff and customers alike.
+  const platform = !tenantSlug && !brand.id;
   return (
     <main className="ds-auth">
       <section className="ds-auth-side">
         <div className="ds-auth-brand">
-          {brand.logo_url ? <img src={brand.logo_url} alt="" /> : <b>{mark}</b>}
-          <span><strong>{brand.name}</strong><small>{brand.program_name}</small></span>
+          {platform ? (
+            <img src="/icons/apple-touch-icon.png" alt="" />
+          ) : brand.logo_url ? (
+            <img src={brand.logo_url} alt="" />
+          ) : (
+            <b>{mark}</b>
+          )}
+          <span>
+            <strong>{platform ? "ReWash Club" : brand.name}</strong>
+            <small>{platform ? "Service plans, beautifully managed" : brand.program_name}</small>
+          </span>
         </div>
         <div className="ds-auth-pitch">
-          <h1>Your home, taken care of.</h1>
-          <p>Your visits, photos, touch-ups, rewards and agreement, all in one place.</p>
+          {platform ? (
+            <>
+              <h1>Your service plan, in one place.</h1>
+              <p>Companies run plans, schedules and messages here. Their customers see visits, photos, touch-ups and agreements.</p>
+            </>
+          ) : (
+            <>
+              <h1>Your home, taken care of.</h1>
+              <p>Your visits, photos, touch-ups, rewards and agreement, all in one place.</p>
+            </>
+          )}
         </div>
-        <small className="ds-auth-fine">For active {brand.program_name} members</small>
+        <small className="ds-auth-fine">
+          {platform ? "For companies on ReWash Club and their customers" : `For active ${brand.program_name} members`}
+        </small>
       </section>
       <section className="ds-auth-main">
         <div className="ds-auth-card">
@@ -239,7 +262,9 @@ function Auth({
           <p className="ds-auth-sub">
             {sent
               ? `We sent a password reset link to ${email}. Check your junk folder too.`
-              : `Welcome back to ${brand.program_name}.`}
+              : platform
+                ? "Company teams and customers: use the email your account is under."
+                : `Welcome back to ${brand.program_name}.`}
           </p>
           {!sent ? (
             <>
@@ -256,8 +281,17 @@ function Auth({
           )}
           {error && <div className="ds-auth-error">{error}</div>}
           <div className="ds-auth-help">
-            <b>Don&apos;t have an account yet?</b> Your {brand.program_name} team sets it up when your membership starts.{" "}
-            <a href={`mailto:${support}`}>Contact support</a>
+            {platform ? (
+              <>
+                <b>Don&apos;t have an account yet?</b> Your service company sets it up when your plan starts.{" "}
+                <a href={`mailto:${support}`}>Contact support</a>
+              </>
+            ) : (
+              <>
+                <b>Don&apos;t have an account yet?</b> Your {brand.program_name} team sets it up when your membership starts.{" "}
+                <a href={`mailto:${support}`}>Contact support</a>
+              </>
+            )}
           </div>
         </div>
       </section>

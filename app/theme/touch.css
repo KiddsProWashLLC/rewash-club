@@ -1,0 +1,69 @@
+/*
+ * Touch and phone rules shared by the admin app and the member portal
+ * (both load this file). Everything is prefixed "html body" so it wins over
+ * design-system.css whatever order the build puts the files in.
+ *
+ * Drawers (customer, estimate, job, invoice, agreement, plan, schedule,
+ * member notifications and messages) are full pages on phones and the Duo,
+ * with "‹ Back" at the top left instead of an X (drawer-back.tsx). The
+ * phone's back swipe closes them too (nav-stack.ts).
+ */
+.ds-drawer-back { display: none; }
+@media (max-width: 700px), (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
+  html body .ds-drawer > .ds-drawer-close {
+    position: sticky !important; top: 0 !important; left: 0 !important; right: auto !important; z-index: 6;
+    display: flex !important; align-items: center; justify-content: flex-start;
+    width: 100% !important; height: calc(52px + env(safe-area-inset-top)) !important; min-height: 0 !important;
+    margin: 0 !important; padding: env(safe-area-inset-top) 12px 0 6px !important;
+    border: 0 !important; border-bottom: 1px solid var(--ds-line-soft, var(--ds-line)) !important; border-radius: 0 !important;
+    background: color-mix(in srgb, #fff 92%, transparent) !important; box-shadow: none !important;
+    -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+    color: var(--brand-700, var(--brand)) !important;
+  }
+  html body .ds-drawer > .ds-drawer-close .ds-drawer-x { display: none; }
+  html body .ds-drawer > .ds-drawer-close .ds-drawer-back { display: inline-flex; align-items: center; gap: 0; font: 500 17px/1 var(--ds-font); }
+  html body .ds-drawer > .ds-drawer-close:active .ds-drawer-back { opacity: .5; }
+  /* The drawer's own body starts under the back bar. */
+  html body .ds-drawer:has(> .ds-drawer-close) { padding-top: 0 !important; }
+  html body .ds-drawer > .ds-drawer-close + .ds-drawer-body,
+  html body .ds-drawer > .ds-drawer-close ~ .ds-drawer-body { padding-top: 12px !important; }
+  html body .ds-drawer .ds-drawer-head { padding-right: 0 !important; padding-top: 0 !important; }
+}
+
+/*
+ * Touch screens (phones, the Duo open or sideways, iPads): every button big
+ * enough for a thumb. Icon-only buttons (X, remove, arrows) were 28-36px.
+ */
+@media (pointer: coarse) {
+  html body :is(.app-shell, .ds-drawer-layer, .ds-modal-layer) .ds-icon-btn { min-width: 44px !important; min-height: 44px !important; }
+  html body :is(.app-shell, .ds-drawer-layer, .ds-modal-layer) .ds-btn-sm { min-height: 40px; }
+  /* Close buttons in pop-ups: a round 44pt target you can't miss. */
+  html body .ds-modal :is(button[aria-label="Close"], button[aria-label^="Close "]) {
+    min-width: 44px !important; min-height: 44px !important; border-radius: 999px !important;
+    background: var(--ds-surface-2, #f3f5f7) !important; color: var(--ds-ink) !important;
+  }
+}
+
+/*
+ * Touch screens, small controls a thumb kept missing (found by a tap-size
+ * sweep of every screen): checkboxes, the month calendar, small links and
+ * the Inbox send button.
+ */
+@media (pointer: coarse) {
+  /* Checkboxes: a bit bigger, and the label around them a 44pt target. */
+  html body .app-shell .ds-box,
+  html body :is(.app-shell, .ds-drawer-layer, .ds-modal-layer) input[type="checkbox"] { width: 24px !important; height: 24px !important; }
+  html body :is(.app-shell, .ds-drawer-layer, .ds-modal-layer) .ds-tick-label { min-width: 44px; min-height: 44px; padding: 0; }
+  html body :is(.app-shell, .ds-drawer-layer, .ds-modal-layer) label:has(> input[type="checkbox"]) { min-height: 44px; align-items: center; }
+  /* Small text links ("All visits") get a full-height tap area. */
+  html body .app-shell .ds-link { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; }
+  /* Inbox send button. */
+  html body .app-shell .rw-inbox .rw-send { width: 44px !important; height: 44px !important; min-width: 44px !important; }
+}
+/* Phone month calendar: the whole day square opens that day (the little
+ * number and event bars were 26pt and 6pt tall). Moving a visit still drops
+ * on the tapped day. */
+@media (pointer: coarse) and (max-width: 700px) {
+  html body .app-shell .ds-month-cell { cursor: pointer; }
+  html body .app-shell .ds-month-events { pointer-events: none; }
+}

@@ -4,6 +4,7 @@
 // mounted once in the admin shell loads the item and shows the panel. After a
 // save, every screen listening with useScheduleChanged reloads.
 import "./reschedule.css";
+import DrawerBack from "./drawer-back";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
@@ -228,7 +229,7 @@ export function Drawer({ children, close, label }: { children: React.ReactNode; 
       <button className="ds-modal-backdrop" onClick={close} aria-label={label} />
       <aside className="ds-drawer rs-drawer" role="dialog" aria-modal="true" aria-label={label}>
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" onClick={close} aria-label={label}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={close} />
         </button>
         {children}
       </aside>

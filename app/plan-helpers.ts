@@ -36,6 +36,7 @@ export type BillingSummary = {
 const CADENCE: Record<string, { label: string; period: string; perYear: number }> = {
   monthly: { label: "Monthly", period: "month", perYear: 12 },
   quarterly: { label: "Quarterly", period: "quarter", perYear: 4 },
+  semiannual: { label: "Twice a year", period: "6 months", perYear: 2 },
   annual: { label: "Annual", period: "year", perYear: 1 },
 };
 
@@ -113,6 +114,10 @@ const EVENT_LABELS: Record<string, [string, TimelineEntry["tone"]]> = {
   accepted: ["Signed", "ok"],
   declined: ["Declined", "bad"],
   admin_notified: ["Your team was emailed", "idle"],
+  payment_link: ["Card link created", "info"],
+  payment_recorded: ["First payment marked paid", "ok"],
+  payment_removed: ["First payment record removed", "idle"],
+  billing_canceled: ["Billing stopped", "bad"],
 };
 
 /**
@@ -219,6 +224,27 @@ export function quarterCaption(start: string, quarter: number): string {
   return `Visit ${visitForQuarter(start, quarter)} · ${cycleMonths(start)[String(quarter)]}`;
 }
 
+/**
+ * Quarter columns an agreement uses. Plans from the Plans screen can have 1-3
+ * visits a year, so only quarters with services count. A schedule with no
+ * services at all shows all four, as before.
+ */
+export function usedQuarters(schedule: unknown): number[] {
+  const used = new Set<number>();
+  if (schedule && typeof schedule === "object")
+    for (const [service, visits] of Object.entries(schedule as Record<string, unknown>))
+      if (service !== "_labels" && Array.isArray(visits)) for (const q of visits) if (Number(q) >= 1 && Number(q) <= 4) used.add(Number(q));
+  return used.size ? [...used].sort() : [1, 2, 3, 4];
+}
+
+/** "Visit 2 · August" for a quarter column of a plan that uses only some quarters. */
+export function usedQuarterCaption(start: string, quarter: number, used: number[]): string {
+  if (used.length === 4) return quarterCaption(start, quarter);
+  if (!/^\d{4}-\d{2}/.test(start || "")) return QUARTER_SPANS[String(quarter)];
+  const order = [...used].sort((a, b) => visitForQuarter(start, a) - visitForQuarter(start, b));
+  return `Visit ${order.indexOf(quarter) + 1} · ${cycleMonths(start)[String(quarter)]}`;
+}
+
 /** Services in each visit (1-4), from an agreement's service schedule. */
 export function servicesByVisit(schedule: unknown): Record<number, string[]> {
   const out: Record<number, string[]> = { 1: [], 2: [], 3: [], 4: [] };
@@ -263,4 +289,13 @@ export function closedReason(member: { status?: string | null; memberships?: Mem
 /** An ilike pattern that matches this exact text, ignoring case (escapes % _ and \). */
 export function likeExact(text: string): string {
   return text.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/**
+ * Calendar quarter of each visit of a plan year, in visit order, for a plan
+ * that may skip quarters (a twice-a-year plan has 2). Visit n is list[n-1].
+ */
+export function visitOrderQuarters(schedule: unknown, start: string): number[] {
+  const used = usedQuarters(schedule);
+  return [...used].sort((a, b) => visitForQuarter(start, a) - visitForQuarter(start, b));
 }

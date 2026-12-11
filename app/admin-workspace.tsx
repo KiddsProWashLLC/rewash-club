@@ -1,21 +1,28 @@
 "use client";
+import AddressInput from "./address-input";
 import { TechnicianSelect } from "./technicians";
 import "./rewards-polish.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import LocalDateTimeInput, { formatCareDateTime } from "./local-date-time-input";
 import TouchupAdminCard from "./touchup-admin-card";
+import NewTouchupForm from "./new-touchup-form";
 import RewardsAdmin from "./rewards-admin";
 import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
+import { HouseMeasureCard } from "./property-measure";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
-import { pickPhotoVisit, planQuarter } from "./plan-helpers";
+import { pickPhotoVisit, visitOrderQuarters } from "./plan-helpers";
 import { alertMember, alertMemberWhenSettled } from "./member-alert";
 import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
 import { openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord, useOpenTarget } from "./admin-links";
+import { useSubpage } from "./nav-stack";
 import { isOneTime, parseSquareFeet, saveSquareFeet } from "./sales-shared";
+import { MemberPortalCard, PortalCell } from "./portal-usage-admin";
+import PlanRequestsAdmin from "./plan-requests-admin";
+import { loadPortalUsage, portalBucket, type PortalBucket, type PortalUsage } from "./portal-usage";
 const SERVICES = [
   "House washing",
   "Inside gutter cleaning",
@@ -83,7 +90,10 @@ export default function AdminWorkspace({
     [templateRewards, setTemplateRewards] = useState<string[]>([]),
     [queue, setQueue] = useState({ touchups: 0, visits: 0, messages: 0 }),
     [openTab, setOpenTab] = useState("Overview"),
-    [oneTimeIds, setOneTimeIds] = useState<Set<string>>(new Set());
+    [startTouchup, setStartTouchup] = useState(false),
+    [oneTimeIds, setOneTimeIds] = useState<Set<string>>(new Set()),
+    [portalUse, setPortalUse] = useState<Map<string, PortalUsage> | null>(null),
+    [portalFilter, setPortalFilter] = useState<"all" | PortalBucket>("all");
   const [form, setForm] = useState(initialDraft?.form || defaultForm);
   const load = async () => {
     setLoading(true);
@@ -147,13 +157,27 @@ export default function AdminWorkspace({
       const fresh = (data || []).find((m: any) => m.id === selected.id);
       if (fresh) setSelected(fresh);
     }
+    return data || [];
   };
   useEffect(() => {
     void load();
   }, [organizationId]);
+  // How often each member opens their portal (null until the SQL is run).
+  useEffect(() => {
+    let live = true;
+    void loadPortalUsage(organizationId).then((usage) => live && setPortalUse(usage));
+    return () => {
+      live = false;
+    };
+  }, [organizationId, selected?.id]);
   // A link from another screen (Fix, a bell alert, Open member) opens that
   // exact member, on the tab it asks for.
   useOpenTarget("Members", !loading, (target) => {
+    if (target.create && !target.memberId) {
+      // Quick-create (+) > Member: the add-member form, ready to type.
+      setSelected(null);
+      return setAdding(true);
+    }
     if (target.memberId && oneTimeIds.has(target.memberId) && navigate)
       return openRecord(navigate, { section: "Customers", memberId: target.memberId });
     const member = members.find((m) => m.id === target.memberId);
@@ -163,6 +187,8 @@ export default function AdminWorkspace({
     }
     setAdding(false);
     setOpenTab(target.tab || "Overview");
+    // Quick-create (+) > Touch-up: the member's page with the new touch-up form open.
+    setStartTouchup(Boolean(target.create && target.tab === "Touch-Ups"));
     setSelected(member);
   });
   useEffect(() => {
@@ -175,11 +201,12 @@ export default function AdminWorkspace({
       members.filter(
         (m) =>
           (filter === "all" || m.status === filter) &&
+          (portalFilter === "all" || (portalUse && portalBucket(portalUse.get(m.id)) === portalFilter)) &&
           `${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1 || ""}`
             .toLowerCase()
             .includes(search.toLowerCase()),
       ),
-    [members, search, filter],
+    [members, search, filter, portalFilter, portalUse],
   );
   const createMember = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,23 +236,31 @@ export default function AdminWorkspace({
     sessionStorage.removeItem(draftKey);
     setAdding(false);
     setForm(defaultForm);
-    await load();
-    sessionStorage.setItem("rewash:new-agreement-member", String(data));
-    showToast(
-      "Member created. No email was sent. Create and send the agreement next.",
-    );
-    navigate?.("Agreements");
+    const list = await load();
+    // Open the new member's page: it leads with Send agreement. Back goes to
+    // the member list, not the form.
+    const created = (list || []).find((m: any) => m.id === String(data));
+    showToast("Member added. No email was sent yet.");
+    if (created) {
+      setOpenTab("Overview");
+      setSelected(created);
+    } else {
+      sessionStorage.setItem("rewash:new-agreement-member", String(data));
+      navigate?.("Agreements");
+    }
   };
   if (selected)
     return (
       <MemberWorkspace
-        key={`${selected.id}:${openTab}`}
+        key={`${selected.id}:${openTab}:${startTouchup}`}
         initialTab={openTab}
+        startTouchup={startTouchup}
         organizationId={organizationId}
         member={selected}
         navigate={navigate}
         back={() => {
           setSelected(null);
+          setStartTouchup(false);
           setOpenTab("Overview");
         }}
         showToast={showToast}
@@ -244,9 +279,13 @@ export default function AdminWorkspace({
         companyName={companyName}
         portalSlug={portalSlug}
         templateRewards={templateRewards}
+        portalUsage={portalUse ? portalUse.get(selected.id) || null : undefined}
       />
     );
   const active = members.filter((m) => m.status === "active").length;
+  const portalCounts = { active: 0, quiet: 0, never: 0, "no-login": 0 } as Record<PortalBucket, number>;
+  if (portalUse) for (const m of members) portalCounts[portalBucket(portalUse.get(m.id))] += 1;
+  const withLogin = members.length - portalCounts["no-login"];
   return (
     <section className="admin-page ds-page">
       <PageHead
@@ -263,6 +302,15 @@ export default function AdminWorkspace({
         <Stat label="Open touch-ups" value={queue.touchups} sub="Need attention" onClick={() => navigate?.("Operations")} />
         <Stat label="Upcoming visits" value={queue.visits} sub="Scheduled or confirmed" onClick={() => navigate?.("Schedule")} />
         <Stat label="Unread messages" value={queue.messages} sub="From members" onClick={() => navigate?.("Inbox")} />
+        {portalUse && (
+          <Stat
+            label="Using the portal"
+            value={`${portalCounts.active} of ${withLogin}`}
+            sub={portalCounts.never ? `${portalCounts.never} never opened it` : "Opened it in the last 30 days"}
+            tone={portalCounts.never ? "bad" : undefined}
+            onClick={() => setPortalFilter(portalCounts.never ? "never" : "active")}
+          />
+        )}
       </div>
       {adding && (
         <form className="ds-card" onSubmit={createMember}>
@@ -287,6 +335,14 @@ export default function AdminWorkspace({
                 <label key={k} className={`ds-field ${k === "address" ? "wide" : ""}`}>
                   {p}
                   {(k === "phone" || k === "square_feet") && <small>Optional</small>}
+                  {k === "address" ? (
+                    <AddressInput
+                      required
+                      value={form.address ?? ""}
+                      onChange={(text) => setForm({ ...form, address: text })}
+                      onPick={(a) => setForm({ ...form, address: a.line1, city: a.city || form.city, state: a.state || form.state, zip: a.zip || form.zip })}
+                    />
+                  ) : (
                   <input
                     required={k !== "phone" && k !== "square_feet"}
                     type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
@@ -295,6 +351,7 @@ export default function AdminWorkspace({
                     value={form[k] ?? ""}
                     onChange={(e) => setForm({ ...form, [k]: e.target.value })}
                   />
+                  )}
                 </label>
               ))}
             </div>
@@ -338,6 +395,26 @@ export default function AdminWorkspace({
           </div>
           <span className="ds-card-meta">{visible.length} shown</span>
         </div>
+        {portalUse && (
+          <div className="ds-toolbar pu-toolbar">
+            <span className="pu-toolbar-label">Portal use</span>
+            <div className="ds-seg" role="group" aria-label="Filter by portal use">
+              {(
+                [
+                  ["all", "Everyone"],
+                  ["active", `Used in 30 days (${portalCounts.active})`],
+                  ["quiet", `Not lately (${portalCounts.quiet})`],
+                  ["never", `Never opened (${portalCounts.never})`],
+                  ["no-login", `No login (${portalCounts["no-login"]})`],
+                ] as const
+              ).map(([key, label]) => (
+                <button type="button" key={key} aria-pressed={portalFilter === key} onClick={() => setPortalFilter(key)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {loading ? (
           <Empty>Loading members…</Empty>
         ) : visible.length ? (
@@ -348,6 +425,7 @@ export default function AdminWorkspace({
                   <th>Member</th>
                   <th className="ds-hide-sm">Property</th>
                   <th className="ds-hide-sm">Member #</th>
+                  {portalUse && <th>Portal</th>}
                   <th>Status</th>
                   <th className="ds-hide-sm" aria-label="Actions" />
                 </tr>
@@ -371,6 +449,11 @@ export default function AdminWorkspace({
                       {m.properties?.[0]?.city ? `, ${m.properties[0].city}` : ""}
                     </td>
                     <td className="ds-hide-sm">{m.member_number ? `#${m.member_number}` : "—"}</td>
+                    {portalUse && (
+                      <td>
+                        <PortalCell usage={portalUse.get(m.id)} />
+                      </td>
+                    )}
                     <td>
                       <StatusPill status={m.status} />
                     </td>
@@ -413,8 +496,11 @@ function MemberWorkspace({
   navigate = () => {},
   organizationId,
   initialTab = "Overview",
+  portalUsage,
+  startTouchup = false,
 }: any) {
   const [tab, setTab] = useState(initialTab),
+    [newTouchup, setNewTouchup] = useState(Boolean(startTouchup)),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
@@ -422,6 +508,7 @@ function MemberWorkspace({
     [memberAgreements, setMemberAgreements] = useState<any[]>([]),
     [photos, setPhotos] = useState<any[]>([]),
     [healthItems, setHealthItems] = useState<any[]>([]),
+    [loaded, setLoaded] = useState(false),
     [note, setNote] = useState(""),
     [uploading, setUploading] = useState(false),
     [editing, setEditing] = useState(false),
@@ -431,6 +518,8 @@ function MemberWorkspace({
     [referralForm, setReferralForm] = useState({ name: "", email: "" });
   const property = member.properties?.[0],
     membership = member.memberships?.[0];
+  // The phone's top bar shows "‹ Members", and back swipe returns to the list.
+  useSubpage("Members", back);
   const [profile, setProfile] = useState({
     first_name: member.first_name,
     last_name: member.last_name,
@@ -506,6 +595,7 @@ function MemberWorkspace({
     ]);
     setMemberAgreements(ag.data || []);
     setVisits(v.data || []);
+    setLoaded(true);
     setTouchups(t.data || []);
     setMessages(m.data || []);
     setReferrals(r.data || []);
@@ -632,15 +722,21 @@ function MemberWorkspace({
       `${emailChanged ? "Member profile and sign-in email updated." : "Member profile updated."} ${delivery}`.trim(),
     );
   };
+  // A plan can have fewer than 4 visits a year (a twice-a-year plan has 2).
+  const signedPlan = memberAgreements.find((a: any) => a.status === "accepted");
+  const planVisits = signedPlan ? visitOrderQuarters(signedPlan.service_schedule, signedPlan.starts_on || "").length : 4;
+  const visitSlots = Array.from({ length: Math.max(planVisits, ...visits.map((x: any) => Number(x.quarter) || 0)) }, (_, i) => i + 1);
   const addVisit = async (q: number) => {
     if (!property) return;
+    const plan = memberAgreements.find((a: any) => a.status === "accepted");
+    const visitQuarter = plan?.starts_on ? visitOrderQuarters(plan.service_schedule, plan.starts_on)[q - 1] : undefined;
     const { data: v } = await db
       .from("visits")
       .insert({
         member_id: member.id,
         property_id: property.id,
         quarter: q,
-        title: QUARTERS[q - 1],
+        title: (visitQuarter && plan?.service_schedule?._labels?.[visitQuarter - 1]?.trim()) || QUARTERS[q - 1],
         status: "unscheduled",
       })
       .select()
@@ -648,11 +744,10 @@ function MemberWorkspace({
     // Use the member's signed plan: visit q gets the services of its calendar
     // quarter (an April start does Q2 on visit 1). Older members without a
     // plan keep the built-in list.
-    const plan = memberAgreements.find((a: any) => a.status === "accepted"),
-      planServices =
-        plan?.service_schedule && plan.starts_on
+    const planServices =
+        plan?.service_schedule && visitQuarter
           ? Object.entries(plan.service_schedule)
-              .filter(([name, quarters]) => name !== "_labels" && Array.isArray(quarters) && quarters.includes(planQuarter(plan.starts_on, q)))
+              .filter(([name, quarters]) => name !== "_labels" && Array.isArray(quarters) && quarters.includes(visitQuarter))
               .map(([name]) => name)
           : [];
     if (v && planServices.length) {
@@ -911,6 +1006,15 @@ function MemberWorkspace({
           </p>
         </div>
         <StatusPill status={member.status} />
+        <button
+          className="ds-btn ds-btn-sm"
+          onClick={() => {
+            setTab("Touch-Ups");
+            setNewTouchup(true);
+          }}
+        >
+          <Icon name="calendar" size={16} /> Schedule touch-up
+        </button>
       </header>
       <nav className="ds-tabs" aria-label="Member sections">
         {[
@@ -933,6 +1037,63 @@ function MemberWorkspace({
           </button>
         ))}
       </nav>
+      {tab === "Overview" && !editing && loaded && (
+        <PlanRequestsAdmin memberId={member.id} visits={visits} showToast={showToast} />
+      )}
+      {tab === "Overview" && !editing && loaded && (() => {
+        // What to do next with a new member: agreement first, then the first visit.
+        const signed = memberAgreements.find((a: any) => a.status === "accepted");
+        const open = memberAgreements.find((a: any) => ["draft", "sent", "viewed"].includes(a.status));
+        const firstVisit = [...visits]
+          .filter((v: any) => !["completed", "cancelled"].includes(v.status))
+          .sort((a: any, b: any) => (a.service_year || 1) - (b.service_year || 1) || (a.quarter || 0) - (b.quarter || 0))[0];
+        const anyScheduled = visits.some((v: any) => v.scheduled_start);
+        const sendAgreement = () => {
+          sessionStorage.setItem("rewash:new-agreement-member", String(member.id));
+          navigate("Agreements");
+        };
+        if (!signed && !open)
+          return (
+            <section className="ds-card ds-next-step">
+              <div className="ds-item">
+                <div className="ds-item-body">
+                  <b>Next: send their agreement</b>
+                  <small>They sign it from a link, then you can schedule their first visit.</small>
+                </div>
+                <button type="button" className="ds-btn ds-btn-primary" onClick={sendAgreement}>
+                  <Icon name="agreement" size={16} /> Send agreement
+                </button>
+              </div>
+            </section>
+          );
+        if (!signed && open)
+          return (
+            <section className="ds-card ds-next-step">
+              <div className="ds-item">
+                <div className="ds-item-body">
+                  <b>Waiting for them to sign</b>
+                  <small>{open.status === "viewed" ? "They opened the agreement but haven't signed yet." : "The agreement is out. Once it's signed you can schedule their first visit."}</small>
+                </div>
+                <button type="button" className="ds-btn" onClick={() => setTab("Agreements")}>View agreement</button>
+              </div>
+            </section>
+          );
+        if (signed && !anyScheduled && firstVisit)
+          return (
+            <section className="ds-card ds-next-step">
+              <div className="ds-item">
+                <div className="ds-item-body">
+                  <b>Next: schedule their first visit</b>
+                  <small>The agreement is signed. Pick a day and they get a text and email.</small>
+                </div>
+                <button type="button" className="ds-btn ds-btn-primary" onClick={() => openReschedule({ kind: "visit", id: firstVisit.id })}>
+                  <Icon name="calendar" size={16} /> Schedule first visit
+                </button>
+              </div>
+            </section>
+          );
+        return null;
+      })()}
       {tab === "Overview" &&
         (editing ? (
           <form className="ds-card" onSubmit={saveProfile}>
@@ -957,6 +1118,13 @@ function MemberWorkspace({
                 ).map(([k, p]) => (
                   <label className="ds-field" key={k}>
                     {p}
+                    {k === "address" ? (
+                      <AddressInput
+                        value={profile.address ?? ""}
+                        onChange={(text) => setProfile({ ...profile, address: text })}
+                        onPick={(a) => setProfile({ ...profile, address: a.line1, city: a.city || profile.city, state: a.state || profile.state, zip: a.zip || profile.zip })}
+                      />
+                    ) : (
                     <input
                       type={
                         k === "square_feet"
@@ -974,6 +1142,7 @@ function MemberWorkspace({
                         setProfile({ ...profile, [k]: e.target.value })
                       }
                     />
+                    )}
                   </label>
                 ))}
                 <label className="ds-field">
@@ -1083,6 +1252,16 @@ function MemberWorkspace({
                 </dl>
               </Card>
             </div>
+            {portalUsage !== undefined && (
+              <MemberPortalCard memberId={member.id} usage={portalUsage} firstName={member.first_name} />
+            )}
+            {property?.id && (
+              <Card title="House and measurements" meta="Tap the photo to measure on satellite">
+                <div className="ds-card-body">
+                  <HouseMeasureCard organizationId={organizationId} propertyId={property.id} showToast={showToast} />
+                </div>
+              </Card>
+            )}
             <section className="ds-card ds-danger-card">
               <div className="ds-item">
                 <div className="ds-item-body">
@@ -1101,7 +1280,7 @@ function MemberWorkspace({
       {tab === "Visits" && (
         <Card title="Visits this plan year" meta="Dates, technician, status and checklist">
           <div className="ds-list">
-            {[1, 2, 3, 4].map((q) => {
+            {visitSlots.map((q) => {
               const v = visits.find((x) => x.quarter === q);
               return (
                 <div className="ds-visit-edit" key={q}>
@@ -1268,7 +1447,28 @@ function MemberWorkspace({
         </Card>
       )}
       {tab === "Touch-Ups" && (
-        <Card title="Touch-up requests">
+        <Card
+          title="Touch-ups"
+          actions={
+            !newTouchup && (
+              <button className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => setNewTouchup(true)}>
+                <Icon name="plus" size={16} /> Schedule a touch-up
+              </button>
+            )
+          }
+        >
+          {newTouchup && (
+            <NewTouchupForm
+              member={member}
+              property={property}
+              organizationId={organizationId}
+              showToast={showToast}
+              onDone={(saved) => {
+                setNewTouchup(false);
+                if (saved) void load();
+              }}
+            />
+          )}
           {touchups.length ? (
             <div className="ds-list">
               {touchups.map((t) => (
@@ -1312,7 +1512,7 @@ function MemberWorkspace({
               ))}
             </div>
           ) : (
-            <Empty>No touch-up requests.</Empty>
+            !newTouchup && <Empty>No touch-ups yet. Use "Schedule a touch-up" to book one for this member.</Empty>
           )}
         </Card>
       )}

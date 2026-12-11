@@ -11,6 +11,7 @@ import {
   planTotals,
   toCents,
 } from "./sales-math.mjs";
+import { agreementPlanColumns } from "./plan-schedule.mjs";
 
 export type Admin = ReturnType<typeof adminClient>;
 
@@ -107,7 +108,7 @@ export function estimateEmail(org: any, estimate: any, member: any, url: string)
 <div style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:${color};margin-bottom:6px">Our recommendation</div>
 <div style="font-size:19px;font-weight:800;color:#123e49;margin-bottom:8px">${escape(plan.name)}</div>
 <div style="font-size:34px;font-weight:800;color:#123e49;line-height:1">${money(t.periodCents)}<span style="font-size:15px;font-weight:600;color:#60777d">/${escape(FREQUENCIES[t.frequency as "monthly"].label)}</span></div>
-${t.prepayMonths ? `<div style="font-size:13px;color:#72868c;margin-top:6px">First payment ${money(t.firstPaymentCents)} (${t.prepayMonths} months), then monthly</div>` : ""}
+${t.prepayMonths ? `<div style="font-size:13px;color:#72868c;margin-top:6px">First payment ${money(t.firstPaymentCents)} (${t.prepayMonths} months), then monthly</div>` : plan.service_plan && t.setup ? `<div style="font-size:13px;color:#72868c;margin-top:6px">First payment ${money(t.setup)} for your first visit, then every ${escape(FREQUENCIES[t.frequency as "monthly"].label)}</div>` : ""}
 ${savings ? `<div style="margin-top:14px;padding:11px 13px;border-radius:10px;background:#e7f6ee;color:#1d7a4c;font-size:15px;font-weight:700">You save ${money(savings)} a year vs booking it all one time</div>` : ""}
 <div style="font-size:13px;color:#60777d;margin-top:14px;line-height:1.7">${t.lines
         .slice(0, 12)
@@ -185,6 +186,8 @@ export const smsNote = (sms: any) =>
         ? "No text: no phone number on file."
         : sms?.reason === "messaging_not_active"
           ? "No text: company texting isn't set up yet."
+        : sms?.reason === "texting_paused"
+          ? "No text: texting is paused for your company. Contact ReWash Club support."
           : sms?.reason
             ? `Text not sent: ${sms.reason}`
             : "";
@@ -304,11 +307,22 @@ export async function approveEstimate(
       terms_version: defaults.terms_version || "2026.1",
       visit_months: defaults.visit_months || { "1": "Jan–Mar", "2": "Apr–Jun", "3": "Jul–Sep", "4": "Oct–Dec" },
       service_schedule: { ...planSchedule(option), _labels: labels },
-      internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment is ${t.prepayMonths} months of the plan price; monthly billing starts the next month.` : ""}`,
+      // A saved plan (Plans screen) brings its own visits and timing. The
+      // schedule is laid out from today; the customer signs right after.
+      ...(option.service_plan
+        ? agreementPlanColumns(option.service_plan, new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }))
+        : {}),
+      internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment is ${t.prepayMonths} months of the plan price; monthly billing starts the next month.` : option.service_plan && t.setup ? ` First payment ${formatMoney(t.setup)} pays the first visit; billing starts the next period.` : ""}`,
     };
     const insertAgreement = (r: Record<string, unknown>) =>
       admin.from("service_agreements").insert(r).select("id,title").single();
-    const { data: agreement, error } = await insertAgreement(row);
+    let { data: agreement, error } = await insertAgreement(row);
+    // Before the plans database update is run these columns don't exist yet.
+    if (error && /service_plan_id|visit_spacing_months/.test(error.message || "")) {
+      delete row.service_plan_id;
+      delete row.visit_spacing_months;
+      ({ data: agreement, error } = await insertAgreement(row));
+    }
     if (error || !agreement) throw new Error(`The plan could not be created: ${error?.message || "unknown error"}`);
     await admin.from("service_agreement_events").insert({
       agreement_id: agreement.id,
@@ -340,7 +354,7 @@ export async function approveEstimate(
     await notify(
       admin, org.id, "estimate_approved",
       `${personName(member)} chose the service plan on estimate #${estimate.number}`,
-      `${option.name}: ${formatMoney(t.periodCents)} per ${t.frequency === "monthly" ? "month" : t.frequency === "quarterly" ? "quarter" : "year"}. They were sent on to sign the agreement and add a card.`,
+      `${option.name}: ${formatMoney(t.periodCents)} per ${t.frequency === "monthly" ? "month" : t.frequency === "quarterly" ? "quarter" : t.frequency === "semiannual" ? "6 months" : "year"}. They were sent on to sign the agreement and add a card.`,
       "Agreements", member.id, `estimate_approved:${estimate.id}`,
     );
     return { kind: "plan", agreement_id: agreement.id, agreement_url: `${appOrigin(org, o.origin)}/agreement?token=${encodeURIComponent(token)}` };

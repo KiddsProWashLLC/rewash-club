@@ -9,7 +9,7 @@ import {
   DEFAULT_BENEFITS,
   DEFAULT_SCHEDULE,
 } from "./agreement-content";
-import { billingSummary, quarterCaption, termsParagraphs } from "./plan-helpers";
+import { billingSummary, termsParagraphs, usedQuarterCaption, usedQuarters } from "./plan-helpers";
 import AgreementBilling from "./agreement-billing";
 import { FALLBACK_BRAND, type TenantBrand } from "./tenant-brand";
 const money = (n: number) =>
@@ -154,10 +154,10 @@ export default function MemberAgreements({
                   <thead>
                     <tr>
                       <th>Service</th>
-                      {[1, 2, 3, 4].map((q) => (
+                      {usedQuarters(selected.service_schedule || DEFAULT_SCHEDULE).map((q, _i, used) => (
                         <th className="ds-center" key={q}>
                           {agreementLabels(selected)[q - 1]}
-                          <small>{selected.starts_on ? quarterCaption(selected.starts_on, q) : (selected.visit_months || {})[String(q)] || ["January", "April", "July", "October"][q - 1]}</small>
+                          <small>{selected.starts_on ? usedQuarterCaption(selected.starts_on, q, used) : (selected.visit_months || {})[String(q)] || ["January", "April", "July", "October"][q - 1]}</small>
                         </th>
                       ))}
                     </tr>
@@ -166,7 +166,7 @@ export default function MemberAgreements({
                     {agreementServices(selected).map(([service, copy]) => (
                       <tr key={service}>
                         <td><b>{service}</b>{copy && <span className="ds-cell-sub">{copy}</span>}</td>
-                        {[1, 2, 3, 4].map((q) => {
+                        {usedQuarters(selected.service_schedule || DEFAULT_SCHEDULE).map((q) => {
                           const on = ((selected.service_schedule && selected.service_schedule[service]) || DEFAULT_SCHEDULE[service] || []).includes(q);
                           return <td className="ds-center" key={q}>{on ? <span className="mp-yes" aria-label="Included"><Icon name="check" size={14} /></span> : <span className="mp-no" aria-label="Not included">–</span>}</td>;
                         })}

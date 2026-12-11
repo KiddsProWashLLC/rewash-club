@@ -23,6 +23,18 @@
 html:has(.ds-drawer-layer), html:has(.ds-modal-layer), html:has(.ds-sidebar.mobile-open) { overflow: hidden; }
 body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobile-open) { overflow: hidden; }
 
+/* Touch screens: no double-tap zoom when tapping buttons quickly. */
+@media (pointer: coarse) {
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+}
+/* 16px fields on every touch screen (phones, the Duo open or sideways):
+ * anything smaller makes iOS zoom in on focus and stay zoomed. */
+@media (pointer: coarse) {
+  html body .app-shell :is(.page, .ds-drawer, .ds-modal, .content, .ds-topbar) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]), select, textarea),
+  html body :is(.ds-drawer-layer, .ds-modal-layer, .rw-pick-layer, .ds-auth) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]), select, textarea) {
+    font-size: 16px !important;
+  }
+}
 @media (max-width: 700px) {
   /* 16px fields: anything smaller makes iPhone zoom in on focus and stay zoomed. */
   html body .app-shell :is(.page, .ds-drawer, .ds-modal, .content) input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
@@ -87,4 +99,404 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
 
   /* Toasts clear the home indicator. */
   .toast { bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
+}
+
+/*
+ * App-style navigation on phones and small tablets (matches the 900px point
+ * where the sidebar hides): a bottom tab bar, a "More" sheet for the other
+ * screens, a back arrow on screens below the tabs, an iOS-style title that
+ * appears in the top bar once the big page title scrolls away, and a short
+ * fade between screens. Nothing here shows on a computer.
+ */
+.ds-tabbar, .app-shell .ds-phone-back { display: none; }
+.app-shell, .app-shell .content { overflow-x: clip; }
+
+@media (max-width: 900px) {
+  html { overflow-x: hidden; }
+  html, body { overscroll-behavior-x: none; }
+  .app-shell .content { padding-bottom: calc(64px + env(safe-area-inset-bottom)) !important; min-width: 0; max-width: 100vw; }
+  .app-shell .page { min-width: 0; max-width: 100vw; }
+
+  .ds-tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 4px max(6px, env(safe-area-inset-left)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-right));
+    background: color-mix(in srgb, #fff 88%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+    border-top: 1px solid var(--ds-line);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ds-tabbar button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 56px; padding: 6px 0 4px; border: 0; background: transparent; cursor: pointer;
+    color: var(--ds-faint); font: 500 11px/1 var(--ds-font); letter-spacing: 0; touch-action: manipulation;
+  }
+  .ds-tabbar button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ds-tabbar button.active { color: var(--brand-700, var(--brand)); font-weight: 600; }
+  .ds-tabbar button:active .ds-icon { transform: scale(.9); }
+  .ds-tabbar .ds-icon { transition: transform .12s ease; }
+
+  /* Top bar: no hamburger (More is in the tab bar); back arrow below the tabs. */
+  html body:has(.ds-tabbar) .app-shell .ds-topbar .admin-menu-button { display: none !important; }
+  .app-shell .ds-topbar { -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); transition: box-shadow .2s ease; }
+  .app-shell .ds-topbar.is-scrolled { box-shadow: 0 1px 0 var(--ds-line) !important; }
+  .app-shell .ds-topbar:not(.is-scrolled) { border-bottom-color: transparent !important; }
+  html body .app-shell .ds-phone-back {
+    display: inline-flex; align-items: center; gap: 0; height: 44px; min-width: 44px; max-width: 46vw; margin-left: -8px; padding: 0 8px 0 2px; flex: none;
+    border: 0; border-radius: var(--ds-radius-sm); background: transparent; color: var(--brand-700, var(--brand)); cursor: pointer;
+    font: 500 17px/1 var(--ds-font); -webkit-tap-highlight-color: transparent;
+  }
+  html body .app-shell .ds-phone-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html body .app-shell .ds-phone-back:active { opacity: .5; }
+  /* With a back button the company badge steps aside; the page shows its own title. */
+  html body .app-shell .ds-topbar.has-back .mobile-brand :is(img, .ds-brand-mark) { display: none !important; }
+  .app-shell .ds-topbar .mobile-brand strong { transition: opacity .18s ease, transform .18s ease; }
+  /* The page shows its own big title, so the top bar's small one waits until it scrolls away. */
+  .app-shell:has(.page .ds-view > .ds-page > .ds-page-head:first-child h1) .ds-topbar:not(.is-scrolled) .mobile-brand strong { opacity: 0; transform: translateY(4px); }
+
+  /* More: every other screen, on its own full screen page. */
+  .app-shell .admin-menu-backdrop {
+    display: none; position: fixed; inset: 0; z-index: 101; border: 0; padding: 0; margin: 0;
+    background: rgba(15, 23, 32, .32); animation: ds-fade-in .2s ease;
+  }
+  .ds-tabbar { z-index: 103; }
+  /* Full screen with an X to close. The "html body" prefix keeps these ahead of
+   * the older sidebar rules, whatever order the built CSS files load in. */
+  html body .app-shell .ds-sidebar.mobile-open {
+    display: block !important; position: fixed !important; inset: 0 !important;
+    width: 100% !important; max-width: none !important; height: 100% !important; height: 100dvh !important; max-height: none !important;
+    z-index: 110 !important; overflow-x: hidden !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    padding: 0 16px calc(24px + env(safe-area-inset-bottom)) !important;
+    animation: ds-sheet-up .24s cubic-bezier(.2, .8, .2, 1);
+  }
+  html body .app-shell .ds-sidebar.mobile-open nav { flex: none !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }
+  html body .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head {
+    display: flex !important; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 2; margin: 0 -16px 4px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px 20px !important;
+    border-bottom: 1px solid var(--ds-line-soft);
+    background: var(--ds-surface);
+  }
+  html body .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head b { font: 700 22px var(--ds-font); color: var(--ds-ink); }
+  html body .app-shell .ds-sidebar.mobile-open .admin-mobile-menu-head button { width: 44px; height: 44px; border-radius: 999px; background: var(--ds-surface-2); border: 1px solid var(--ds-line-soft); }
+  html body .app-shell .ds-sidebar.mobile-open .ds-brand { display: none !important; }
+  /* Tabs already have a button at the bottom, so the sheet only lists the rest, two to a row. */
+  html body .app-shell .ds-sidebar.mobile-open .nav-item.is-tab { display: none !important; }
+  html body .app-shell .ds-sidebar.mobile-open .ds-nav-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  html body .app-shell .ds-sidebar.mobile-open .ds-nav-group:has(.nav-item:not(.is-tab)) { margin-bottom: 4px; }
+  html body .app-shell .ds-sidebar.mobile-open .ds-nav-group:not(:has(.nav-item:not(.is-tab))) { display: none; }
+  html body .app-shell .ds-sidebar.mobile-open .ds-nav-group:last-child { border-top: 0 !important; margin-top: 0 !important; padding-top: 0 !important; }
+  html body .app-shell .ds-sidebar.mobile-open .nav-label { grid-column: 1 / -1; padding: 14px 4px 2px !important; }
+  html body .app-shell .ds-sidebar.mobile-open .nav-item {
+    min-height: 52px !important; margin: 0 !important; padding: 10px 12px !important; gap: 10px !important;
+    border-radius: 12px !important; background: var(--ds-surface-2) !important; border: 1px solid var(--ds-line-soft) !important;
+    font: 500 15px/1.2 var(--ds-font) !important; color: var(--ds-ink) !important;
+  }
+  html body .app-shell .ds-sidebar.mobile-open .nav-item.active { background: var(--brand-50, var(--brand-100)) !important; border-color: var(--brand-100, var(--ds-line)) !important; color: var(--brand-700, var(--brand)) !important; }
+  html body .app-shell .ds-sidebar.mobile-open .sidebar-bottom { margin-top: 20px !important; }
+
+  /* Short fade when you switch screens. */
+  .app-shell .ds-view { animation: ds-view-in .2s ease-out; }
+
+  /* Toasts sit above the tab bar. */
+  .app-shell ~ .toast, .app-shell .toast { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+}
+@keyframes ds-view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ds-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes ds-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .ds-view, .app-shell .ds-sidebar.mobile-open, .app-shell .admin-menu-backdrop { animation: none !important; }
+}
+
+/*
+ * One-time work lists (customers, estimates, jobs, invoices) become cards on
+ * phones: name on top with the amount at the right, details underneath. No
+ * sideways scrolling to find the Owed or Amount column.
+ */
+@media (max-width: 700px) {
+  .ds-table.sales-table thead { display: none; }
+  .ds-table.sales-table, .ds-table.sales-table tbody { display: block; width: 100%; }
+  .ds-table.sales-table tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 4px;
+    padding: 12px 14px; border-bottom: 1px solid var(--ds-line-soft);
+  }
+  .ds-table.sales-table tbody tr:last-child { border-bottom: 0; }
+  .ds-table.sales-table tbody td { display: block; padding: 0 !important; border: 0 !important; min-width: 0 !important; font-size: 14px; color: var(--ds-ink-2); background: transparent !important; }
+  .ds-table.sales-table tbody td:first-child { grid-column: 1; grid-row: 1; color: var(--ds-ink); }
+  .ds-table.sales-table tbody td.ds-num { grid-column: 2; grid-row: 1; text-align: right; font-weight: 600; color: var(--ds-ink); }
+  .ds-table.sales-table tbody td:not(:first-child):not(.ds-num) { grid-column: 1 / -1; font-size: 13px; }
+  .ds-table.sales-table tbody td:first-child .ds-cell-sub { overflow-wrap: anywhere; }
+  .ds-table.sales-table tbody tr.ds-clickable:active { background: var(--ds-surface-2); }
+}
+
+/*
+ * iPhone Duo (and other wide folding screens): instead of the bottom tab bar,
+ * the same five buttons float in a rounded pill on the right edge, like the
+ * App Store and Facebook do on the Duo. Plain phones are 440pt wide or less
+ * and tablets are taller than 950pt, so only the Duo's screens match:
+ * outer 466x678, inner 626x890, and both turned sideways (678x466, 890x626).
+ * Phones turned sideways are under 450pt tall, so they keep the bottom bar.
+ * design-system.css uses the same query to give its "Phone fit" table and
+ * tab rules to the Duo, whose page is phone-width once the pill takes its lane.
+ */
+@media (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
+  html body .app-shell .content {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+  }
+  /* The Duo keeps a column on the right for the clock and battery (its
+   * right safe area, about 83pt on the outer screen). The pill sits in that
+   * column under the clock, like the App Store and Facebook, so the page
+   * runs right up to it. The top bar stays full width and only pads its
+   * buttons clear of the column. When there is no such column, the page
+   * leaves a 70pt lane for the pill instead. */
+  html body .app-shell.app-shell { padding-right: 0; }
+  html body .app-shell .page { margin: 0 max(70px, env(safe-area-inset-right)) 0 0 !important; max-width: none !important; }
+  html body .app-shell .ds-topbar { padding-right: calc(12px + env(safe-area-inset-right)) !important; }
+  html body .ds-tabbar {
+    left: auto; top: auto;
+    right: max(10px, calc((env(safe-area-inset-right) - 58px) / 2));
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    width: 58px; padding: 6px 0;
+    border: 1px solid var(--ds-line-soft, var(--ds-line));
+    border-radius: 999px;
+    background: color-mix(in srgb, #fff 82%, transparent);
+    box-shadow: 0 10px 30px rgba(15, 23, 32, .14), 0 2px 6px rgba(15, 23, 32, .08);
+  }
+  html body .ds-tabbar button {
+    position: relative; flex: none;
+    width: 48px; height: 48px; min-height: 48px; padding: 0;
+    border-radius: 999px; gap: 0;
+    color: var(--ds-ink-2, var(--ds-ink));
+  }
+  /* Icons only, like the App Store and Facebook. The words stay for VoiceOver. */
+  html body .ds-tabbar button span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+  }
+  html body .ds-tabbar button.active {
+    color: var(--brand-700, var(--brand));
+    background: var(--brand-50, var(--brand-100, rgba(0, 0, 0, .06)));
+  }
+  html body .ds-tabbar button:active { background: var(--ds-surface-2, rgba(0, 0, 0, .06)); }
+  html body .ds-tabbar .ds-icon { width: 24px; height: 24px; }
+
+  /* Toasts go back to the bottom middle, left of the pill. */
+  html body .app-shell ~ .toast, html body .app-shell .toast { bottom: calc(18px + env(safe-area-inset-bottom)) !important; }
+}
+
+/*
+ * iPhone Duo inner screen turned sideways (about 951x669pt) gets the computer
+ * layout, and the Duo floats its clock and battery over the top right corner.
+ * Keep the top bar's buttons (Add member etc.) clear of it. Only touch
+ * screens this size match; iPads sideways are wider than 1000pt.
+ */
+@media (min-width: 901px) and (max-width: 1000px) and (max-height: 950px) and (pointer: coarse) {
+  html body .app-shell .ds-topbar { padding-right: max(96px, calc(24px + env(safe-area-inset-right))) !important; }
+}
+
+/*
+ * Navigation (Dec 11 plan, Chase OK'd):
+ * - Drawers (customer, estimate, job, invoice, agreement, new plan, schedule)
+ *   are full pages on phones and the Duo, with "‹ Back" at the top left
+ *   instead of an X. The phone's back swipe closes them too (nav-stack.ts).
+ * - The screen title sits in the middle of the top bar.
+ * - Forms: Cancel (and other buttons) on the left, Save on the right.
+ */
+/* The drawer "‹ Back" bar is in touch.css (shared with the member portal). */
+@media (max-width: 900px) {
+  /* Title in the middle of the top bar (it still waits until the page's big
+   * title scrolls away, like iPhone apps). */
+  html body .app-shell .ds-topbar { position: sticky; }
+  html body .app-shell .ds-topbar .mobile-brand strong {
+    position: absolute; left: calc(50% - env(safe-area-inset-right) / 2); top: calc(env(safe-area-inset-top) + 28px); translate: -50% -50%;
+    max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
+    font: 600 17px/1.2 var(--ds-font); color: var(--ds-ink); pointer-events: none;
+  }
+  /* Every page shows its own big title, so the small one waits for scrolling. */
+  html body .app-shell .ds-topbar:not(.is-scrolled) .mobile-brand strong { opacity: 0 !important; }
+  /* Long names on a member's page wrap between words, a little smaller. */
+  html body .app-shell .ds-profile-head { flex-wrap: wrap; }
+  html body .app-shell .ds-profile-title { min-width: 0; flex: 1 1 60%; }
+  html body .app-shell .ds-profile-title h1 { font-size: clamp(22px, 6.4vw, 30px) !important; overflow-wrap: break-word; word-break: normal; }
+  /* A drawer is a full page: the tab bar or side menu stays out of its way. */
+  html body:has(.ds-drawer-layer) .ds-tabbar, html body:has(.ds-modal-layer) .ds-tabbar { display: none !important; }
+  /* Save on the right, Cancel and the rest on the left. */
+  html body .app-shell .ds-form-actions > .ds-btn-primary,
+  html body .ds-drawer .ds-form-actions > .ds-btn-primary { order: 2; }
+}
+
+/*
+ * iPhone Duo side menu: an arrow at the bottom folds it into one bubble so it
+ * stops covering the page, and opens it again. Remembered on the device.
+ * Plain phones never show the arrow.
+ */
+.ds-rail-toggle { display: none !important; }
+@media (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
+  html body .ds-tabbar .ds-rail-toggle {
+    display: flex !important; align-items: center; justify-content: center;
+    width: 48px; height: 36px; min-height: 36px; margin-top: 2px; border-radius: 999px;
+    color: var(--ds-faint, var(--ds-muted));
+  }
+  html body .ds-tabbar .ds-rail-toggle .ds-icon { width: 20px; height: 20px; transform: rotate(90deg); transition: transform .2s ease; }
+  /* Folded: only the arrow, in a round bubble, pointing up. */
+  html body .ds-tabbar.is-folded { gap: 0; padding: 4px 0; width: 52px; }
+  html body .ds-tabbar.is-folded > button:not(.ds-rail-toggle) { display: none !important; }
+  html body .ds-tabbar.is-folded .ds-rail-toggle { width: 44px; height: 44px; min-height: 44px; margin: 0; color: var(--brand-700, var(--brand)); }
+  html body .ds-tabbar.is-folded .ds-rail-toggle .ds-icon { transform: rotate(-90deg); width: 22px; height: 22px; }
+  /* Folded, the page takes back the lane the menu kept free (where the Duo
+   * has no clock column there). */
+  html body:has(.ds-tabbar.is-folded) .app-shell .page { margin-right: env(safe-area-inset-right) !important; }
+}
+
+/*
+ * Quick-create (+), Dec 11. A round + opens a stack of big "create" pills
+ * (Member, Customer, Estimate, Job, Invoice, Plan agreement, Touch-up) so
+ * anything can be started from any screen in two taps (app/quick-create.tsx).
+ * - Computer: the top bar's "New" button opens the list as a card under it.
+ * - Phone: the tab bar floats as a rounded bar with the + beside it.
+ * - iPhone Duo: the + sits under the side menu pill; pills open to its left.
+ */
+html body .rw-quick-fab { display: none; }
+html body .rw-quick-layer { position: fixed; inset: 0; z-index: 120; }
+html body .rw-quick-backdrop {
+  position: absolute; inset: 0; border: 0; padding: 0; margin: 0; cursor: default;
+  background: rgba(15, 23, 32, .12); animation: ds-fade-in .18s ease;
+}
+html body .rw-quick-list {
+  position: fixed; top: 70px; right: max(24px, 4.5vw); z-index: 121;
+  display: flex; flex-direction: column; gap: 4px; width: 270px; padding: 8px;
+  background: var(--ds-surface, #fff); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg, 16px);
+  box-shadow: var(--ds-shadow-lg, 0 18px 40px rgba(15, 23, 32, .18));
+  animation: rw-quick-drop .16s ease both;
+}
+html body .rw-quick-title { margin: 4px 10px 6px; font: 600 12px/1.2 var(--ds-font); letter-spacing: .06em; text-transform: uppercase; color: var(--ds-faint); }
+html body .rw-quick-pill {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 6px 10px;
+  border: 0; border-radius: 12px; background: transparent; color: var(--ds-ink); cursor: pointer;
+  font: 600 15px/1.2 var(--ds-font); text-align: left; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+html body .rw-quick-pill:hover, html body .rw-quick-pill:focus-visible { background: var(--ds-surface-2, rgba(0, 0, 0, .05)); outline: none; }
+html body .rw-quick-pill:active { transform: scale(.98); }
+html body .rw-quick-icon {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 999px;
+  background: var(--brand-50, rgba(0, 0, 0, .05)); color: var(--brand-700, var(--brand));
+}
+html body .rw-quick-picker { display: flex; flex-direction: column; gap: 8px; padding: 2px; }
+html body .rw-quick-picker-head { display: flex; align-items: center; gap: 6px; font: 600 15px/1.2 var(--ds-font); color: var(--ds-ink); }
+html body .rw-quick-picker-back {
+  display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 999px;
+  background: transparent; color: var(--brand-700, var(--brand)); cursor: pointer;
+}
+html body .rw-quick-picker input {
+  width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--ds-line); border-radius: 12px;
+  font: 400 16px/1.2 var(--ds-font); background: var(--ds-surface, #fff); color: var(--ds-ink);
+}
+html body .rw-quick-picker-list { display: flex; flex-direction: column; max-height: min(320px, 46vh); overflow-y: auto; }
+html body .rw-quick-picker-list button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 48px; padding: 8px 10px;
+  border: 0; border-bottom: 1px solid var(--ds-line-soft, var(--ds-line)); background: transparent; cursor: pointer; text-align: left;
+  font: 600 15px/1.25 var(--ds-font); color: var(--ds-ink);
+}
+html body .rw-quick-picker-list button:last-child { border-bottom: 0; }
+html body .rw-quick-picker-list button small { font-weight: 400; font-size: 13px; color: var(--ds-muted); }
+html body .rw-quick-empty { margin: 8px 10px 12px; color: var(--ds-muted); font: 400 14px/1.4 var(--ds-font); }
+html.rw-quick-open, html.rw-quick-open body { overflow: hidden; }
+@keyframes rw-quick-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes rw-quick-rise { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 900px) {
+  /* The + replaces the top bar's create buttons on phones. */
+  html body .app-shell .ds-topbar .top-actions .rw-quick-top { display: none !important; }
+  html body .app-shell .content { padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
+
+  /* Floating, rounded tab bar with room on its right for the +. */
+  html body .ds-tabbar {
+    left: max(12px, env(safe-area-inset-left));
+    right: calc(max(12px, env(safe-area-inset-right)) + 70px);
+    bottom: max(12px, calc(env(safe-area-inset-bottom) - 8px));
+    padding: 4px;
+    border: 1px solid var(--ds-line-soft, var(--ds-line)); border-radius: 999px;
+    background: color-mix(in srgb, #fff 86%, transparent);
+    box-shadow: 0 10px 30px rgba(15, 23, 32, .14), 0 2px 6px rgba(15, 23, 32, .07);
+  }
+  html body .ds-tabbar button { min-height: 52px; border-radius: 999px; padding: 5px 0 4px; font-size: 10.5px; }
+  html body .ds-tabbar button.active { background: var(--brand-50, rgba(0, 0, 0, .05)); }
+
+  html body .rw-quick-fab {
+    position: fixed; z-index: 122;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, calc(env(safe-area-inset-bottom) - 8px));
+    display: grid; place-items: center; width: 62px; height: 62px; padding: 0;
+    border: 0; border-radius: 999px; cursor: pointer;
+    background: var(--brand-700, var(--brand)); color: #fff;
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--brand-700, #0b5) 38%, transparent), 0 2px 6px rgba(15, 23, 32, .15);
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    transition: transform .2s ease, background .2s ease, color .2s ease;
+  }
+  html body .rw-quick-fab .ds-icon { transition: transform .22s ease; }
+  html body .rw-quick-fab:active { transform: scale(.94); }
+  html body .rw-quick-fab.is-open { background: var(--ds-surface, #fff); color: var(--ds-ink); }
+  html body .rw-quick-fab.is-open .ds-icon { transform: rotate(45deg); }
+  /* Out of the way while a full-page form or the More screen is open. */
+  html body:has(.ds-drawer-layer) .rw-quick-fab,
+  html body:has(.ds-modal-layer) .rw-quick-fab,
+  html body:has(.ds-sidebar.mobile-open) .rw-quick-fab { display: none !important; }
+
+  /* Big pills stacked above the +, nearest the thumb. */
+  html body .rw-quick-backdrop {
+    background: rgba(15, 23, 32, .42);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  }
+  html body .rw-quick-list {
+    top: auto; left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 8px)) + 76px);
+    width: min(300px, calc(100vw - 24px)); max-height: calc(100dvh - 140px); overflow-y: auto;
+    gap: 10px; padding: 0; background: transparent; border: 0; box-shadow: none; animation: none;
+  }
+  html body .rw-quick-title { display: none; }
+  html body .rw-quick-pill {
+    min-height: 58px; padding: 7px 18px 7px 8px; gap: 14px; border-radius: 999px;
+    background: var(--ds-surface, #fff); font-size: 17px;
+    box-shadow: 0 8px 22px rgba(15, 23, 32, .16), 0 1px 3px rgba(15, 23, 32, .08);
+    animation: rw-quick-rise .2s cubic-bezier(.2, .8, .3, 1.1) both;
+  }
+  html body .rw-quick-pill:hover { background: var(--ds-surface, #fff); }
+  html body .rw-quick-icon { width: 44px; height: 44px; }
+  html body .rw-quick-icon .ds-icon { width: 22px; height: 22px; }
+  html body .rw-quick-picker {
+    padding: 12px; border-radius: 22px; background: var(--ds-surface, #fff);
+    box-shadow: 0 12px 32px rgba(15, 23, 32, .2); animation: rw-quick-rise .2s ease both;
+  }
+
+  html body .app-shell ~ .toast, html body .toast { bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 8px)) + 76px) !important; }
+}
+
+/* iPhone Duo: the + sits under the side pill, in the same column. */
+@media (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
+  html body .app-shell .content { padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
+  html body .ds-tabbar {
+    left: auto;
+    right: max(10px, calc((env(safe-area-inset-right) - 58px) / 2));
+    bottom: calc(14px + env(safe-area-inset-bottom) + 68px);
+    padding: 6px 0; border-radius: 999px;
+    background: color-mix(in srgb, #fff 82%, transparent);
+  }
+  html body .ds-tabbar.is-folded { padding: 4px 0; }
+  html body .ds-tabbar button { min-height: 48px; padding: 0; }
+  html body .ds-tabbar .ds-rail-toggle { min-height: 36px; }
+  html body .ds-tabbar.is-folded .ds-rail-toggle { min-height: 44px; }
+  html body .rw-quick-fab {
+    right: max(10px, calc((env(safe-area-inset-right) - 58px) / 2));
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    width: 58px; height: 58px;
+  }
+  /* Pills open to the left of the side column, bottom-aligned with the +. */
+  html body .rw-quick-list {
+    right: calc(max(10px, calc((env(safe-area-inset-right) - 58px) / 2)) + 70px);
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 40px);
+  }
+  html body .app-shell ~ .toast, html body .toast { bottom: calc(18px + env(safe-area-inset-bottom)) !important; }
 }

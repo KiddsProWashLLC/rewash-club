@@ -1,4 +1,5 @@
-// Sends one admin notification to the company's staff by email and text.
+// Sends one admin notification to the company's staff by email, text and
+// iPhone app push (see _shared/apns.ts).
 // Called by a database trigger on public.admin_notifications (see
 // supabase/migrations/20261208190000_admin_notifications.sql) with the
 // x-rewash-cron-secret header. Deployed with --no-verify-jwt.
@@ -6,10 +7,14 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
   adminClient,
   json,
+  mainTwilioCreds,
+  messagesPath,
   normalizePhone,
   twilioConfigured,
   twilioRequest,
 } from "../_shared/messaging.ts";
+import { orgTwilio } from "../_shared/twilio-accounts.ts";
+import { apnsConfigured, sendPush } from "../_shared/apns.ts";
 
 // Events the company hears about. Keep in sync with app/admin-notifications.ts.
 const DEFAULT_ON_FOR = new Set(["owner", "admin"]);
@@ -48,10 +53,17 @@ Deno.serve(async (req) => {
     if (n.delivered_at) return json({ skipped: "already_delivered" });
 
     const finish = async (values: Record<string, unknown>) => {
-      await admin
-        .from("admin_notifications")
-        .update({ ...values, delivered_at: new Date().toISOString() })
-        .eq("id", n.id);
+      const save = (v: Record<string, unknown>) =>
+        admin
+          .from("admin_notifications")
+          .update({ ...v, delivered_at: new Date().toISOString() })
+          .eq("id", n.id);
+      const { error } = await save(values);
+      // Before the push SQL (20261219100000) runs there is no push_status column.
+      if (error && /push_status/.test(error.message)) {
+        const { push_status: _skip, ...rest } = values;
+        await save(rest);
+      }
       return json({ id: n.id, ...values });
     };
 
@@ -68,7 +80,7 @@ Deno.serve(async (req) => {
         .lt("created_at", n.created_at)
         .not("delivered_at", "is", null);
       if ((count || 0) > 0)
-        return finish({ email_status: "throttled", sms_status: "throttled" });
+        return finish({ email_status: "throttled", sms_status: "throttled", push_status: "throttled" });
     }
 
     const [{ data: org }, { data: team }, { data: contacts }, { data: prefs }] =
@@ -97,6 +109,7 @@ Deno.serve(async (req) => {
     const supportEmail = String(org.support_email || "").toLowerCase();
     const emails = new Set<string>();
     const phones = new Set<string>();
+    const pushUsers = new Set<string>();
     for (const member of team || []) {
       const contact = (contacts || []).find(
         (c: any) => c.auth_user_id === member.auth_user_id,
@@ -107,6 +120,9 @@ Deno.serve(async (req) => {
       const defaultOn = DEFAULT_ON_FOR.has(String(member.role));
       const wantsEmail = pref ? pref.email_enabled : defaultOn;
       const wantsSms = pref ? pref.sms_enabled : defaultOn;
+      // Empty = not chosen yet (the App column came later): use the default.
+      const wantsPush = pref && pref.push_enabled != null ? pref.push_enabled : defaultOn;
+      if (wantsPush && member.auth_user_id) pushUsers.add(member.auth_user_id);
       if (wantsEmail) {
         let email = String(contact?.email || "").trim();
         if (!email) {
@@ -169,10 +185,15 @@ Deno.serve(async (req) => {
           .eq("organization_id", org.id)
           .maybeSingle(),
       ]);
-      const orgService =
-        settings?.outbound_enabled && settings.status === "active"
-          ? settings.messaging_service_sid
-          : "";
+      // The company's own number (in its own Twilio subaccount) when texting
+      // is live and not paused; otherwise ReWash's platform alert number on
+      // the main account.
+      const companyTwilio =
+        settings?.outbound_enabled && settings.status === "active" && settings.messaging_service_sid
+          ? await orgTwilio(admin, org.id).catch(() => null)
+          : null;
+      const orgService = companyTwilio && !companyTwilio.paused ? settings!.messaging_service_sid : "";
+      const creds = orgService ? companyTwilio!.creds : mainTwilioCreds();
       const service = orgService || Deno.env.get("ADMIN_ALERTS_MESSAGING_SERVICE_SID") || "";
       const fromNumber = Deno.env.get("ADMIN_ALERTS_FROM_NUMBER") || "";
       if (!twilioConfigured() || (!service && !fromNumber)) smsStatus = "not_configured";
@@ -184,10 +205,7 @@ Deno.serve(async (req) => {
             const params = new URLSearchParams({ To: to, Body: text });
             if (service) params.set("MessagingServiceSid", service);
             else params.set("From", fromNumber);
-            await twilioRequest(
-              `/2010-04-01/Accounts/${Deno.env.get("TWILIO_ACCOUNT_SID")}/Messages.json`,
-              { method: "POST", body: params },
-            );
+            await twilioRequest(messagesPath(creds), { method: "POST", body: params }, creds);
             sent++;
           } catch (error) {
             errors.push(`Text to ${to.slice(-4)}: ${(error as Error).message}`);
@@ -197,9 +215,43 @@ Deno.serve(async (req) => {
       }
     }
 
+    // iPhone app push
+    let pushStatus = "no_recipients";
+    if (pushUsers.size) {
+      const { data: devices, error: deviceError } = await admin
+        .from("push_devices")
+        .select("token")
+        .in("auth_user_id", [...pushUsers]);
+      const tokens = [...new Set((devices || []).map((d: any) => String(d.token)))];
+      if (deviceError) pushStatus = "not_set_up";
+      else if (!tokens.length) pushStatus = "no_devices";
+      else if (!apnsConfigured()) pushStatus = "not_configured";
+      else {
+        const results = await sendPush(tokens, {
+          title: n.title,
+          body: n.body ? String(n.body).slice(0, 180) : null,
+          threadId: String(org.id),
+          data: {
+            notification_id: n.id,
+            organization_id: org.id,
+            section: n.section,
+            member_id: n.member_id,
+            event_type: n.event_type,
+          },
+        });
+        const gone = results.filter((r) => r.gone).map((r) => r.token);
+        if (gone.length) await admin.from("push_devices").delete().in("token", gone);
+        const sent = results.filter((r) => r.ok).length;
+        for (const r of results.filter((r) => !r.ok && !r.gone))
+          errors.push(`Push: ${r.error}`);
+        pushStatus = sent === results.length ? "sent" : sent ? "partial" : gone.length === results.length ? "no_devices" : "failed";
+      }
+    }
+
     return finish({
       email_status: emailStatus,
       sms_status: smsStatus,
+      push_status: pushStatus,
       delivery_error: errors.join("; ") || null,
     });
   } catch (error) {

@@ -20,7 +20,7 @@ type ConnectState = {
   };
 };
 
-const PER_MONTH: Record<string, number> = { monthly: 1, quarterly: 1 / 3, annual: 1 / 12 };
+const PER_MONTH: Record<string, number> = { monthly: 1, quarterly: 1 / 3, semiannual: 1 / 6, annual: 1 / 12 };
 
 export default function PaymentSettings({ organizationId, showToast }: { organizationId: string; showToast: (message: string) => void }) {
   const [connect, setConnect] = useState<ConnectState | null>(null),

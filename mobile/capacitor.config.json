@@ -1,0 +1,33 @@
+{
+  "appId": "com.rewashclub.app",
+  "appName": "ReWash Club",
+  "webDir": "www",
+  "server": {
+    "url": "https://app.rewashclub.com",
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "app.rewashclub.com",
+      "checkout.stripe.com",
+      "connect.stripe.com"
+    ]
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#ffffff",
+    "preferredContentMode": "mobile",
+    "appendUserAgent": "ReWashClubApp/1",
+    "allowsLinkPreview": false,
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "launchAutoHide": true,
+      "backgroundColor": "#ffffff",
+      "showSpinner": false
+    },
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

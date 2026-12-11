@@ -239,3 +239,4 @@
   outline: 3px solid color-mix(in srgb, var(--green) 35%, transparent);
   outline-offset: 3px;
 }
+.ds-route-body .ds-route-kind { margin-left: 6px; vertical-align: 1px; font-size: 11px; }

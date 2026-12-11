@@ -8,7 +8,7 @@ import { Icon } from "../theme/icons";
 import { StatusPill } from "../theme/ui";
 import { applyBrandColors } from "../tenant-brand";
 import { supabase } from "../supabase";
-import { billingSummary, quarterCaption, termsParagraphs } from "../plan-helpers";
+import { billingSummary, termsParagraphs, usedQuarterCaption, usedQuarters } from "../plan-helpers";
 import "../payments.css";
 import { billingCall, cardLabel, cents, longDate, takeCheckoutReturn, type BillingState } from "../payments";
 const money = (n: any) =>
@@ -168,9 +168,14 @@ export default function PublicAgreement() {
               <b>{cents(pay.plan.setup_cents)}</b> charged today for your first payment.
             </div>
           )}
+          {pay.plan.setup_paid && (
+            <div>
+              Your first payment of <b>{cents(pay.plan.plan_setup_cents || 0)}</b> is already paid. Nothing is charged today.
+            </div>
+          )}
           {pay.plan.recurring_cents > 0 && (
             <div>
-              {pay.plan.setup_cents > 0 ? "Then " : ""}
+              {pay.plan.setup_cents > 0 || pay.plan.setup_paid ? "Then " : ""}
               <b>{cents(pay.plan.recurring_cents)}</b> per {pay.plan.period}
               {pay.plan.recurring_starts_now ? ", starting today." : ` starting ${longDate(pay.plan.first_recurring_on)}.`}
             </div>
@@ -236,6 +241,7 @@ export default function PublicAgreement() {
     schedule = a.service_schedule || {},
     billing = billingSummary(a),
     labels = [0, 1, 2, 3].map((i) => schedule?._labels?.[i] || `Q${i + 1}`),
+    quarters = usedQuarters(schedule),
     services = Object.entries(schedule).filter(([service, visits]) => service !== "_labels" && Array.isArray(visits)) as [string, number[]][],
     mark = String(o.name || "").split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase(),
     open = ["sent", "viewed"].includes(a.status);
@@ -277,14 +283,14 @@ export default function PublicAgreement() {
                     <thead>
                       <tr>
                         <th>Service</th>
-                        {labels.map((label, i) => <th className="ds-center" key={label}>{label}{a.starts_on && <small style={{ display: "block", fontWeight: 400 }}>{quarterCaption(a.starts_on, i + 1)}</small>}</th>)}
+                        {quarters.map((q) => <th className="ds-center" key={q}>{labels[q - 1]}{a.starts_on && <small style={{ display: "block", fontWeight: 400 }}>{usedQuarterCaption(a.starts_on, q, quarters)}</small>}</th>)}
                       </tr>
                     </thead>
                     <tbody>
                       {services.map(([service, visits]) => (
                         <tr key={service}>
                           <td><b>{service}</b></td>
-                          {[1, 2, 3, 4].map((q) => (
+                          {quarters.map((q) => (
                             <td className="ds-center" key={q}>
                               {visits.includes(q)
                                 ? <span className="mp-yes" aria-label="Included"><Icon name="check" size={14} /></span>

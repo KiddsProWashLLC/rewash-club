@@ -9,6 +9,7 @@ import { publishVisitReport } from "./visit-report";
 import { describeDelivery } from "./member-alert";
 import { MoveDayDialog, openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord } from "./admin-links";
+import { TouchupFieldActions } from "./touchup-field";
 
 const EASTERN = "America/New_York";
 const TODAY_WORK_KEY = "rewash:today-work";
@@ -81,6 +82,7 @@ export default function TodayOperations({
     [loading, setLoading] = useState(true),
     [working, setWorking] = useState(false),
     [confirming, setConfirming] = useState(false),
+    [checkAll, setCheckAll] = useState(true),
     [undoing, setUndoing] = useState(false),
     [deferService, setDeferService] = useState<any>(null),
     [photoNote, setPhotoNote] = useState(() => readTodayWork().photoNote || ""),
@@ -104,11 +106,33 @@ export default function TodayOperations({
       .lt("scheduled_start", end)
       .neq("status", "cancelled")
       .order("scheduled_start");
+    // Scheduled touch-ups run on the same route as visits.
+    const touchSelect = "*,members!inner(first_name,last_name,email,phone,organization_id),properties(address_line1,city,state,access_notes)";
+    const touchQuery = (select: string) =>
+      db
+        .from("touchup_requests")
+        .select(select)
+        .eq("members.organization_id", organizationId)
+        .gte("scheduled_start", start)
+        .lt("scheduled_start", end)
+        .not("status", "in", "(declined,cancelled)");
+    let touches = await touchQuery(`${touchSelect},photos(id,stage,caption,category)`);
+    if (touches.error) touches = await touchQuery(touchSelect);
+    const touchRows = ((touches.data || []) as any[]).map((t) => ({
+      ...t,
+      kind: "touchup",
+      title: `Touch-up: ${t.issue_type || "request"}`,
+      technician_name: t.assigned_staff_name,
+      visit_services: [],
+      photos: t.photos || [],
+    }));
     if (error) {
       showToast("Today’s jobs could not be loaded.");
-      setVisits([]);
+      setVisits(touchRows);
     } else {
-      const rows = data || [];
+      const rows = [...(data || []), ...touchRows].sort((a: any, b: any) =>
+        String(a.scheduled_start).localeCompare(String(b.scheduled_start)),
+      );
       setVisits(rows);
       const keep = preferred || selectedId;
       setSelectedId(rows.some((v) => v.id === keep) ? keep : rows[0]?.id || "");
@@ -230,12 +254,54 @@ export default function TodayOperations({
         : `${service.service_name} reopened.`,
     );
   };
+  // Finishing from an earlier step (forgot On my way / Start work) skips
+  // straight to completed. The skipped steps send nothing, so the member only
+  // gets the "visit complete" alert, never a late "on the way" text.
+  const skipping = Boolean(
+    selected && !["in_progress", "completed", "cancelled"].includes(selected.status),
+  );
   const completeJob = () => {
     if (!selected) return;
     const unfinished = (selected.visit_services || []).filter(
       (service: any) => !service.completed,
     );
-    if (unfinished.length) return setConfirming(true);
+    if (unfinished.length || skipping) {
+      setCheckAll(skipping);
+      return setConfirming(true);
+    }
+    void setStatus("completed");
+  };
+  const finishVisit = async () => {
+    if (!selected) return;
+    setConfirming(false);
+    const unfinished = (selected.visit_services || []).filter(
+      (service: any) => !service.completed,
+    );
+    if (checkAll && unfinished.length) {
+      setWorking(true);
+      const { error } = await db
+        .from("visit_services")
+        .update({ completed: true })
+        .eq("visit_id", selected.id)
+        .eq("completed", false);
+      if (error) {
+        setWorking(false);
+        return showToast("The checklist could not be checked off, so the visit was not finished.");
+      }
+      setVisits((current) =>
+        current.map((visit) =>
+          visit.id === selected.id
+            ? {
+                ...visit,
+                visit_services: visit.visit_services.map((item: any) => ({
+                  ...item,
+                  completed: true,
+                })),
+              }
+            : visit,
+        ),
+      );
+    }
     void setStatus("completed");
   };
   const publishReport = async () => {
@@ -312,11 +378,12 @@ export default function TodayOperations({
         .insert({
           member_id: selected.member_id,
           property_id: selected.property_id,
-          visit_id: selected.id,
+          visit_id: selected.kind === "touchup" ? null : selected.id,
+          touchup_id: selected.kind === "touchup" ? selected.id : null,
           storage_path: path,
           caption:
-            photoNote.trim() || `${statusLabel(photoStage)} service photo`,
-          category: "Service visit",
+            photoNote.trim() || `${statusLabel(photoStage)} ${selected.kind === "touchup" ? "touch-up" : "service"} photo`,
+          category: selected.kind === "touchup" ? "Touch-up" : "Service visit",
           stage: photoStage,
         });
       if (recordError) {
@@ -347,7 +414,7 @@ export default function TodayOperations({
         subtitle={isToday ? dateLabel(day) : "Work day"}
         actions={
           <div className="ds-day-picker">
-            {visits.some((v) => !["completed", "cancelled", "in_progress"].includes(v.status)) && (
+            {visits.some((v) => v.kind !== "touchup" && !["completed", "cancelled", "in_progress"].includes(v.status)) && (
               <button className="ds-btn ds-btn-sm" onClick={() => setMovingDay(true)}>
                 Rain day? Move this day
               </button>
@@ -434,6 +501,24 @@ export default function TodayOperations({
                 </div>
                 <StatusPill status={selected.status} />
               </div>
+              {selected.kind === "touchup" ? (
+                <TouchupFieldActions
+                  touchup={selected}
+                  showToast={showToast}
+                  onChanged={(changes) =>
+                    setVisits((current) =>
+                      current.map((v) => (v.id === selected.id ? { ...v, ...changes } : v)),
+                    )
+                  }
+                  extra={
+                    !["in_progress", "completed", "declined"].includes(selected.status) && (
+                      <button className="ds-btn" onClick={() => openReschedule({ kind: "touchup", id: selected.id })}>
+                        Reschedule
+                      </button>
+                    )
+                  }
+                />
+              ) : (
               <div className="ds-job-actions">
                 {!["on_the_way", "in_progress", "completed"].includes(selected.status) && (
                   <button className="ds-btn ds-btn-primary" disabled={working} onClick={() => setStatus("on_the_way")}>
@@ -448,6 +533,11 @@ export default function TodayOperations({
                 {selected.status === "in_progress" && (
                   <button className="ds-btn ds-btn-primary ds-btn-ok" disabled={working} onClick={completeJob}>
                     <Icon name="check" size={16} /> Complete job
+                  </button>
+                )}
+                {skipping && (
+                  <button className="ds-btn ds-btn-finish" disabled={working} onClick={completeJob}>
+                    <Icon name="check" size={16} /> Finish visit
                   </button>
                 )}
                 {selected.status === "completed" && !selected.report_published_at && (
@@ -479,6 +569,29 @@ export default function TodayOperations({
                   </button>
                 )}
               </div>
+              )}
+              {selected.kind === "touchup" && (selected.description || selected.member_note) && (
+                <div className="ds-callouts">
+                  {selected.description && (
+                    <div className="ds-callout">
+                      <Icon name="sparkle" size={16} />
+                      <div>
+                        <b>What the member reported</b>
+                        <p>{selected.description}</p>
+                      </div>
+                    </div>
+                  )}
+                  {selected.member_note && (
+                    <div className="ds-callout">
+                      <Icon name="inbox" size={16} />
+                      <div>
+                        <b>Note sent to the member</b>
+                        <p>{selected.member_note}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {(selected.properties?.access_notes || selected.preparation_instructions) && (
                 <div className="ds-callouts">
                   {selected.properties?.access_notes && (
@@ -501,6 +614,7 @@ export default function TodayOperations({
                   )}
                 </div>
               )}
+              {selected.kind !== "touchup" && (
               <div className="ds-job-section">
                 <div className="ds-job-section-head">
                   <h3>Checklist</h3>
@@ -534,6 +648,7 @@ export default function TodayOperations({
                   )}
                 </div>
               </div>
+              )}
               <div className="ds-job-section">
                 <div className="ds-job-section-head">
                   <h3>Photos</h3>
@@ -577,12 +692,21 @@ export default function TodayOperations({
                   </div>
                 )}
               </div>
+              {selected.kind === "touchup" ? (
+                <div className="ds-card-foot">
+                  <span className="ds-card-meta">Status, technician and notes for the member live in the touch-up.</span>
+                  <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Operations", touchupId: selected.id, memberId: selected.member_id, tab: "Touch-Ups" })}>
+                    Open touch-up
+                  </button>
+                </div>
+              ) : (
               <div className="ds-card-foot">
                 <span className="ds-card-meta">Notes, recommendations and the full report live in the visit.</span>
                 <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Visits", visitId: selected.id, memberId: selected.member_id })}>
                   Open full visit
                 </button>
               </div>
+              )}
             </section>
           )}
         </div>
@@ -591,15 +715,31 @@ export default function TodayOperations({
         <div className="ds-modal-layer">
           <button className="ds-modal-backdrop" aria-label="Cancel completion" onClick={() => setConfirming(false)} />
           <section className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="unfinished-title">
-            <h2 id="unfinished-title">Some work is still unchecked</h2>
-            <p>Complete this job anyway? These services aren&apos;t checked off:</p>
-            <ul>
-              {selected.visit_services
-                .filter((service: any) => !service.completed)
-                .map((service: any) => (
-                  <li key={service.id}>{service.service_name}</li>
-                ))}
-            </ul>
+            <h2 id="unfinished-title">
+              {skipping ? "Finish this visit now?" : "Some work is still unchecked"}
+            </h2>
+            {skipping && (
+              <p>
+                This skips On my way and Start work. {memberName(selected).split(" ")[0] || "The member"} only gets the
+                &ldquo;visit complete&rdquo; alert, with no late &ldquo;on the way&rdquo; text.
+              </p>
+            )}
+            {(selected.visit_services || []).some((service: any) => !service.completed) && (
+              <>
+                <p>{skipping ? "These services aren\u2019t checked off yet:" : "Complete this job anyway? These services aren\u2019t checked off:"}</p>
+                <ul>
+                  {selected.visit_services
+                    .filter((service: any) => !service.completed)
+                    .map((service: any) => (
+                      <li key={service.id}>{service.service_name}</li>
+                    ))}
+                </ul>
+                <label className="ds-check">
+                  <input type="checkbox" checked={checkAll} onChange={(e) => setCheckAll(e.target.checked)} />
+                  Check them all off as done
+                </label>
+              </>
+            )}
             <div className="ds-form-actions">
               <button className="ds-btn" onClick={() => setConfirming(false)}>
                 Back to checklist
@@ -607,12 +747,9 @@ export default function TodayOperations({
               <button
                 className="ds-btn ds-btn-primary"
                 disabled={working}
-                onClick={() => {
-                  setConfirming(false);
-                  void setStatus("completed");
-                }}
+                onClick={() => void finishVisit()}
               >
-                Complete anyway
+                {skipping ? "Finish visit" : "Complete anyway"}
               </button>
             </div>
           </section>
@@ -658,7 +795,7 @@ export default function TodayOperations({
       {movingDay && (
         <MoveDayDialog
           fromDay={day}
-          visits={visits}
+          visits={visits.filter((v) => v.kind !== "touchup")}
           organizationId={organizationId}
           showToast={showToast}
           close={() => setMovingDay(false)}

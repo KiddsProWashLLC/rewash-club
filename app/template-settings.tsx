@@ -87,7 +87,11 @@ export default function TemplateSettings({
       setSaving(false);
       return setError(`Template saved, but member profiles could not be checked: ${memberError.message}`);
     }
-    const memberIds = (memberRows || []).map((member: any) => member.id);
+    // Members on one of the company's other plans (Plans screen) follow that
+    // plan, not this template. Before the plans update is run there are none.
+    const { data: onOtherPlan } = await db.from("service_agreements").select("member_id").not("service_plan_id", "is", null).in("status", ["draft", "sent", "viewed", "accepted"]);
+    const skip = new Set((onOtherPlan || []).map((row: { member_id: string }) => row.member_id));
+    const memberIds = (memberRows || []).map((member: any) => member.id).filter((id: string) => !skip.has(id));
     const problems: string[] = [];
     for (const ids of chunk(memberIds)) {
       // Only unsent drafts follow the template. Sent or accepted agreements keep the terms the customer saw.

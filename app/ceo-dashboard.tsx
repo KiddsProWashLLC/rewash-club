@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, StatusPill } from "./theme/ui";
-import { estimateValue } from "./estimates-admin";
+import { estimateValue } from "./one-time-stats";
+import { DEFAULT_FEATURES, kindOn, type BusinessFeatures, type NavKind } from "./business-features";
 import "./ceo-dashboard.css";
 
 const TZ = "America/New_York";
@@ -27,41 +28,51 @@ type CardId =
   | "referrals"
   | "estimates"
   | "invoices"
+  | "jobs"
   | "techs";
 
-export const CEO_CARDS: { id: CardId; title: string; help: string }[] = [
-  { id: "goals", title: "Goals", help: "Your targets with progress bars and whether you're on pace." },
-  { id: "mrr", title: "Monthly recurring revenue", help: "What signed plans bring in per month, with a 6-month trend." },
-  { id: "collected", title: "Money collected", help: "Plan card payments and paid invoices (card, cash or check marked paid), and failed payments." },
-  { id: "past_due", title: "Past-due accounts", help: "Members whose card payment is past due right now." },
-  { id: "members", title: "Members", help: "Active members and new signed plans in the period." },
-  { id: "churn", title: "Churn", help: "Members who cancelled in the period, as a percent." },
-  { id: "pipeline", title: "Sales pipeline", help: "Plans sent, plans signed and your close rate." },
-  { id: "visits", title: "Visits", help: "Visits done, visits missed and the on-time percent." },
-  { id: "touchups", title: "Touch-ups", help: "Open touch-up requests and ones finished in the period." },
-  { id: "upsell", title: "Paid work recommended", help: "Extra paid services your team recommended and their value." },
-  { id: "referrals", title: "Referrals", help: "Referrals that came in and ones you verified." },
-  { id: "estimates", title: "Estimates", help: "One-time estimates sent, your close rate, open value and how many chose a service plan." },
-  { id: "invoices", title: "Invoices", help: "Unpaid and overdue invoices and one-time money collected." },
-  { id: "techs", title: "Technician scorecard", help: "Per technician: jobs done, missed, can't-make-it requests and problems flagged." },
+// kind: which companies can use the card (see business-features.ts). A company
+// that only sells one-time jobs never sees plan cards, and the other way round.
+export const CEO_CARDS: { id: CardId; title: string; help: string; kind: NavKind }[] = [
+  { id: "goals", title: "Goals", help: "Your targets with progress bars and whether you're on pace.", kind: "shared" },
+  { id: "mrr", title: "Monthly recurring revenue", help: "What signed plans bring in per month, with a 6-month trend.", kind: "plans" },
+  { id: "collected", title: "Money collected", help: "Plan card payments and paid invoices (card, cash or check marked paid), and failed payments.", kind: "shared" },
+  { id: "jobs", title: "One-time jobs", help: "One-time jobs done, money collected for them, your average job and jobs waiting for a date.", kind: "oneTime" },
+  { id: "estimates", title: "Estimates", help: "One-time estimates sent, your close rate, open value and how many chose a service plan.", kind: "oneTime" },
+  { id: "invoices", title: "Invoices", help: "Unpaid and overdue invoices and one-time money collected.", kind: "oneTime" },
+  { id: "past_due", title: "Past-due accounts", help: "Members whose card payment is past due right now.", kind: "plans" },
+  { id: "members", title: "Members", help: "Active members and new signed plans in the period.", kind: "plans" },
+  { id: "churn", title: "Churn", help: "Members who cancelled in the period, as a percent.", kind: "plans" },
+  { id: "pipeline", title: "Sales pipeline", help: "Plans sent, plans signed and your close rate.", kind: "plans" },
+  { id: "visits", title: "Visits", help: "Visits done, visits missed and the on-time percent.", kind: "plans" },
+  { id: "touchups", title: "Touch-ups", help: "Open touch-up requests and ones finished in the period.", kind: "plans" },
+  { id: "upsell", title: "Paid work recommended", help: "Extra paid services your team recommended and their value.", kind: "plans" },
+  { id: "referrals", title: "Referrals", help: "Referrals that came in and ones you verified.", kind: "plans" },
+  { id: "techs", title: "Technician scorecard", help: "Per technician: visits and jobs done, missed, can't-make-it requests and problems flagged.", kind: "shared" },
 ];
-const DEFAULT_CARDS: CardId[] = CEO_CARDS.map((c) => c.id);
-// Cards added after people may have saved a layout. A saved layout without the
-// marker below gets these turned on once, so new cards aren't hidden.
-const LATER_CARDS: CardId[] = ["estimates", "invoices"];
-const LAYOUT_MARK = "v:sales";
+const ALL_CARDS: CardId[] = CEO_CARDS.map((c) => c.id);
+// Cards added after people may have saved a layout. A saved layout without a
+// marker gets that marker's cards turned on once, so new cards aren't hidden.
+const LATER_CARDS: [string, CardId[]][] = [
+  ["v:sales", ["estimates", "invoices"]],
+  ["v:jobs", ["jobs"]],
+];
+const LAYOUT_MARKS = LATER_CARDS.map(([mark]) => mark);
 
 // Metrics a goal can track. "now" metrics are a running total (progress is
 // measured from where you were when the goal was set); "period" metrics count
 // what happens between the goal's start and end dates.
-export const GOAL_METRICS: Record<string, { label: string; kind: "now" | "period"; money?: boolean }> = {
-  active_members: { label: "Active members", kind: "now" },
-  mrr: { label: "Monthly recurring revenue", kind: "now", money: true },
-  signed_plans: { label: "New signed plans", kind: "period" },
+export const GOAL_METRICS: Record<string, { label: string; kind: "now" | "period"; money?: boolean; for?: NavKind }> = {
+  active_members: { label: "Active members", kind: "now", for: "plans" },
+  mrr: { label: "Monthly recurring revenue", kind: "now", money: true, for: "plans" },
+  signed_plans: { label: "New signed plans", kind: "period", for: "plans" },
   collected: { label: "Money collected", kind: "period", money: true },
-  visits_completed: { label: "Visits completed", kind: "period" },
-  referrals: { label: "Referrals received", kind: "period" },
-  upsell: { label: "Paid work recommended ($)", kind: "period", money: true },
+  one_time_revenue: { label: "One-time money collected", kind: "period", money: true, for: "oneTime" },
+  jobs_completed: { label: "One-time jobs done", kind: "period", for: "oneTime" },
+  estimates_approved: { label: "Estimates approved", kind: "period", for: "oneTime" },
+  visits_completed: { label: "Visits completed", kind: "period", for: "plans" },
+  referrals: { label: "Referrals received", kind: "period", for: "plans" },
+  upsell: { label: "Paid work recommended ($)", kind: "period", money: true, for: "plans" },
 };
 
 const RANGES = [
@@ -104,7 +115,7 @@ const money = (n: number, cents = false) =>
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const monthly = (a: any) =>
   Number(a.recurring_amount || 0) *
-  (a.billing_frequency === "quarterly" ? 1 / 3 : a.billing_frequency === "annual" ? 1 / 12 : 1);
+  (a.billing_frequency === "quarterly" ? 1 / 3 : a.billing_frequency === "semiannual" ? 1 / 6 : a.billing_frequency === "annual" ? 1 / 12 : 1);
 const sameName = (a?: string | null, b?: string | null) =>
   !!a && !!b && a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
 const shortDate = (key: string) =>
@@ -125,11 +136,12 @@ type Data = {
   goals: any[];
   estimates: any[];
   invoices: any[];
+  jobs: any[];
 };
 const EMPTY: Data = {
   members: [], agreements: [], visits: [], touchups: [], payments: [], billing: [],
   referrals: [], requests: [], problems: [], technicians: [], history: [], goals: [],
-  estimates: [], invoices: [],
+  estimates: [], invoices: [], jobs: [],
 };
 
 export default function CeoDashboard({
@@ -137,17 +149,21 @@ export default function CeoDashboard({
   showToast,
   navigate,
   programName = "Service Plan",
+  features = DEFAULT_FEATURES,
 }: {
   organizationId: string;
   showToast: (s: string) => void;
   navigate?: (section: string) => void;
   programName?: string;
+  features?: BusinessFeatures;
 }) {
+  // Only the cards (and goal types) that fit what this company sells.
+  const DEFAULT_CARDS: CardId[] = CEO_CARDS.filter((c) => kindOn(c.kind, features)).map((c) => c.id);
   const [data, setData] = useState<Data>(EMPTY),
     [loading, setLoading] = useState(true),
     [needsSql, setNeedsSql] = useState(false),
     [range, setRange] = useState<RangeId>("month"),
-    [cards, setCards] = useState<CardId[]>(DEFAULT_CARDS),
+    [cards, setCards] = useState<CardId[]>(ALL_CARDS),
     [userId, setUserId] = useState(""),
     [customizing, setCustomizing] = useState(false),
     [goalForm, setGoalForm] = useState<any>(null);
@@ -156,7 +172,7 @@ export default function CeoDashboard({
   const load = async () => {
     const org = (q: any) => q.eq("organization_id", organizationId);
     const viaMember = (q: any) => q.eq("members.organization_id", organizationId);
-    const [m, ag, v, t, pay, bill, ref, req, prob, tech, hist, goals, est, inv, user] = await Promise.all([
+    const [m, ag, v, t, pay, bill, ref, req, prob, tech, hist, goals, est, inv, jobs, user] = await Promise.all([
       org(db.from("members").select("*")),
       viaMember(
         db
@@ -179,6 +195,7 @@ export default function CeoDashboard({
       org(db.from("business_goals").select("*").is("archived_at", null).order("ends_on")),
       org(db.from("estimates").select("id,status,sent_at,approved_at,declined_at,valid_until,chosen_kind,chosen_total,options,tax_rate")),
       org(db.from("invoices").select("id,status,total,amount_paid,due_date,paid_at,issued_on")),
+      org(db.from("jobs").select("id,status,scheduled_start,completed_at,total,technician_name")),
       db.auth.getUser(),
     ]);
     const uid = user.data.user?.id || "";
@@ -200,6 +217,7 @@ export default function CeoDashboard({
       goals: goals.data || [],
       estimates: est.data || [],
       invoices: inv.data || [],
+      jobs: jobs.data || [],
     });
     // Which cards this person turned on: saved row first, then this browser.
     let saved: string[] | null = null;
@@ -220,8 +238,9 @@ export default function CeoDashboard({
       }
     }
     if (Array.isArray(saved)) {
-      const list = saved.includes(LAYOUT_MARK) ? saved : [...saved, ...LATER_CARDS];
-      setCards(DEFAULT_CARDS.filter((id) => list.includes(id)));
+      const list = [...saved];
+      for (const [mark, added] of LATER_CARDS) if (!saved.includes(mark)) list.push(...added);
+      setCards(ALL_CARDS.filter((id) => list.includes(id)));
     }
     setLoading(false);
   };
@@ -266,6 +285,14 @@ export default function CeoDashboard({
           return data.payments
             .filter((p) => p.status === "paid" && within(p.paid_at || p.created_at))
             .reduce((s, p) => s + Number(p.amount || 0), 0);
+        case "one_time_revenue":
+          return data.invoices
+            .filter((i) => i.status === "paid" && within(i.paid_at))
+            .reduce((s, i) => s + Number(i.amount_paid || i.total || 0), 0);
+        case "jobs_completed":
+          return data.jobs.filter((j) => j.status === "completed" && within(j.completed_at)).length;
+        case "estimates_approved":
+          return data.estimates.filter((e) => e.status === "approved" && within(e.approved_at)).length;
         case "visits_completed":
           return data.visits.filter((v) => v.status === "completed" && within(v.completed_at || v.scheduled_start)).length;
         case "referrals":
@@ -289,7 +316,7 @@ export default function CeoDashboard({
 
   const saveCards = async (next: CardId[]) => {
     setCards(next);
-    const stored = [...next, LAYOUT_MARK];
+    const stored = [...next, ...LAYOUT_MARKS];
     localStorage.setItem(localKey, JSON.stringify(stored));
     if (!userId) return;
     const { error } = await db
@@ -374,13 +401,20 @@ export default function CeoDashboard({
     invPaid = data.invoices.filter((i) => i.status === "paid" && inRange(i.paid_at)),
     invPaidValue = invPaid.reduce((s, i) => s + Number(i.amount_paid || i.total || 0), 0),
     invDrafts = data.invoices.filter((i) => i.status === "draft").length;
+  // ---- One-time jobs ----
+  const jobsDone = data.jobs.filter((j) => j.status === "completed" && inRange(j.completed_at)),
+    jobsDonePrev = calc.period("jobs_completed", r.prevStart, r.prevEnd),
+    jobsTotals = jobsDone.map((j) => Number(j.total || 0)).filter((n) => n > 0),
+    avgJob = jobsTotals.length ? jobsTotals.reduce((a, b) => a + b, 0) / jobsTotals.length : 0,
+    jobsWaiting = data.jobs.filter((j) => j.status === "unscheduled").length,
+    jobsMissed = data.jobs.filter((j) => isMissed(j) && inRange(j.scheduled_start)).length;
 
   // ---- Technician scorecard ----
   const techNames = [
     ...new Map(
       [
         ...data.technicians.filter((t) => t.active !== false).map((t) => t.full_name),
-        ...data.visits.filter((v) => inRange(v.scheduled_start) && v.technician_name).map((v) => v.technician_name),
+        ...[...data.visits, ...data.jobs].filter((v) => inRange(v.scheduled_start) && v.technician_name).map((v) => v.technician_name),
       ]
         .filter(Boolean)
         .map((n: string) => [n.trim().toLowerCase(), n.trim()]),
@@ -388,7 +422,7 @@ export default function CeoDashboard({
   ];
   const techRows = techNames
     .map((name) => {
-      const mine = data.visits.filter((v) => sameName(v.technician_name, name));
+      const mine = [...data.visits, ...data.jobs].filter((v) => sameName(v.technician_name, name));
       const done = mine.filter((v) => v.status === "completed" && inRange(v.completed_at || v.scheduled_start)).length;
       const miss = mine.filter((v) => isMissed(v) && inRange(v.scheduled_start)).length;
       const touch = data.touchups.filter(
@@ -456,14 +490,14 @@ export default function CeoDashboard({
   };
   const newGoal = () =>
     setGoalForm({
-      metric: "active_members",
+      metric: features.plans ? "active_members" : "jobs_completed",
       target: "",
       starts_on: todayKey,
       ends_on: monthEnd(addMonths(`${todayKey.slice(0, 7)}-01`, 2)),
       note: "",
     });
 
-  const show = (id: CardId) => cards.includes(id);
+  const show = (id: CardId) => cards.includes(id) && DEFAULT_CARDS.includes(id);
   const bars = (key: "mrr" | "collected") => {
     const max = Math.max(1, ...trend.map((t) => t[key]));
     return (
@@ -509,7 +543,7 @@ export default function CeoDashboard({
         </div>
       )}
 
-      {!cards.length && (
+      {!cards.some((id) => DEFAULT_CARDS.includes(id)) && (
         <Card>
           <Empty>
             All cards are turned off.{" "}
@@ -532,8 +566,9 @@ export default function CeoDashboard({
         >
           {!goalRows.length ? (
             <Empty>
-              Set a target, like 60 active members by March 31 or $8,000 in monthly recurring revenue this
-              quarter, and track whether you&apos;re on pace.
+              {features.plans
+                ? "Set a target, like 60 active members by March 31 or $8,000 in monthly recurring revenue this quarter, and track whether you're on pace."
+                : "Set a target, like 40 jobs done this month or $20,000 in one-time money collected this quarter, and track whether you're on pace."}
             </Empty>
           ) : (
             <div className="ceo-goals">
@@ -588,7 +623,7 @@ export default function CeoDashboard({
           </Card>
         )}
         {show("collected") && (
-          <Card title="Money collected" className="ceo-card ceo-wide" meta={`Plan payments and paid invoices, ${rangeLabel}`}>
+          <Card title="Money collected" className="ceo-card ceo-wide" meta={`${features.plans ? (features.oneTime ? "Plan payments and paid invoices" : "Plan payments") : "Paid invoices"}, ${rangeLabel}`}>
             <div className="ceo-big">
               <b>{money(collected, true)}</b>
               {delta(collected, collectedPrev, (n) => money(n))}
@@ -660,6 +695,26 @@ export default function CeoDashboard({
               <div><dt>Of those, signed</dt><dd>{sentSigned}</dd></div>
               <div><dt>Waiting to be signed now</dt><dd>{awaiting}</dd></div>
             </dl>
+          </Card>
+        )}
+        {show("jobs") && (
+          <Card title="One-time jobs" className="ceo-card">
+            <div className="ceo-big">
+              <b>{jobsDone.length}</b>
+              <small>Jobs done {rangeLabel}</small>
+              {delta(jobsDone.length, jobsDonePrev, (n) => `${n}`)}
+            </div>
+            <dl className="ceo-kv">
+              <div><dt>One-time money collected</dt><dd>{money(invPaidValue)}</dd></div>
+              <div><dt>Average job</dt><dd>{avgJob ? money(avgJob) : "–"}</dd></div>
+              <div><dt>Missed (not done on their day)</dt><dd className={jobsMissed ? "ds-tone-bad" : undefined}>{jobsMissed}</dd></div>
+              <div><dt>Waiting for a date now</dt><dd>{jobsWaiting}</dd></div>
+            </dl>
+            {navigate && jobsWaiting > 0 && (
+              <button className="ds-btn ds-btn-sm" type="button" onClick={() => navigate("Jobs")}>
+                Open jobs
+              </button>
+            )}
           </Card>
         )}
         {show("estimates") && (
@@ -776,8 +831,8 @@ export default function CeoDashboard({
                 <thead>
                   <tr>
                     <th>Technician</th>
-                    <th className="ds-num">Visits done</th>
-                    <th className="ds-num">Touch-ups done</th>
+                    <th className="ds-num">{features.plans ? (features.oneTime ? "Visits & jobs done" : "Visits done") : "Jobs done"}</th>
+                    {features.plans && <th className="ds-num">Touch-ups done</th>}
                     <th className="ds-num">Missed</th>
                     <th className="ds-num">On-time</th>
                     <th className="ds-num">Can&apos;t make it</th>
@@ -789,7 +844,7 @@ export default function CeoDashboard({
                     <tr key={t.name}>
                       <td><b>{t.name}</b></td>
                       <td className="ds-num">{t.done}</td>
-                      <td className="ds-num">{t.touch}</td>
+                      {features.plans && <td className="ds-num">{t.touch}</td>}
                       <td className={`ds-num ${t.miss ? "ds-tone-bad" : ""}`}>{t.miss}</td>
                       <td className="ds-num">{t.rate === null ? "–" : pct(t.rate)}</td>
                       <td className="ds-num">{t.cant}</td>
@@ -806,9 +861,13 @@ export default function CeoDashboard({
       {customizing && (
         <CustomizeDialog
           cards={cards}
+          available={DEFAULT_CARDS}
           onClose={() => setCustomizing(false)}
           onSave={(next) => {
-            void saveCards(next);
+            // Keep the choice for cards of work this company has turned off,
+            // so turning it back on brings them back as they were.
+            const offKind = cards.filter((id) => !DEFAULT_CARDS.includes(id));
+            void saveCards(ALL_CARDS.filter((id) => next.includes(id) || offKind.includes(id)));
             setCustomizing(false);
           }}
         />
@@ -817,6 +876,7 @@ export default function CeoDashboard({
         <GoalDialog
           form={goalForm}
           current={(metric) => calc.now(metric)}
+          features={features}
           onClose={() => setGoalForm(null)}
           onSave={saveGoal}
           programName={programName}
@@ -828,10 +888,12 @@ export default function CeoDashboard({
 
 function CustomizeDialog({
   cards,
+  available,
   onClose,
   onSave,
 }: {
   cards: CardId[];
+  available: CardId[];
   onClose: () => void;
   onSave: (next: CardId[]) => void;
 }) {
@@ -850,7 +912,7 @@ function CustomizeDialog({
         </div>
         <p>Turn a card on to add it to your dashboard. Only you see your choices.</p>
         <div className="ceo-pick-list">
-          {CEO_CARDS.map((c) => (
+          {CEO_CARDS.filter((c) => available.includes(c.id)).map((c) => (
             <label className="ceo-pick" key={c.id} aria-label={c.title}>
               <input type="checkbox" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} />
               <span>
@@ -861,10 +923,10 @@ function CustomizeDialog({
           ))}
         </div>
         <div className="ds-form-actions">
-          <button className="ds-btn ds-btn-ghost" type="button" onClick={() => setPicked(DEFAULT_CARDS)}>
+          <button className="ds-btn ds-btn-ghost" type="button" onClick={() => setPicked(available)}>
             Turn all on
           </button>
-          <button className="ds-btn ds-btn-primary" type="button" onClick={() => onSave(DEFAULT_CARDS.filter((id) => picked.includes(id)))}>
+          <button className="ds-btn ds-btn-primary" type="button" onClick={() => onSave(available.filter((id) => picked.includes(id)))}>
             Save
           </button>
         </div>
@@ -879,8 +941,10 @@ function GoalDialog({
   onClose,
   onSave,
   programName,
+  features = DEFAULT_FEATURES,
 }: {
   form: any;
+  features?: BusinessFeatures;
   current: (metric: string) => number;
   onClose: () => void;
   onSave: (form: any) => Promise<void> | void;
@@ -914,7 +978,9 @@ function GoalDialog({
             <label className="ds-field wide">
               What to track
               <select value={form.metric} disabled={!!form.id} onChange={(e) => set("metric", e.target.value)}>
-                {Object.entries(GOAL_METRICS).map(([id, m]) => (
+                {Object.entries(GOAL_METRICS)
+                  .filter(([id, m]) => !m.for || kindOn(m.for, features) || id === form.metric)
+                  .map(([id, m]) => (
                   <option key={id} value={id}>
                     {m.label}
                   </option>

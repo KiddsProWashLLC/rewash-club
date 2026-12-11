@@ -4,6 +4,7 @@
 export const CADENCES = {
   monthly: { interval: "month", interval_count: 1, months: 1, label: "month" },
   quarterly: { interval: "month", interval_count: 3, months: 3, label: "quarter" },
+  semiannual: { interval: "month", interval_count: 6, months: 6, label: "6 months" },
   annual: { interval: "year", interval_count: 1, months: 12, label: "year" },
 };
 
@@ -35,15 +36,21 @@ export function addMonths(isoDate, months) {
  *    start date when there is none.
  *  - A start date that is today or already past means the first recurring
  *    charge happens right away.
+ *  - options.setupPaid: the company already took the first payment outside
+ *    the app (cash, check). Nothing is charged for it, but the recurring start
+ *    date stays exactly where it would have been: the first payment still
+ *    covers the first period.
  */
-export function billingPlan(agreement, today) {
+export function billingPlan(agreement, today, options = {}) {
   const cadence = cadenceOf(agreement?.billing_frequency);
-  const setupCents = toCents(agreement?.setup_amount);
+  const planSetupCents = toCents(agreement?.setup_amount);
+  const setupPaid = Boolean(options?.setupPaid) && planSetupCents > 0;
+  const setupCents = setupPaid ? 0 : planSetupCents;
   const recurringCents = toCents(agreement?.recurring_amount);
   const start = isDate(agreement?.starts_on) ? agreement.starts_on : today;
   let first = isDate(agreement?.billing_starts_on)
     ? agreement.billing_starts_on
-    : setupCents > 0
+    : planSetupCents > 0
       ? addMonths(start, cadence.months)
       : start;
   const startsNow = first <= today;
@@ -51,6 +58,8 @@ export function billingPlan(agreement, today) {
   return {
     cadence,
     setupCents,
+    planSetupCents,
+    setupPaid,
     recurringCents,
     firstRecurringOn: recurringCents > 0 ? first : null,
     recurringStartsNow: recurringCents > 0 && startsNow,

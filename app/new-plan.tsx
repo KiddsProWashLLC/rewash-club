@@ -1,17 +1,21 @@
 "use client";
 // New plan: create (or pick) the customer and their property, set the plan
 // price, and send the agreement, all from one screen.
+import AddressInput from "./address-input";
 import "./agreement-detail.css";
+import DrawerBack from "./drawer-back";
 import { useEffect, useMemo, useState } from "react";
 import { draftKey, readDraft, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { agreementLink, emailAgreement } from "./agreement-actions";
 import { billingSummary, cycleMonths, newPlanProblem, type NewPlanInput } from "./plan-helpers";
+import { agreementFromPlan, howOften, planCharges, type ServicePlan } from "./service-plans";
+import { useSalesSettings } from "./sales-shared";
 
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n || 0);
-const PER_YEAR: Record<string, number> = { monthly: 12, quarterly: 4, annual: 1 };
+const PER_YEAR: Record<string, number> = { monthly: 12, quarterly: 4, semiannual: 2, annual: 1 };
 
 type Props = {
   organizationId: string;
@@ -37,7 +41,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
     if (initialMemberId && saved.value?.member_id !== initialMemberId) return null;
     return saved;
   });
-  const [form, setForm] = useState<NewPlanInput & { starts_on: string; billing_frequency: string }>(() => {
+  const [form, setForm] = useState<NewPlanInput & { starts_on: string; billing_frequency: string; plan_id?: string }>(() => {
     if (restored) return restored.value;
     let place: { city?: string; state?: string } = {};
     try {
@@ -63,6 +67,24 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
       setup_amount: lastPrice ? String(lastPrice.setup_amount || "") : "",
     };
   });
+  // The company's other plans (Plans screen). "" = the default plan.
+  const [plans, setPlans] = useState<ServicePlan[]>([]);
+  const { settings: salesSettings } = useSalesSettings(organizationId);
+  useEffect(() => {
+    let alive = true;
+    void db
+      .from("service_plans")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .eq("active", true)
+      .order("sort_order")
+      .then(({ data }) => {
+        if (alive) setPlans((data || []) as ServicePlan[]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [organizationId]);
   const [search, setSearch] = useState(""),
     [busy, setBusy] = useState(""),
     [problem, setProblem] = useState("");
@@ -91,6 +113,20 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
     return form.mode === "new" && email ? members.find((m) => String(m.email).toLowerCase() === email) : undefined;
   }, [form.mode, form.email, members]);
   const chosen = members.find((m) => m.id === form.member_id);
+  const plan = plans.find((p) => p.id === form.plan_id);
+  const pickPlan = (id: string) => {
+    const next = plans.find((p) => p.id === id);
+    if (!next) return set({ plan_id: "", title: `${programName} Plan` });
+    // CARE-style: months up front pay the first visit. Discount: the first cleaning.
+    const c = planCharges(next, chosen?.properties?.[0]?.square_feet, salesSettings.plan_prepay_months ?? 3);
+    set({
+      plan_id: id,
+      title: next.name,
+      billing_frequency: next.billing_frequency,
+      recurring_amount: c.recurring == null ? "" : String(c.recurring),
+      setup_amount: c.setup ? String(c.setup) : "",
+    });
+  };
   const filtered = members
     .filter((m) =>
       `${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1 || ""}`.toLowerCase().includes(search.toLowerCase()),
@@ -152,6 +188,10 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
     }
     const recurring = Number(form.recurring_amount),
       setup = Number(form.setup_amount || 0);
+    // A plan from the Plans screen brings its own services and visit timing,
+    // worked out from the start date (today when none is picked).
+    const startsOn = form.starts_on || (plan ? new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }) : "");
+    const fromPlan = plan ? agreementFromPlan(plan, startsOn) : null;
     const { data: agreement, error: agreementError } = await db
       .from("service_agreements")
       .insert({
@@ -159,14 +199,15 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
         member_id: memberId,
         property_id: propertyId,
         title: String(form.title).trim(),
-        starts_on: form.starts_on || null,
+        starts_on: startsOn || null,
         expires_on: null,
-        visit_months: cycleMonths(form.starts_on),
+        visit_months: cycleMonths(startsOn),
         billing_frequency: form.billing_frequency,
         recurring_amount: recurring,
         setup_amount: setup,
         annual_recurring_value: recurring * (PER_YEAR[form.billing_frequency] || 12),
-        service_schedule: { ...(defaults.service_schedule || {}), _labels: visitLabels },
+        service_schedule: fromPlan ? fromPlan.service_schedule : { ...(defaults.service_schedule || {}), _labels: visitLabels },
+        ...(fromPlan ? { service_plan_id: fromPlan.service_plan_id, visit_spacing_months: fromPlan.visit_spacing_months } : {}),
         internal_notes: defaults.internal_notes || "",
       })
       .select("id,member_id,title,status")
@@ -196,7 +237,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
       <button className="ds-modal-backdrop" aria-label="Close new plan" onClick={() => close(true)} />
       <aside className="ds-drawer ad-drawer" role="dialog" aria-modal="true" aria-labelledby="new-plan-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close new plan" onClick={() => close()}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={() => close()} />
         </button>
         <form
           className="ds-drawer-body"
@@ -249,7 +290,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
               )}
               <label className="ds-field ds-wide">
                 Property address
-                <input required autoComplete="off" value={form.address} onChange={(e) => set({ address: e.target.value })} />
+                <AddressInput required value={String(form.address || "")} onChange={(text) => set({ address: text })} onPick={(a) => set({ address: a.line1, city: a.city || form.city, state: a.state || form.state, zip: a.zip || form.zip })} />
               </label>
               <label className="ds-field">
                 City
@@ -294,6 +335,22 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
           <section className="ad-section">
             <h3 className="ds-section-title">Plan</h3>
             <div className="ds-form-grid">
+              {plans.length > 0 && (
+                <label className="ds-field ds-wide">
+                  Which plan
+                  <select value={form.plan_id || ""} onChange={(e) => pickPlan(e.target.value)}>
+                    <option value="">{programName} (your default plan)</option>
+                    {plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {howOften(p)}
+                      </option>
+                    ))}
+                  </select>
+                  {plan?.pricing === "size" && !form.recurring_amount && (
+                    <small>This plan is priced by home size. Enter the price for this home{chosen?.properties?.[0]?.square_feet ? "" : ", or add the home's size in Customers first"}.</small>
+                  )}
+                </label>
+              )}
               <label className="ds-field ds-wide">
                 Plan name
                 <input required value={form.title} onChange={(e) => set({ title: e.target.value })} />
@@ -303,6 +360,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
                 <select value={form.billing_frequency} onChange={(e) => set({ billing_frequency: e.target.value })}>
                   <option value="monthly">Monthly</option>
                   <option value="quarterly">Quarterly</option>
+                  <option value="semiannual">Twice a year</option>
                   <option value="annual">Annual</option>
                 </select>
               </label>
@@ -312,7 +370,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
               </label>
               <label className="ds-field">
                 <span>
-                  Setup charge ($) <small>(optional)</small>
+                  {plan ? "First payment ($)" : "Setup charge ($)"} <small>{plan ? "(pays the first visit)" : "(optional)"}</small>
                 </span>
                 <input type="number" min="0" step=".01" value={form.setup_amount} onChange={(e) => set({ setup_amount: e.target.value })} />
               </label>
@@ -325,7 +383,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
             </div>
             <p className="ds-note np-summary">
               {money(billing.recurring)} {billing.cadence.toLowerCase()}
-              {billing.setup ? ` plus ${money(billing.setup)} setup` : ""} · {money(billing.annual)} a year. Services, benefits and terms come from your template.
+              {billing.setup ? (plan ? ` · first payment ${money(billing.setup)} when they sign, then billing starts next ${billing.periodLabel}` : ` plus ${money(billing.setup)} setup`) : ""} · {money(billing.annual)} a year. {plan ? `Services come from the ${plan.name} plan; benefits and terms come from your template.` : "Services, benefits and terms come from your template."}
             </p>
           </section>
 
@@ -336,7 +394,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
           )}
 
           <div className="np-actions ds-sticky-actions">
-            {form.mode === "existing" && form.member_id && (
+            {form.mode === "existing" && form.member_id && !plan && (
               <button
                 type="button"
                 className="ds-btn ds-btn-ghost"

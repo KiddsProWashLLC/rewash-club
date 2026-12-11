@@ -10,6 +10,12 @@ import {
   twilioRequest,
 } from "../_shared/messaging.ts";
 import {
+  ensureOrgTwilio,
+  orgTwilio,
+  type OrgTwilio,
+  textingPausedMessage,
+} from "../_shared/twilio-accounts.ts";
+import {
   buildCampaignPayload,
   safeCampaignDiagnostic,
   websiteContainsLegalLinks,
@@ -24,6 +30,13 @@ Deno.serve(async (req) => {
       action = String(body.action || "");
     if (!twilioConfigured()) return configurationRequired();
     const sid = Deno.env.get("TWILIO_ACCOUNT_SID")!;
+    // Number search runs on the main account (it only looks). Buying the
+    // number, its Messaging Service and carrier registration all happen in
+    // the company's own Twilio subaccount, created here on first use.
+    const paused = () =>
+      json({ ok: false, error: { code: "texting_paused", message: textingPausedMessage } }, 409);
+    const companyTwilio = async (create: boolean): Promise<OrgTwilio> =>
+      create ? await ensureOrgTwilio(admin, organizationId) : await orgTwilio(admin, organizationId);
     if (action === "search_numbers") {
       const area = String(body.area_code || "");
       if (!/^\d{3}$/.test(area))
@@ -81,12 +94,15 @@ Deno.serve(async (req) => {
           },
           400,
         );
+      const twilio = await companyTwilio(true);
+      if (twilio.paused) return paused();
+      const creds = twilio.creds;
       const base = (
         Deno.env.get("TWILIO_WEBHOOK_BASE_URL") ||
         `${Deno.env.get("SUPABASE_URL")}/functions/v1`
       ).replace(/\/$/, "");
       const purchased = await twilioRequest(
-        `/2010-04-01/Accounts/${sid}/IncomingPhoneNumbers.json`,
+        `/2010-04-01/Accounts/${creds.accountSid}/IncomingPhoneNumbers.json`,
         {
           method: "POST",
           body: new URLSearchParams({
@@ -95,23 +111,36 @@ Deno.serve(async (req) => {
             SmsMethod: "POST",
           }),
         },
+        creds,
       );
       let service: any;
       try {
-        service = await twilioRequest(`/v1/Services`, {
-          method: "POST",
-          body: new URLSearchParams({
-            FriendlyName: `ReWash ${organizationId}`,
-          }),
-        });
-        await twilioRequest(`/v1/Services/${service.sid}/PhoneNumbers`, {
-          method: "POST",
-          body: new URLSearchParams({ PhoneNumberSid: purchased.sid }),
-        });
+        service = await twilioRequest(
+          `/v1/Services`,
+          {
+            method: "POST",
+            body: new URLSearchParams({
+              FriendlyName: `ReWash ${organizationId}`,
+              InboundRequestUrl: `${base}/twilio-inbound`,
+              InboundMethod: "POST",
+              StatusCallback: `${base}/twilio-status`,
+            }),
+          },
+          creds,
+        );
+        await twilioRequest(
+          `/v1/Services/${service.sid}/PhoneNumbers`,
+          {
+            method: "POST",
+            body: new URLSearchParams({ PhoneNumberSid: purchased.sid }),
+          },
+          creds,
+        );
       } catch (error) {
         await twilioRequest(
-          `/2010-04-01/Accounts/${sid}/IncomingPhoneNumbers/${purchased.sid}.json`,
+          `/2010-04-01/Accounts/${creds.accountSid}/IncomingPhoneNumbers/${purchased.sid}.json`,
           { method: "DELETE" },
+          creds,
         ).catch(() => null);
         throw error;
       }
@@ -142,7 +171,7 @@ Deno.serve(async (req) => {
         event_type: "phone_number_provisioned",
         target_type: "phone_number",
         target_id: number.id,
-        metadata: { phone_number: phone },
+        metadata: { phone_number: phone, twilio_account: twilio.mode, account_sid: creds.accountSid },
       });
       return json({ ok: true, number });
     }
@@ -262,6 +291,8 @@ Deno.serve(async (req) => {
           },
           400,
         );
+      const twilio = await companyTwilio(true);
+      if (twilio.paused) return paused();
       const inquiry = await twilioJsonRequest("/v1/A2PBrandRegistrations", {
         brandType: isSole ? "SOLE_PROPRIETOR" : "STANDARD",
         friendlyName: `${settings.legal_business_name} A2P registration`,
@@ -289,7 +320,7 @@ Deno.serve(async (req) => {
         authorizedContactVerificationEmail: settings.contact_email,
         authorizedContactMobilePhoneNumberE164: phone,
         skipAutomaticSecVet: true,
-      });
+      }, twilio.creds);
       const { data: registration, error } = await admin
         .from("messaging_registrations")
         .upsert(
@@ -352,6 +383,9 @@ Deno.serve(async (req) => {
       return json({ ok: true, registration });
     }
     if (action === "refresh_registration") {
+      const twilio = await companyTwilio(false);
+      if (twilio.mode === "closed") return paused();
+      const creds = twilio.creds;
       const { data: registration } = await admin
         .from("messaging_registrations")
         .select("*")
@@ -383,12 +417,14 @@ Deno.serve(async (req) => {
             },
             404,
           );
-        const serviceList = await twilioRequest("/v1/Services?PageSize=100"),
+        const serviceList = await twilioRequest("/v1/Services?PageSize=100", {}, creds),
           services = serviceList.services || [];
         let approved: any = null;
         for (const service of services) {
           const senderList = await twilioRequest(
               `/v1/Services/${service.sid}/PhoneNumbers?PageSize=100`,
+              {},
+              creds,
             ),
             senders = senderList.phone_numbers || [],
             sender = senders.find(
@@ -399,6 +435,8 @@ Deno.serve(async (req) => {
           if (!sender) continue;
           const campaignList = await twilioRequest(
               `/v1/Services/${service.sid}/Compliance/Usa2p?PageSize=20`,
+              {},
+              creds,
             ),
             campaign = (campaignList.compliance || []).find(
               (item: any) =>
@@ -426,13 +464,17 @@ Deno.serve(async (req) => {
           Deno.env.get("TWILIO_WEBHOOK_BASE_URL") ||
           `${Deno.env.get("SUPABASE_URL")}/functions/v1`
         ).replace(/\/$/, "");
-        await twilioRequest(`/v1/Services/${approved.service.sid}`, {
-          method: "POST",
-          body: new URLSearchParams({
-            InboundRequestUrl: `${base}/twilio-inbound`,
-            InboundMethod: "POST",
-          }),
-        });
+        await twilioRequest(
+          `/v1/Services/${approved.service.sid}`,
+          {
+            method: "POST",
+            body: new URLSearchParams({
+              InboundRequestUrl: `${base}/twilio-inbound`,
+              InboundMethod: "POST",
+            }),
+          },
+          creds,
+        );
         const now = new Date().toISOString(),
           { data: synced, error: registrationError } = await admin
             .from("messaging_registrations")
@@ -493,6 +535,8 @@ Deno.serve(async (req) => {
       if (bundle) {
         const list = await twilioRequest(
             "/v1/a2p/BrandRegistrations?PageSize=100",
+            {},
+            creds,
           ),
           brands = list.brand_registrations || list.brands || [];
         const brand = brands.find(
@@ -532,6 +576,8 @@ Deno.serve(async (req) => {
       return json({ ok: true, registration: updated });
     }
     if (action === "start_campaign_registration") {
+      const twilio = await companyTwilio(false);
+      if (twilio.paused) return paused();
       const [
         { data: settings },
         { data: registration },
@@ -700,6 +746,7 @@ Deno.serve(async (req) => {
       const inquiry = await twilioJsonRequest(
         "/v1/A2PCampaignRegistrations",
         campaignPayload,
+        twilio.creds,
       );
       const { data: updated, error } = await admin
         .from("messaging_registrations")

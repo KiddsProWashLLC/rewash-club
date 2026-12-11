@@ -1,0 +1,52 @@
+/* Plans screen */
+.plans-admin .plans-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.plans-admin .plan-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; min-width: 0; }
+.plans-admin .plan-card.is-off { opacity: .7; }
+.plans-admin .plan-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.plans-admin .plan-card h2 { margin: 0; font: 650 17px var(--ds-font); color: var(--ds-ink); }
+.plans-admin .plan-card-top small { color: var(--ds-ink-2); font-size: 13px; }
+.plans-admin .plan-card-desc { margin: 0; color: var(--ds-ink-2); font-size: 14px; }
+.plans-admin .plan-card-price { font: 650 18px var(--ds-font); color: var(--ds-ink); }
+.plans-admin .plan-card-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.plans-admin .plan-card-add { align-items: center; justify-content: center; text-align: center; border: 1.5px dashed var(--ds-line, #d4dbe1); background: transparent; cursor: pointer; font: inherit; color: var(--ds-ink); min-height: 180px; box-shadow: none; }
+.plans-admin .plan-card-add small { color: var(--ds-ink-2); }
+
+.app-shell .plan-editor { width: min(620px, 100%); }
+.plan-editor .plan-editor-body { gap: 14px; padding-bottom: 32px; }
+.plan-editor .ds-section-title { margin: 10px 0 0; }
+.plan-editor .plan-seasons { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.plan-editor .plan-seasons .ds-help { flex-basis: 100%; }
+.plan-editor .plan-visit-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.plan-editor .plan-services { display: flex; flex-direction: column; gap: 10px; }
+.plan-editor .plan-service { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; align-items: center; padding: 10px; border: 1px solid var(--ds-line-soft, #e6ebef); border-radius: var(--ds-radius-sm, 10px); }
+.plan-editor .plan-service > input { min-width: 0; }
+.plan-editor .plan-service-visits { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.plan-editor .plan-service-visits .ds-check { font-size: 13px; white-space: nowrap; }
+.plan-editor .plan-service-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.plan-editor .plan-idea { cursor: pointer; border: 0; font: inherit; font-size: 13px; }
+.plan-editor .plan-tiers { display: flex; flex-direction: column; gap: 8px; }
+.plan-editor .plan-tier { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; align-items: center; font-size: 14px; }
+@media (max-width: 700px) {
+  .plan-editor .plan-service { grid-template-columns: minmax(0, 1fr) auto; }
+  .plan-editor .plan-service-visits { grid-column: 1 / -1; grid-row: 2; }
+  .plan-editor .plan-visit-names { grid-template-columns: 1fr; }
+}
+.plan-service-price { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.plan-service-price input { width: 104px; }
+.plan-charges { margin-top: 10px; }
+.plan-editor .plan-service:has(.plan-service-price) { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+@media (max-width: 700px) {
+  .plan-editor .plan-service:has(.plan-service-price) { grid-template-columns: minmax(0, 1fr) auto auto; }
+}
+html body .plan-editor .plan-service .plan-service-price { width: auto; }
+html body .plan-editor .plan-service .plan-service-price input { width: 110px !important; min-width: 0; flex: none; }
+.plan-editor .plan-tier-table input { width: 100%; min-width: 72px; }
+.plan-editor .plan-tier-calc { white-space: nowrap; color: var(--ds-ink-2, #5b6b78); }
+.plan-editor .plan-tier-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-editor .plan-math { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--ds-line, #dfe5ea); border-radius: var(--ds-radius-sm, 10px); background: var(--ds-surface-2, #f6f8fa); display: flex; flex-direction: column; gap: 8px; }
+.plan-editor .plan-math-row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.plan-editor .plan-math-row.is-key { font-size: 15px; }
+.plan-editor .plan-math-row.is-key b { color: var(--ds-brand, #0797b4); }
+.plan-editor .plan-math-note { margin: 4px 0 0; font-size: 13px; color: var(--ds-ink-2, #5b6b78); }
+.plan-editor .plan-math-freqs { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-editor .plan-math-freqs .ds-chip.is-on { background: var(--ds-brand, #0797b4); color: #fff; border-color: transparent; }

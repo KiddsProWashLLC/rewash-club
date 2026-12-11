@@ -18,3 +18,13 @@
 .pay-due { margin: 6px 0 14px; padding: 14px 16px; border-radius: var(--ds-radius-sm); background: var(--ds-surface-2, var(--ds-idle-bg)); font: 400 14px/1.55 var(--ds-font); color: var(--ds-ink-2, var(--ds-ink)); }
 .pay-due b { color: var(--ds-ink); }
 .pay-history td:first-child, .ds-table td.pay-date { white-space: nowrap; }
+
+/* First payment taken outside the app, and card link actions. */
+.pay-paid-form { margin: 10px 0 4px; padding: 12px; border-radius: var(--ds-radius-sm); background: var(--ds-surface-2, var(--ds-idle-bg)); }
+.pay-paid-form .ds-note { margin: 0 0 10px; }
+.pay-paid-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pay-paid-fields .ds-wide { grid-column: 1 / -1; }
+.pay-paid-fields input, .pay-paid-fields select { min-width: 0; }
+.pay-link-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.pay-link-actions .ds-btn { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 520px) { .pay-paid-fields { grid-template-columns: 1fr; } }

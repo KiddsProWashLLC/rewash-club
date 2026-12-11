@@ -1,6 +1,7 @@
 "use client";
 // Agreement detail drawer: everything about one agreement and every action on it.
 import "./agreement-detail.css";
+import DrawerBack from "./drawer-back";
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
@@ -16,6 +17,7 @@ import {
   RESENDABLE_AGREEMENT,
   servicesByVisit,
   termsParagraphs,
+  usedQuarters,
   type TimelineEntry,
 } from "./plan-helpers";
 
@@ -25,7 +27,7 @@ const day = (value?: string | null) =>
   value ? new Date(value.length === 10 ? `${value}T12:00:00` : value).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
 const when = (value: string) =>
   new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const PER_YEAR: Record<string, number> = { monthly: 12, quarterly: 4, annual: 1 };
+const PER_YEAR: Record<string, number> = { monthly: 12, quarterly: 4, semiannual: 2, annual: 1 };
 
 type Props = {
   agreement: any;
@@ -146,7 +148,7 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
       <button className="ds-modal-backdrop" aria-label="Close agreement" onClick={onClose} />
       <aside className="ds-drawer ad-drawer" role="dialog" aria-modal="true" aria-labelledby="agreement-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close agreement" onClick={onClose}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={onClose} />
         </button>
         <div className="ds-drawer-body">
           <div className="ds-drawer-head">
@@ -206,6 +208,7 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
                   <select value={form.billing_frequency} onChange={(e) => setForm({ ...form, billing_frequency: e.target.value })}>
                     <option value="monthly">Monthly</option>
                     <option value="quarterly">Quarterly</option>
+                    <option value="semiannual">Twice a year</option>
                     <option value="annual">Annual</option>
                   </select>
                 </label>
@@ -303,8 +306,11 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
               <section className="ad-section">
                 <h3 className="ds-section-title">Visits</h3>
                 <ol className="ad-visits">
-                  {[1, 2, 3, 4].map((visitNumber) => {
-                    const q = planQuarter(a.starts_on || "", visitNumber);
+                  {[1, 2, 3, 4]
+                    .map((visitNumber) => planQuarter(a.starts_on || "", visitNumber))
+                    .filter((q) => usedQuarters(a.service_schedule).includes(q))
+                    .map((q, index) => {
+                    const visitNumber = index + 1;
                     return (
                       <li key={visitNumber}>
                         <b>

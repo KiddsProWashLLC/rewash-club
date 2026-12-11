@@ -81,3 +81,21 @@ test("a 3-month first payment: monthly billing still starts the next month", () 
   assert.equal(plan.firstRecurringOn, "2027-02-10");
   assert.equal(plan.dueNowCents, 54000);
 });
+
+test("setup paid outside the app: nothing due now, monthly still starts one period after start", () => {
+  const agreement = { starts_on: "2026-12-11", setup_amount: 840, recurring_amount: 280, billing_frequency: "monthly" };
+  const plan = billingPlan(agreement, "2026-12-11", { setupPaid: true });
+  assert.equal(plan.setupCents, 0);
+  assert.equal(plan.planSetupCents, 84000);
+  assert.equal(plan.setupPaid, true);
+  assert.equal(plan.dueNowCents, 0);
+  assert.equal(plan.firstRecurringOn, "2027-01-11");
+  assert.equal(plan.recurringStartsNow, false);
+  assert.equal(plan.chargesAnything, true);
+  // Same date as when the app takes the first payment itself.
+  assert.equal(billingPlan(agreement, "2026-12-11").firstRecurringOn, "2027-01-11");
+  // Paid late: if the first month has already passed, monthly starts now.
+  assert.equal(billingPlan(agreement, "2027-01-20", { setupPaid: true }).recurringStartsNow, true);
+  // No setup amount: the flag changes nothing.
+  assert.equal(billingPlan({ ...agreement, setup_amount: 0 }, "2026-12-11", { setupPaid: true }).setupPaid, false);
+});

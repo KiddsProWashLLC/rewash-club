@@ -3,10 +3,11 @@
 // Settings > Price book: the company's services and prices (used by plans,
 // estimates, one-time jobs and invoices), plus the defaults for estimates,
 // service plan pricing and invoices.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
-import { cleanTiers, DEFAULT_PLAN_SERVICES, DEFAULT_SIZE_TIERS, formatMoney, withDefaultValues, MAX_TIMES_PER_YEAR, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
+import { cleanTiers, DEFAULT_PLAN_SERVICES, DEFAULT_SIZE_TIERS, formatMoney, withDefaultValues, MAX_TIMES_PER_YEAR, servicePricing, servicePriceText, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
+import { DEFAULT_MEASURE_TYPES, measuredRate, measureTypesFrom, namesMatch, type MeasureKind, type MeasureType } from "./measure-math";
 import "./sales.css";
 
 export type CatalogService = {
@@ -18,11 +19,29 @@ export type CatalogService = {
   category?: string | null;
   unit?: Unit;
   minimum_cents?: number;
+  /** Optional per sq ft / per linear ft rate next to the flat price (SQL 20261225100000). */
+  measured_price_cents?: number | null;
+  measured_unit?: "sqft" | "linear_ft" | null;
   taxable?: boolean;
   sort_order?: number;
 };
 
-const blank = { id: "", name: "", description: "", price: "", category: "", unit: "flat" as Unit, minimum: "", taxable: false, active: true };
+type SizeUnit = "sqft" | "linear_ft";
+const blank = {
+  id: "",
+  name: "",
+  description: "",
+  price: "",
+  category: "",
+  unit: "flat" as Unit,
+  rate: "",
+  rateUnit: "sqft" as SizeUnit,
+  minimum: "",
+  taxable: false,
+  active: true,
+};
+const FLAT_UNITS: Unit[] = ["flat", "each", "hour"];
+const MEASURED_SQL = "supabase/migrations/20261225100000_service_measured_price.sql";
 const missingColumn = (e: any) => Boolean(e && /column|schema cache/i.test(e.message || ""));
 const SQL_NOTE =
   "Pricing units, minimums and tax need the one-time jobs database update (supabase/migrations/20261216100000_estimates_jobs_invoices.sql). Until it's run, only the name, description and flat price are saved.";
@@ -52,16 +71,25 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
   const save = async () => {
     if (!form.name.trim()) return;
     setSaving(true);
+    // Any mix of flat price, size rate and minimum (or none). A rate on its own is
+    // saved the original way (unit sq ft / linear ft), so it works before the SQL update.
+    const flat = Math.round((Number(form.price) || 0) * 100),
+      rate = Math.round((Number(form.rate) || 0) * 100);
+    const rateOnly = rate > 0 && flat === 0;
+    const before = rows.find((r) => r.id === form.id);
+    const both = rate > 0 && flat > 0;
+    const measured = both || before?.measured_unit ? { measured_price_cents: both ? rate : null, measured_unit: both ? form.rateUnit : null } : {};
     const basic = {
       organization_id: organizationId,
       name: form.name.trim(),
       description: form.description.trim() || null,
-      base_price_cents: Math.round((Number(form.price) || 0) * 100),
+      base_price_cents: rateOnly ? rate : flat,
     };
     const full = {
       ...basic,
+      ...measured,
       category: form.category.trim() || null,
-      unit: form.unit,
+      unit: rateOnly ? form.rateUnit : FLAT_UNITS.includes(form.unit) ? form.unit : "flat",
       minimum_cents: Math.round((Number(form.minimum) || 0) * 100),
       taxable: form.taxable,
       active: form.active,
@@ -70,6 +98,10 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
     let { error } = form.id
       ? await db.from("organization_service_catalog").update(full).eq("id", form.id)
       : await db.from("organization_service_catalog").insert(full);
+    if (error && /measured_/.test(error.message || "")) {
+      setSaving(false);
+      return showToast(`A flat price and a per ${form.rateUnit === "sqft" ? "sq ft" : "linear ft"} price together need a database update: run ${MEASURED_SQL} in Supabase.`);
+    }
     if (missingColumn(error)) {
       setOldSchema(true);
       ({ error } = form.id
@@ -82,18 +114,30 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
     setForm({ ...blank, category: form.category });
     await load();
   };
-  const edit = (row: CatalogService) =>
+  // On phones the form sits below the list, so Edit has to bring it into view
+  // (before, tapping Edit changed the form off screen and looked like nothing happened).
+  const formRef = useRef<HTMLElement>(null);
+  const showForm = () =>
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 30);
+  const edit = (row: CatalogService) => {
+    showForm();
+    const p = servicePricing(row);
     setForm({
       id: row.id,
       name: row.name,
       description: row.description || "",
-      price: row.base_price_cents ? String(row.base_price_cents / 100) : "",
+      price: p.flatCents ? String(p.flatCents / 100) : "",
       category: row.category || "",
-      unit: (row.unit || "flat") as Unit,
-      minimum: row.minimum_cents ? String(row.minimum_cents / 100) : "",
+      unit: p.flatUnit,
+      rate: p.rateCents ? String(p.rateCents / 100) : "",
+      rateUnit: p.rateUnit || "sqft",
+      minimum: p.minimumCents ? String(p.minimumCents / 100) : "",
       taxable: Boolean(row.taxable),
       active: row.active !== false,
     });
+  };
   const remove = async (row: CatalogService) => {
     if (!window.confirm(`Remove ${row.name} from the price book? Existing plans, estimates and invoices will not change.`)) return;
     const { error } = await db.from("organization_service_catalog").delete().eq("id", row.id);
@@ -102,14 +146,13 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
     if (form.id === row.id) setForm({ ...blank });
     await load();
   };
-  const suggest = (name: string, description: string, unit: Unit = "flat") => setForm({ ...blank, name, description, unit });
+  const suggest = (name: string, description: string, unit: Unit = "flat") => {
+    showForm();
+    setForm(unit === "sqft" || unit === "linear_ft" ? { ...blank, name, description, rateUnit: unit } : { ...blank, name, description, unit });
+  };
   const categories = [...new Set(rows.map((r) => r.category).filter(Boolean))] as string[];
   const shown = rows.filter((r) => filter === "all" || (filter === "none" ? !r.category : r.category === filter));
-  const priceText = (r: CatalogService) => {
-    if (!r.base_price_cents) return "Included";
-    const unit = (r.unit || "flat") as Unit;
-    return `${formatMoney(r.base_price_cents)}${unit !== "flat" ? ` / ${UNITS[unit].short}` : ""}`;
-  };
+  const priceText = (r: CatalogService) => servicePriceText(r) || "No price";
   return (
     <div className="sales-settings">
       <div className="ds-grid-2 ds-library">
@@ -192,14 +235,15 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
             </div>
           )}
         </section>
-        <section className="ds-card">
+        <section className="ds-card sales-service-form" ref={formRef}>
           <div className="ds-card-head">
             <h2>{form.id ? `Edit ${form.name || "service"}` : "Add a service"}</h2>
           </div>
           <div className="ds-card-body">
             <p className="ds-note" style={{ marginBottom: 14 }}>
-              Save a service once, then add it to estimates, one-time jobs, invoices and plans. Price per item, square foot, linear foot or
-              hour, with an optional minimum charge.
+              Save a service once, then add it to estimates, one-time jobs, invoices and plans. Every price is optional: fill in a flat price, a
+              price per sq ft (or linear ft), a minimum, any mix of them, or none. With both, the flat price is used until the job is measured,
+              then size × rate. The minimum always applies.
             </p>
             {oldSchema && <p className="sales-warn">{SQL_NOTE}</p>}
             <div className="ds-form-grid">
@@ -216,7 +260,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
                   onChange={(e) => set({ description: e.target.value })}
                 />
               </label>
-              <label className="ds-field">
+              <label className="ds-field wide">
                 Category
                 <input list="sales-categories" placeholder="e.g. Flatwork" value={form.category} onChange={(e) => set({ category: e.target.value })} />
                 <datalist id="sales-categories">
@@ -225,23 +269,52 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
                   ))}
                 </datalist>
               </label>
+              <p className="ds-field wide sales-price-head">
+                <b>Prices</b> <span className="ds-note">All optional. Fill in any or none.</span>
+              </p>
               <label className="ds-field">
-                Pricing
-                <select value={form.unit} onChange={(e) => set({ unit: e.target.value as Unit })}>
-                  {Object.entries(UNITS).map(([k, u]) => (
+                {form.rateUnit === "sqft" ? "Price per sq ft ($)" : "Price per linear ft ($)"}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder={form.rateUnit === "sqft" ? "e.g. 0.15" : "e.g. 2.00"}
+                  value={form.rate}
+                  onChange={(e) => set({ rate: e.target.value })}
+                />
+              </label>
+              <label className="ds-field">
+                Priced by
+                <select value={form.rateUnit} onChange={(e) => set({ rateUnit: e.target.value as SizeUnit })}>
+                  <option value="sqft">Square feet</option>
+                  <option value="linear_ft">Linear feet</option>
+                </select>
+              </label>
+              <p className="ds-note wide sales-price-hint">
+                {form.rateUnit === "sqft" ? "Square feet" : "Linear feet"} aren&apos;t entered here. Each customer&apos;s size comes from the home size on the estimate or
+                from measuring on satellite, and the app works out the price.
+                {Number(form.rate) > 0
+                  ? ` Example: ${form.rateUnit === "sqft" ? "2,500 sq ft" : "150 ft"} × $${form.rate} = ${formatMoney(Math.round((form.rateUnit === "sqft" ? 2500 : 150) * Number(form.rate) * 100))}.`
+                  : ""}
+              </p>
+              <label className="ds-field">
+                Flat price ($)
+                <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="None" value={form.price} onChange={(e) => set({ price: e.target.value })} />
+              </label>
+              <label className="ds-field">
+                Flat price is
+                <select value={FLAT_UNITS.includes(form.unit) ? form.unit : "flat"} onChange={(e) => set({ unit: e.target.value as Unit })}>
+                  {FLAT_UNITS.map((k) => (
                     <option key={k} value={k}>
-                      {u.label}
+                      {k === "flat" ? "For the job" : UNITS[k].label}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="ds-field">
-                {form.unit === "flat" ? "Price ($)" : `Price per ${UNITS[form.unit].short} ($)`}
-                <input type="number" min="0" step="0.01" placeholder="0.00" value={form.price} onChange={(e) => set({ price: e.target.value })} />
-              </label>
-              <label className="ds-field">
                 Minimum charge ($)
-                <input type="number" min="0" step="0.01" placeholder="None" value={form.minimum} onChange={(e) => set({ minimum: e.target.value })} />
+                <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="None" value={form.minimum} onChange={(e) => set({ minimum: e.target.value })} />
               </label>
               <label className="ds-check">
                 <input type="checkbox" checked={form.taxable} onChange={(e) => set({ taxable: e.target.checked })} />
@@ -266,6 +339,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
         </section>
       </div>
       <PlanSizePricing organizationId={organizationId} showToast={showToast} services={rows.map((r) => r.name)} />
+      <MeasureTypesSettings organizationId={organizationId} showToast={showToast} services={rows.filter((r) => r.active !== false)} />
       <SalesDefaults organizationId={organizationId} showToast={showToast} />
     </div>
   );
@@ -292,6 +366,8 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
           auto_send_invoices: false,
           estimate_message: "",
           invoice_message: "",
+          estimate_terms: "",
+          invoice_terms: "",
           ...(data || {}),
         });
       });
@@ -300,8 +376,13 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
   const set = (k: string, v: unknown) => setForm((f: any) => ({ ...f, [k]: v }));
   const save = async () => {
     setSaving(true);
-    const { error } = await db.from("organization_sales_settings").upsert(
+    const terms = {
+      estimate_terms: String(form.estimate_terms || "").trim() || null,
+      invoice_terms: String(form.invoice_terms || "").trim() || null,
+    };
+    const upsert = (extra: Record<string, unknown>) => db.from("organization_sales_settings").upsert(
       {
+        ...extra,
         organization_id: organizationId,
         plan_discount_percent: Math.min(90, Math.max(0, Number(form.plan_discount_percent) || 0)),
         plan_billing_frequency: form.plan_billing_frequency,
@@ -315,9 +396,19 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
       },
       { onConflict: "organization_id" },
     );
+    let { error } = await upsert(terms);
+    let termsMissing = false;
+    if (error && /terms/.test(error.message || "")) {
+      termsMissing = true;
+      ({ error } = await upsert({}));
+    }
     setSaving(false);
     if (error) return showToast(`Settings could not be saved: ${error.message}`);
-    showToast("Estimate and invoice settings saved.");
+    showToast(
+      termsMissing
+        ? "Saved, but default terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql)."
+        : "Estimate and invoice settings saved.",
+    );
   };
   const example = 1800 * (1 - (Number(form.plan_discount_percent) || 0) / 100);
   return (
@@ -340,6 +431,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
             <select value={form.plan_billing_frequency} onChange={(e) => set("plan_billing_frequency", e.target.value)}>
               <option value="monthly">Monthly</option>
               <option value="quarterly">Quarterly</option>
+              <option value="semiannual">Twice a year</option>
               <option value="annual">Once a year</option>
             </select>
             <small>How plan options on estimates are billed. You can change it on any estimate.</small>
@@ -369,6 +461,26 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
           <label className="ds-field wide">
             Note on every invoice
             <textarea rows={2} placeholder="e.g. Thank you for your business!" value={form.invoice_message || ""} onChange={(e) => set("invoice_message", e.target.value)} />
+          </label>
+          <label className="ds-field wide">
+            Terms on every estimate
+            <textarea
+              rows={5}
+              placeholder="e.g. Prices are good for 30 days. We are not responsible for pre-existing damage. Rust and red clay stains may not come off."
+              value={form.estimate_terms || ""}
+              onChange={(e) => set("estimate_terms", e.target.value)}
+            />
+            <small>Shown at the bottom of each estimate. You can change them on any one estimate.</small>
+          </label>
+          <label className="ds-field wide">
+            Terms on every invoice
+            <textarea
+              rows={5}
+              placeholder="e.g. Payment is due within 7 days. A $35 fee applies to returned checks."
+              value={form.invoice_terms || ""}
+              onChange={(e) => set("invoice_terms", e.target.value)}
+            />
+            <small>Shown at the bottom of each invoice. You can change them on any one invoice.</small>
           </label>
         </div>
         <div className="ds-form-actions">
@@ -587,6 +699,101 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
         <div className="ds-form-actions">
           <button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>
             {saving ? "Saving…" : "Save plan prices"}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+
+/**
+ * What the satellite measuring tool offers: the company's own list of things
+ * they measure (areas in sq ft, lines in ft), and which price book service
+ * each one suggests a price from. Per-sq-ft pricing is never required.
+ */
+function MeasureTypesSettings({ organizationId, showToast, services }: { organizationId: string; showToast: (s: string) => void; services: CatalogService[] }) {
+  const [rows, setRows] = useState<MeasureType[] | null>(null),
+    [missing, setMissing] = useState(false),
+    [saving, setSaving] = useState(false);
+  useEffect(() => {
+    db.from("organization_sales_settings")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        setMissing(Boolean(error) || (data ? !("measure_types" in data) : false));
+        setRows(measureTypesFrom(data?.measure_types));
+      });
+  }, [organizationId]);
+  if (!rows) return null;
+  const setRow = (i: number, changes: Partial<MeasureType>) => setRows((r) => r!.map((x, j) => (j === i ? { ...x, ...changes } : x)));
+  const rateOf = (s: CatalogService, kind: MeasureKind) => measuredRate(s, kind === "area" ? "sqft" : "linear_ft");
+  const priced = (kind: MeasureKind) => services.filter((s) => rateOf(s, kind) > 0);
+  const autoMatch = (t: MeasureType) => priced(t.kind).find((s) => namesMatch(t.name, s.name));
+  const save = async (next = rows) => {
+    setSaving(true);
+    const clean = measureTypesFrom(next.filter((t) => t.name.trim()));
+    const { error } = await db
+      .from("organization_sales_settings")
+      .upsert({ organization_id: organizationId, measure_types: clean, updated_at: new Date().toISOString() }, { onConflict: "organization_id" });
+    setSaving(false);
+    if (error) return showToast(/measure_types/.test(error.message) ? "Run supabase/migrations/20261224100000_measure_types.sql in Supabase first." : `Not saved: ${error.message}`);
+    setRows(clean);
+    showToast("Measuring list saved.");
+  };
+  const anyPriced = services.some((s) => servicePricing(s).rateCents > 0);
+  return (
+    <section className="ds-card sales-defaults sales-measure-card">
+      <div className="ds-card-head">
+        <h2>Measuring</h2>
+      </div>
+      <div className="ds-card-body">
+        {missing && <p className="sales-warn">Saving your own list needs a database update (supabase/migrations/20261224100000_measure_types.sql). Until then the built-in list is used.</p>}
+        <p className="ds-note">
+          What your team can pick when they measure a house on satellite. Add your own, remove what you don&apos;t use. Square footage pricing is optional: if a
+          service in your price book is priced per sq ft (or per linear ft), measuring shows a suggested price for it.
+          {!anyPriced ? " None of your services are priced that way yet, so no prices are suggested." : ""}
+        </p>
+        <div className="sales-measure-list">
+          {rows.map((t, i) => {
+            const auto = autoMatch(t);
+            return (
+              <div className="sales-measure-row" key={i}>
+                <input aria-label="Name" value={t.name} placeholder="e.g. Pool deck" maxLength={60} onChange={(e) => setRow(i, { name: e.target.value })} />
+                <select aria-label="Measured as" value={t.kind} onChange={(e) => setRow(i, { kind: e.target.value as MeasureKind, service_id: undefined })}>
+                  <option value="area">Area (sq ft)</option>
+                  <option value="line">Line (ft)</option>
+                </select>
+                <select aria-label="Suggest a price from" value={t.service_id || ""} onChange={(e) => setRow(i, { service_id: e.target.value || undefined })}>
+                  <option value="">{auto ? `Price: ${auto.name} (matched)` : "Price: match by name"}</option>
+                  {priced(t.kind).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      Price: {s.name} ({formatMoney(rateOf(s, t.kind))} / {t.kind === "area" ? "sq ft" : "ft"})
+                    </option>
+                  ))}
+                  <option value="none">No suggested price</option>
+                </select>
+                <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label={`Remove ${t.name || "row"}`} onClick={() => setRows((r) => r!.filter((_, j) => j !== i))}>
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="sales-size-actions">
+          <button type="button" className="ds-btn ds-btn-sm" onClick={() => setRows((r) => [...r!, { name: "", kind: "area" }])}>
+            <Icon name="plus" size={14} /> Add area
+          </button>
+          <button type="button" className="ds-btn ds-btn-sm" onClick={() => setRows((r) => [...r!, { name: "", kind: "line" }])}>
+            <Icon name="plus" size={14} /> Add line
+          </button>
+          <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => setRows(DEFAULT_MEASURE_TYPES)}>
+            Reset to the built-in list
+          </button>
+          <span className="sales-spacer" />
+          <button type="button" className="ds-btn ds-btn-primary" disabled={saving} onClick={() => save()}>
+            {saving ? "Saving…" : "Save measuring list"}
           </button>
         </div>
       </div>
