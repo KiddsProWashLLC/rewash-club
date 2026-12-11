@@ -262,3 +262,7 @@
    stretching the whole page sideways (which pushed the Edit form off screen). */
 .sales-settings, .sales-settings > *, .sales-settings .ds-card, .sales-settings .ds-card-body { min-width: 0; max-width: 100%; }
 .sales-settings .ds-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* Price book form: price section heading and the "where sq ft comes from" hint. */
+.sales-settings .sales-price-head { margin: 6px 0 -6px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.sales-settings .sales-price-hint { grid-column: 1 / -1; margin: -6px 0 2px; }

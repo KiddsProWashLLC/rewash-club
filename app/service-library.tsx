@@ -260,7 +260,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
                   onChange={(e) => set({ description: e.target.value })}
                 />
               </label>
-              <label className="ds-field">
+              <label className="ds-field wide">
                 Category
                 <input list="sales-categories" placeholder="e.g. Flatwork" value={form.category} onChange={(e) => set({ category: e.target.value })} />
                 <datalist id="sales-categories">
@@ -269,6 +269,35 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
                   ))}
                 </datalist>
               </label>
+              <p className="ds-field wide sales-price-head">
+                <b>Prices</b> <span className="ds-note">All optional. Fill in any or none.</span>
+              </p>
+              <label className="ds-field">
+                {form.rateUnit === "sqft" ? "Price per sq ft ($)" : "Price per linear ft ($)"}
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder={form.rateUnit === "sqft" ? "e.g. 0.15" : "e.g. 2.00"}
+                  value={form.rate}
+                  onChange={(e) => set({ rate: e.target.value })}
+                />
+              </label>
+              <label className="ds-field">
+                Priced by
+                <select value={form.rateUnit} onChange={(e) => set({ rateUnit: e.target.value as SizeUnit })}>
+                  <option value="sqft">Square feet</option>
+                  <option value="linear_ft">Linear feet</option>
+                </select>
+              </label>
+              <p className="ds-note wide sales-price-hint">
+                {form.rateUnit === "sqft" ? "Square feet" : "Linear feet"} aren&apos;t entered here. Each customer&apos;s size comes from the home size on the estimate or
+                from measuring on satellite, and the app works out the price.
+                {Number(form.rate) > 0
+                  ? ` Example: ${form.rateUnit === "sqft" ? "2,500 sq ft" : "150 ft"} × $${form.rate} = ${formatMoney(Math.round((form.rateUnit === "sqft" ? 2500 : 150) * Number(form.rate) * 100))}.`
+                  : ""}
+              </p>
               <label className="ds-field">
                 Flat price ($)
                 <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="None" value={form.price} onChange={(e) => set({ price: e.target.value })} />
@@ -284,19 +313,8 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
                 </select>
               </label>
               <label className="ds-field">
-                Price by size ($)
-                <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="None" value={form.rate} onChange={(e) => set({ rate: e.target.value })} />
-              </label>
-              <label className="ds-field">
-                Size price is
-                <select value={form.rateUnit} onChange={(e) => set({ rateUnit: e.target.value as SizeUnit })}>
-                  <option value="sqft">Per sq ft</option>
-                  <option value="linear_ft">Per linear ft</option>
-                </select>
-              </label>
-              <label className="ds-field">
                 Minimum charge ($)
-                <input type="number" min="0" step="0.01" placeholder="None" value={form.minimum} onChange={(e) => set({ minimum: e.target.value })} />
+                <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="None" value={form.minimum} onChange={(e) => set({ minimum: e.target.value })} />
               </label>
               <label className="ds-check">
                 <input type="checkbox" checked={form.taxable} onChange={(e) => set({ taxable: e.target.checked })} />
