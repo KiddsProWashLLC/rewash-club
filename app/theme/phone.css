@@ -211,3 +211,50 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   .ds-table.sales-table tbody td:first-child .ds-cell-sub { overflow-wrap: anywhere; }
   .ds-table.sales-table tbody tr.ds-clickable:active { background: var(--ds-surface-2); }
 }
+
+/*
+ * iPhone Duo (and other wide folding screens): instead of the bottom tab bar,
+ * the same five buttons float in a rounded pill on the right edge, like the
+ * App Store and Facebook do on the Duo. Plain phones are 440pt wide or less
+ * and tablets are taller than 950pt, so only the Duo's screens match:
+ * outer 466x678, inner 626x890, and both turned sideways (678x466, 890x626).
+ * Phones turned sideways are under 450pt tall, so they keep the bottom bar.
+ */
+@media (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
+  html body .app-shell .content {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+  }
+  /* The top bar keeps the full width; the page leaves a lane for the pill. */
+  html body .app-shell .page { margin: 0 calc(62px + env(safe-area-inset-right)) 0 0 !important; max-width: none !important; }
+  html body .ds-tabbar {
+    left: auto; top: auto;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    width: 58px; padding: 6px 0;
+    border: 1px solid var(--ds-line-soft, var(--ds-line));
+    border-radius: 999px;
+    background: color-mix(in srgb, #fff 82%, transparent);
+    box-shadow: 0 10px 30px rgba(15, 23, 32, .14), 0 2px 6px rgba(15, 23, 32, .08);
+  }
+  html body .ds-tabbar button {
+    position: relative; flex: none;
+    width: 48px; height: 48px; min-height: 48px; padding: 0;
+    border-radius: 999px; gap: 0;
+    color: var(--ds-ink-2, var(--ds-ink));
+  }
+  /* Icons only, like the App Store and Facebook. The words stay for VoiceOver. */
+  html body .ds-tabbar button span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+  }
+  html body .ds-tabbar button.active {
+    color: var(--brand-700, var(--brand));
+    background: var(--brand-50, var(--brand-100, rgba(0, 0, 0, .06)));
+  }
+  html body .ds-tabbar button:active { background: var(--ds-surface-2, rgba(0, 0, 0, .06)); }
+  html body .ds-tabbar .ds-icon { width: 24px; height: 24px; }
+
+  /* Toasts go back to the bottom middle, left of the pill. */
+  html body .app-shell ~ .toast, html body .app-shell .toast { bottom: calc(18px + env(safe-area-inset-bottom)) !important; }
+}
