@@ -34,6 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "Today", label: "Today", icon: "today", group: "Workspace", kind: "shared", help: "Today's visits and jobs." },
   { route: "Schedule", label: "Schedule", icon: "calendar", group: "Workspace", kind: "shared", help: "Calendar of visits and jobs." },
   { route: "Inbox", label: "Inbox", icon: "inbox", group: "Workspace", kind: "shared", help: "Texts with customers." },
+  { route: "Upcoming Payments", label: "Upcoming payments", icon: "money", group: "Workspace", kind: "shared", help: "When money is coming in from saved cards and invoices." },
   { route: "Members", label: "Members", icon: "members", group: "Service plans", kind: "plans", help: "People on a service plan." },
   { route: "Plans", label: "Plans", icon: "sparkle", group: "Service plans", kind: "plans", help: "The service plans you sell." },
   { route: "Agreements", label: "Agreements", icon: "agreement", group: "Service plans", kind: "plans", help: "Plan agreements sent and signed." },
