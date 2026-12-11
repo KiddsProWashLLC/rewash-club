@@ -5,6 +5,7 @@
 // payments that Stripe charges automatically are listed on their own tab.
 import { useEffect, useState } from "react";
 import DrawerBack from "./drawer-back";
+import { FollowupPanel } from "./followup-settings";
 import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
@@ -439,6 +440,7 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
               </button>
             </div>
           )}
+          {initial.id && <FollowupPanel kind="invoice" record={initial} organizationId={organizationId} showToast={showToast} />}
           <h3 className="sales-section">Customer</h3>
           {initial.id ? (
             <p>
