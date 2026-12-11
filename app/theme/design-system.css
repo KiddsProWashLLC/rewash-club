@@ -331,6 +331,8 @@ html:has(.app-shell), body:has(.app-shell) { background: var(--ds-bg) !important
 .ds-job-head p { margin: 2px 0 0; font: 400 14px/1.45 var(--ds-font); color: var(--ds-muted); }
 .ds-job-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 22px 18px; border-bottom: 1px solid var(--ds-line-soft); }
 .app-shell .ds-btn-ok { background: var(--ds-ok) !important; border-color: var(--ds-ok) !important; color: #fff !important; }
+.app-shell .ds-btn-finish { color: var(--ds-ok) !important; border-color: color-mix(in srgb, var(--ds-ok) 45%, transparent) !important; background: var(--ds-ok-bg) !important; }
+.ds-modal > .ds-check { margin: 6px 0 16px; }
 .ds-callouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; padding: 16px 22px 0; }
 .ds-callout { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--ds-radius-sm); background: var(--ds-warn-bg); color: var(--ds-warn); }
 .ds-callout svg { flex: none; margin-top: 2px; }
