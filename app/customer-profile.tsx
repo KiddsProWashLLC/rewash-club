@@ -7,7 +7,7 @@
 //     preferred way to reach them, extra contacts, billing address
 //     (customer_profiles)
 //   * private notes, pinned ones first (customer_notes)
-// All of it is staff-only. Needs supabase/migrations/20261229100000_customer_profiles.sql;
+// All of it is staff-only. Needs supabase/migrations/20261231100000_customer_profiles.sql;
 // before that the cards say so and nothing else breaks.
 import { useEffect, useMemo, useState } from "react";
 import AddressInput from "./address-input";
@@ -19,7 +19,7 @@ import { primaryFirst } from "./primary-home";
 
 export { primaryFirst };
 
-export const PROFILE_SQL = "supabase/migrations/20261229100000_customer_profiles.sql";
+export const PROFILE_SQL = "supabase/migrations/20261231100000_customer_profiles.sql";
 const NEEDS_SQL = `This needs a database update. Run ${PROFILE_SQL} in Supabase, then refresh.`;
 const missingTable = (msg = "") =>
   /customer_profiles|customer_notes|lead_sources|care_admin_(add|remove|set_primary)_property|gate_code|column "?label|\.label|schema cache/i.test(msg);
