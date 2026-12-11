@@ -4,6 +4,7 @@ import { supabase as db } from "./supabase";
 import { humanize as statusLabel } from "./theme/ui";
 import { TechnicianSelect } from "./technicians";
 import { alertMember } from "./member-alert";
+import { DontNotify, QUIET_DELIVERY } from "./dont-notify";
 import { touchupChangeCopy } from "./member-change-copy";
 import { careInputToIso, toCareInputValue } from "./local-date-time-input";
 import { openReschedule } from "./reschedule";
@@ -56,7 +57,8 @@ export default function TouchupAdminCard({
           : String(touchup.recommended_price),
       included: touchup.consumes_benefit !== false,
     }),
-    [saving, setSaving] = useState(false);
+    [saving, setSaving] = useState(false),
+    [quiet, setQuiet] = useState(false);
   const setDate = (date: string) =>
     setForm((f) => ({
       ...f,
@@ -119,7 +121,9 @@ export default function TouchupAdminCard({
       );
     }
     const change = touchupChangeCopy(touchup, { ...touchup, ...changes });
-    const delivery = change
+    const delivery = change && quiet
+      ? QUIET_DELIVERY
+      : change
       ? await alertMember({
           event: "touchup_updates",
           memberId: touchup.member_id,
@@ -227,13 +231,14 @@ export default function TouchupAdminCard({
         />
         Counts as this month&apos;s included touch-up
       </label>
+      <DontNotify checked={quiet} onChange={setQuiet} who={touchup.members?.first_name || "the member"} />
       <div className="ds-form-actions">
         <button className="ds-btn ds-btn-primary ds-btn-sm" disabled={saving}>
           {saving
             ? "Saving…"
             : form.date && !touchup.scheduled_start
-              ? "Schedule and notify"
-              : "Save and notify"}
+              ? quiet ? "Schedule" : "Schedule and notify"
+              : quiet ? "Save" : "Save and notify"}
         </button>
       </div>
     </form>
