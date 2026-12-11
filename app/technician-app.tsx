@@ -5,6 +5,7 @@
 // supabase/migrations/20261214100000_technician_logins.sql).
 import "./reschedule.css";
 import "./technician-app.css";
+import { RouteMove, RouteTools, routeKeyOf, useRoutePlan } from "./route-plan";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
@@ -107,9 +108,14 @@ export default function TechnicianApp() {
     void load();
   }, [day, me?.technician_id]);
 
-  const dayJobs = jobs.filter((job) => dayKeyOf(job.scheduled_start) === day),
+  const dayJobs = useMemo(
+      () => jobs.filter((job) => dayKeyOf(job.scheduled_start) === day).map((job) => ({ ...job, address: addressOf(job) })),
+      [jobs, day],
+    ),
     laterJobs = jobs.filter((job) => dayKeyOf(job.scheduled_start) > day),
     job = jobs.find((x) => keyOf(x) === selected);
+  // The order this technician drives today's stops (saved per day).
+  const plan = useRoutePlan({ day, routeKey: me ? routeKeyOf(me.full_name) : null, stops: dayJobs, tech: true });
   // On a phone the job sits below the list, so bring it into view when picked.
   const pickJob = (key: string) => {
     setSelected(key);
@@ -312,10 +318,14 @@ export default function TechnicianApp() {
                   <h2>{isToday ? "Today" : dayLabel(day)}</h2>
                   <span className="ds-card-meta">{dayJobs.length} job{dayJobs.length === 1 ? "" : "s"}</span>
                 </div>
+                {dayJobs.length > 0 && <RouteTools plan={plan} />}
                 {dayJobs.length ? (
                   <div className="ds-list">
-                    {dayJobs.map((x, index) => (
-                      <JobPick key={keyOf(x)} job={x} index={index} active={selected === keyOf(x)} pick={() => pickJob(keyOf(x))} />
+                    {plan.ordered.map((x, index) => (
+                      <div key={keyOf(x)} className={`route-row ${plan.reordering ? "is-reordering" : ""}`}>
+                        <JobPick job={x} index={index} active={selected === keyOf(x)} pick={() => pickJob(keyOf(x))} />
+                        {plan.reordering && <RouteMove plan={plan} stop={x} index={index} count={plan.ordered.length} />}
+                      </div>
                     ))}
                   </div>
                 ) : (
