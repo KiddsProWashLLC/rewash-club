@@ -6,12 +6,16 @@
 //   checkout  { plan_key, origin } -> { url }  Stripe Checkout, 21-day trial
 //   portal    { origin } -> { url }            Stripe Customer Portal (card, invoices, cancel)
 //   sync      { session_id }                   after returning from Checkout
+//   text_addon_checkout { origin }               Text marketing add-on ($29/mo) Checkout
+//   text_pack_checkout  { origin, packs }        prepaid texts (one-time Checkout)
+//   text_sync           { session_id }           after returning from either
 //
 // Platform owner actions (/rewash):
 //   owner_list                                  every company's billing
 //   owner_set_exempt   { organization_id, exempt }
 //   owner_extend_trial { organization_id, days }
 //   owner_save_plan    { key, name, description, monthly_price, member_limit, active, sort }
+//   owner_text_addon   { organization_id, mode: "comp" | "remove" | "credits", texts }
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { companyUser, fail, returnOrigin, stripeClient, stripeConfigured, stripeLivemode } from "../_shared/stripe.ts";
@@ -24,6 +28,22 @@ import {
   syncCrmSubscription,
 } from "../_shared/crm-billing.ts";
 import { checkoutTrialEnd, crmAccess } from "../_shared/crm-access.mjs";
+import {
+  ADDON_KIND,
+  PACK_KIND,
+  addonPriceId,
+  creditTextPack,
+  packPriceId,
+  syncTextAddon,
+  textAddonState,
+} from "../_shared/text-addon-billing.ts";
+import { TEXT_ADDON } from "../_shared/text-addon.mjs";
+
+/** What the owner console shows per company for the Text marketing add-on. */
+async function ownerTextAddon(admin: any, organizationId: string) {
+  const { row: _row, ...state } = await textAddonState(admin, organizationId);
+  return state;
+}
 
 const publicPlan = (p: any) => ({
   key: p.key,
@@ -120,6 +140,9 @@ async function ownerList(admin: any) {
       const sub = forThisMode(byOrg.get(o.id) || null);
       return { organization_id: o.id, name: o.name, slug: o.slug, subscription: publicSub(sub), access: crmAccess(sub) };
     }),
+    text_addon: Object.fromEntries(
+      await Promise.all((orgs || []).map(async (o: any) => [o.id, await ownerTextAddon(admin, o.id).catch(() => null)])),
+    ),
   };
 }
 
@@ -176,6 +199,51 @@ Deno.serve(async (req) => {
         return json(await ownerList(admin));
       }
 
+      if (action === "owner_text_addon") {
+        const organizationId = String(body.organization_id || "");
+        const { data: org } = await admin.from("organizations").select("id").eq("id", organizationId).maybeSingle();
+        if (!org) return fail("Company not found.", 404);
+        const mode = String(body.mode || "");
+        const now = new Date().toISOString();
+        const { data: row, error: rowError } = await admin.from("organization_text_billing").select("*").eq("organization_id", organizationId).maybeSingle();
+        if (rowError) return fail("Run the text marketing add-on SQL file in Supabase first.", 409);
+        const paidSub = row?.stripe_subscription_id && ["active", "past_due", "unpaid"].includes(row.status) && Boolean(row.livemode) === stripeLivemode();
+        if (mode === "comp" || mode === "remove") {
+          // Giving it free or taking it away both end a paid add-on right away,
+          // so the company is never charged for something it gets free.
+          if (paidSub && stripeConfigured())
+            await stripeClient().subscriptions.cancel(row.stripe_subscription_id, { prorate: true } as any).catch((e: any) => {
+              if (!String(e?.message || "").includes("No such subscription")) throw e;
+            });
+          const { error } = await admin.from("organization_text_billing").upsert(
+            {
+              organization_id: organizationId,
+              status: mode === "comp" ? "comped" : "canceled",
+              comped_at: mode === "comp" ? now : null,
+              cancel_at_period_end: false,
+              updated_at: now,
+            },
+            { onConflict: "organization_id" },
+          );
+          if (error) return fail(error.message);
+          return json(await ownerList(admin));
+        }
+        if (mode === "credits") {
+          const texts = Math.round(Number(body.texts));
+          if (!(texts >= 1 && texts <= 100000)) return fail("Give between 1 and 100,000 texts.");
+          const { error } = await admin.rpc("care_text_add_credits", {
+            p_org: organizationId,
+            p_texts: texts,
+            p_purchase_id: `owner:${crypto.randomUUID()}`,
+            p_amount: 0,
+            p_livemode: stripeLivemode(),
+          });
+          if (error) return fail(error.message);
+          return json(await ownerList(admin));
+        }
+        return fail("Unknown add-on change.");
+      }
+
       if (action === "owner_save_plan") {
         const key = String(body.key || "")
           .toLowerCase()
@@ -223,6 +291,60 @@ Deno.serve(async (req) => {
       const session: any = await stripeClient().checkout.sessions.retrieve(String(body.session_id));
       if (session.metadata?.organization_id !== organizationId) return fail("That checkout belongs to another company.", 403);
       if (session.subscription) await syncCrmSubscription(admin, String(session.subscription));
+    }
+
+    if (action === "text_sync" && body.session_id) {
+      if (!stripeConfigured()) return fail("Stripe isn't set up yet.", 503);
+      const session: any = await stripeClient().checkout.sessions.retrieve(String(body.session_id));
+      if (session.metadata?.organization_id !== organizationId) return fail("That checkout belongs to another company.", 403);
+      if (session.metadata?.kind === PACK_KIND) await creditTextPack(admin, session);
+      else if (session.metadata?.kind === ADDON_KIND && session.subscription) await syncTextAddon(admin, String(session.subscription));
+      const { row: _row, ...state } = await textAddonState(admin, organizationId);
+      return json({ text_addon: state, kind: session.metadata?.kind || null, paid: session.payment_status === "paid" || session.status === "complete" });
+    }
+
+    if (action === "text_addon_checkout" || action === "text_pack_checkout") {
+      if (!canManage) return fail("Only the company owner or an admin can manage billing.", 403);
+      if (!stripeConfigured()) return fail("Billing isn't switched on yet. Contact ReWash Club.", 503);
+      const state = await textAddonState(admin, organizationId);
+      if (state.sql_needed) return fail("Text marketing isn't switched on yet. Contact ReWash Club.", 409);
+      if (state.exempt) return fail("Text marketing is included free for your company.");
+      const origin = await returnOrigin(admin, body.origin, organizationId);
+      const customer = await crmCustomer(admin, organizationId, who.user.email);
+      const back = `${origin}/admin?text_session={CHECKOUT_SESSION_ID}#campaigns`;
+      if (action === "text_addon_checkout") {
+        if (state.unlocked) return fail("You already have Text marketing. Use Manage billing to change it.");
+        const meta = { organization_id: organizationId, kind: ADDON_KIND };
+        const session = await stripeClient().checkout.sessions.create({
+          mode: "subscription",
+          customer,
+          line_items: [{ price: await addonPriceId(), quantity: 1 }],
+          payment_method_collection: "always",
+          allow_promotion_codes: true,
+          subscription_data: { metadata: meta, description: "ReWash Club Text marketing" },
+          metadata: meta,
+          client_reference_id: organizationId,
+          success_url: back,
+          cancel_url: `${origin}/admin#campaigns`,
+        } as any);
+        return json({ url: session.url });
+      }
+      if (!state.unlocked) return fail("Add Text marketing first. Text packs add to its monthly texts.");
+      const packs = Math.round(Number(body.packs || 1));
+      if (!(packs >= 1 && packs <= TEXT_ADDON.maxPacks)) return fail(`Choose 1 to ${TEXT_ADDON.maxPacks} packs.`);
+      const meta = { organization_id: organizationId, kind: PACK_KIND, texts: String(packs * TEXT_ADDON.packTexts) };
+      const session = await stripeClient().checkout.sessions.create({
+        mode: "payment",
+        customer,
+        line_items: [{ price: await packPriceId(), quantity: packs }],
+        payment_intent_data: { metadata: meta, description: `${(packs * TEXT_ADDON.packTexts).toLocaleString("en-US")} marketing texts` },
+        invoice_creation: { enabled: true, invoice_data: { metadata: meta } },
+        metadata: meta,
+        client_reference_id: organizationId,
+        success_url: back,
+        cancel_url: `${origin}/admin#campaigns`,
+      } as any);
+      return json({ url: session.url });
     }
 
     if (action === "checkout") {

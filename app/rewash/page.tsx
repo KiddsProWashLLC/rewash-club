@@ -24,7 +24,30 @@ type CrmOverview = {
   webhook_ready: boolean;
   plans: (CrmPlan & { sort: number })[];
   companies: CrmCompany[];
+  text_addon?: Record<string, OwnerTextAddon | null>;
 };
+type OwnerTextAddon = {
+  sql_needed: boolean;
+  exempt: boolean;
+  status: string;
+  unlocked: boolean;
+  unlimited: boolean;
+  allowance: number;
+  used: number;
+  sent: number;
+  credits: number;
+  left: number | null;
+};
+const textAddonLabel = (t?: OwnerTextAddon | null) =>
+  !t || t.sql_needed
+    ? "–"
+    : t.exempt
+      ? `Included · ${t.sent.toLocaleString("en-US")} sent this month`
+      : t.status === "comped"
+        ? `Free · ${Number(t.left).toLocaleString("en-US")} texts left`
+        : t.unlocked
+          ? `${t.status === "past_due" ? "Payment failed" : "Paid"} · ${Number(t.left).toLocaleString("en-US")} texts left`
+          : "Not added";
 const pilotCall = (body: Record<string, unknown>) => callFunction<any>("create-pilot-company", body);
 const crmOwner = (body: Record<string, unknown>) => callFunction<CrmOverview>("crm-billing", body);
 type PilotStatus = "invited" | "signed_in" | "setup_started" | "ready";
@@ -350,6 +373,7 @@ export default function ReWashOwner() {
                       <td><PilotState org={org} /></td>
                       <td className="ds-hide-sm">
                         <BillingState company={crmByOrg.get(org.id)} plans={crm?.plans || []} />
+                        {crm?.text_addon?.[org.id] && <small className="ow-addon-line">Text marketing: {textAddonLabel(crm.text_addon[org.id])}</small>}
                       </td>
                       <td className="ds-hide-sm">
                         <TextingState texting={org.texting} />
@@ -546,6 +570,55 @@ export default function ReWashOwner() {
             <p className="ds-note">
               Comped companies are never charged or locked. Refunds, coupons and cancelling a paying company are done in Stripe.
             </p>
+            {(() => {
+              const t = crm?.text_addon?.[billingTarget.id];
+              if (!t) return null;
+              if (t.sql_needed) return <p className="ds-note">Text marketing: run the text marketing add-on SQL file to manage it here.</p>;
+              return (
+                <section className="ow-addon">
+                  <h3>Text marketing add-on</h3>
+                  <p>{textAddonLabel(t)}{!t.exempt && t.unlocked ? ` (${t.credits.toLocaleString("en-US")} from packs)` : ""}</p>
+                  {t.exempt ? (
+                    <p className="ds-note">Comped companies send text blasts without limit.</p>
+                  ) : (
+                    <div className="ds-form-actions ow-billing-actions">
+                      {t.status !== "comped" && (
+                        <button
+                          className="ds-btn"
+                          disabled={Boolean(crmBusy)}
+                          onClick={() =>
+                            crmAction("addon", { action: "owner_text_addon", organization_id: billingTarget.id, mode: "comp" }, `${billingTarget.name} has Text marketing free, with 1,000 texts a month.`)
+                          }
+                        >
+                          {crmBusy === "addon" ? "Saving…" : "Give it free"}
+                        </button>
+                      )}
+                      {t.unlocked && (
+                        <button
+                          className="ds-btn"
+                          disabled={Boolean(crmBusy)}
+                          onClick={() =>
+                            crmAction("addon", { action: "owner_text_addon", organization_id: billingTarget.id, mode: "remove" }, `Text marketing removed for ${billingTarget.name}. Text blasts are locked.`)
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
+                      <button
+                        className="ds-btn"
+                        disabled={Boolean(crmBusy)}
+                        onClick={() =>
+                          crmAction("addon", { action: "owner_text_addon", organization_id: billingTarget.id, mode: "credits", texts: 1000 }, `Gave ${billingTarget.name} 1,000 free texts.`)
+                        }
+                      >
+                        Give 1,000 texts
+                      </button>
+                    </div>
+                  )}
+                  <p className="ds-note">Removing or giving it free ends a paid add-on right away with a prorated credit.</p>
+                </section>
+              );
+            })()}
           </div>
         </div>
       )}

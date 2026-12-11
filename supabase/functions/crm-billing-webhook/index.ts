@@ -10,12 +10,18 @@
 //           customer.subscription.trial_will_end, invoice.paid,
 //           invoice.payment_failed
 //
+// The same events also carry the Text marketing add-on (its own subscription,
+// metadata.kind "rewash_text_addon") and text packs (one-time checkouts,
+// metadata.kind "rewash_text_pack"). Those are routed by kind and never
+// touch the CRM plan row.
+//
 // Test mode and live mode each need their own endpoint and signing secret.
 // Events from the other mode are ignored.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, json } from "../_shared/messaging.ts";
 import { type Admin, Stripe, stripeClient, stripeLivemode } from "../_shared/stripe.ts";
 import { syncCrmSubscription } from "../_shared/crm-billing.ts";
+import { creditTextPack, isTextAddon, isTextPack, syncTextAddon } from "../_shared/text-addon-billing.ts";
 
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 
@@ -75,12 +81,16 @@ Deno.serve(async (req) => {
     let result: unknown = { ignored: event.type };
     switch (event.type) {
       case "checkout.session.completed":
-        if (isCrm(object) && object.subscription) result = await syncCrmSubscription(admin, String(object.subscription));
+      case "checkout.session.async_payment_succeeded":
+        if (isTextPack(object)) result = await creditTextPack(admin, object);
+        else if (isTextAddon(object) && object.subscription) result = await syncTextAddon(admin, String(object.subscription));
+        else if (isCrm(object) && object.subscription) result = await syncCrmSubscription(admin, String(object.subscription));
         break;
       case "customer.subscription.created":
       case "customer.subscription.updated":
       case "customer.subscription.deleted":
-        if (isCrm(object)) result = await syncCrmSubscription(admin, object.id);
+        if (isTextAddon(object)) result = await syncTextAddon(admin, object.id);
+        else if (isCrm(object)) result = await syncCrmSubscription(admin, object.id);
         break;
       case "customer.subscription.trial_will_end":
         if (isCrm(object)) {
@@ -105,7 +115,25 @@ Deno.serve(async (req) => {
         const customerId = typeof object.customer === "string" ? object.customer : object.customer?.id;
         const orgId = customerId ? await orgForCustomer(admin, customerId) : null;
         if (!orgId) break;
-        if (subId) result = await syncCrmSubscription(admin, String(subId));
+        // The company's CRM plan and its Text marketing add-on are separate
+        // subscriptions on the same customer: sync the one this invoice is for.
+        const sub: any = subId ? await stripeClient().subscriptions.retrieve(String(subId)) : null;
+        // A one-time text pack invoice has no subscription and nothing to sync.
+        if (!sub && isTextPack(object)) break;
+        if (sub && isTextAddon(sub)) {
+          result = await syncTextAddon(admin, sub);
+          if (event.type === "invoice.payment_failed")
+            await alertCompany(
+              admin,
+              orgId,
+              "text_addon_payment_failed",
+              "Your Text marketing payment didn't go through",
+              "Update your card in Settings > Billing to keep sending text blasts.",
+              `text_addon_payment_failed:${object.id}:${object.attempt_count || 1}`,
+            );
+          break;
+        }
+        if (sub) result = await syncCrmSubscription(admin, sub);
         if (event.type === "invoice.payment_failed")
           await alertCompany(
             admin,

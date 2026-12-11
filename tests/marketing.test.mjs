@@ -17,7 +17,7 @@ import {
   smsSegments,
   buildMarketingEmail,
 } from "../supabase/functions/_shared/marketing.mjs";
-import { buildCampaignPayload, buildMarketingCampaignForm, campaignCoversMarketing } from "../supabase/functions/_shared/a2p-campaign.mjs";
+import { buildCampaignPayload, buildMixedCampaignForm, campaignCoversMarketing } from "../supabase/functions/_shared/a2p-campaign.mjs";
 
 test("every text starts with the company and ends with Reply STOP", () => {
   assert.equal(compliantSms("Spring special: 15% off", "Kidds ProWash"), "Kidds ProWash: Spring special: 15% off. Reply STOP to opt out.");
@@ -99,11 +99,10 @@ test("blasts are blocked until carriers approve marketing", () => {
   assert.deepEqual(marketingRoute({ marketing_included: true }, live), { route: "main", serviceSid: "MG1", reason: "" });
   assert.equal(marketingRoute({ marketing_included: false }, live).reason, "marketing_not_registered");
   assert.equal(marketingRoute({ marketing_campaign_status: "in_review" }, live).reason, "marketing_in_review");
-  assert.deepEqual(marketingRoute({ marketing_campaign_status: "approved", marketing_messaging_service_sid: "MG2" }, live), {
-    route: "marketing",
-    serviceSid: "MG2",
-    reason: "",
-  });
+  // Approved but the number hasn't moved over yet: still no blasts, and
+  // never from a second number.
+  assert.equal(marketingRoute({ marketing_campaign_status: "approved", marketing_messaging_service_sid: "MG2" }, live).reason, "ready_to_switch");
+  assert.equal(marketingRoute({ marketing_campaign_status: "approved", marketing_messaging_service_sid: "MG2" }, live).route, "none");
   assert.equal(marketingRoute({ marketing_included: true }, { status: "pending" }).reason, "waiting_for_approval");
   assert.equal(marketingRoute(null, null).reason, "texting_not_live");
 });
@@ -124,10 +123,14 @@ test("new registrations cover service texts and marketing", () => {
   assert.ok(samples.every((s) => s.startsWith("Salty Softwash")));
 });
 
-test("a marketing-only campaign for older registrations", () => {
-  const form = buildMarketingCampaignForm({ brandSid: "BN1", company: "Kidds ProWash", slug: "kidds-prowash", contact: "+16785551234" });
-  assert.equal(form.get("UsAppToPersonUsecase"), "MARKETING");
-  assert.equal(form.getAll("MessageSamples").length, 2);
+test("a combined campaign for older service-only registrations", () => {
+  const form = buildMixedCampaignForm({ brandSid: "BN1", company: "Kidds ProWash", slug: "kidds-prowash", settings: { contact_phone: "+16785551234" } });
+  assert.equal(form.get("UsAppToPersonUsecase"), "MIXED");
+  const samples = form.getAll("MessageSamples");
+  assert.ok(samples.length >= 2 && samples.length <= 5);
+  assert.ok(samples.some((s) => /save 15%/.test(s)));
+  assert.ok(samples.some((s) => /scheduled|on the way|estimate/.test(s)));
+  assert.match(form.get("HelpMessage"), /\+16785551234/);
   assert.match(form.get("MessageFlow"), /legal\/kidds-prowash\/sms-opt-in/);
   assert.equal(campaignCoversMarketing(["ACCOUNT_NOTIFICATION", "CUSTOMER_CARE"]), false);
   assert.equal(campaignCoversMarketing("MIXED"), true);

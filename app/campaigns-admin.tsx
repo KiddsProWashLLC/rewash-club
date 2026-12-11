@@ -10,9 +10,11 @@ import { callFunction } from "./payments";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill, initialsOf } from "./theme/ui";
 import { compliantSms, findShortener, personalize, skipLabel, smsSegments } from "../supabase/functions/_shared/marketing.mjs";
+import { useIsNativeApp } from "./native-app";
 
 const call = <T = any,>(body: Record<string, unknown>) => callFunction<T>("marketing-campaigns", body);
-const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n || 0);
+const billing = <T = any,>(body: Record<string, unknown>) => callFunction<T>("crm-billing", body);
+const count = (n: number | null | undefined) => Number(n || 0).toLocaleString("en-US");
 const when = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 const personName = (m: any) => `${m?.first_name || ""} ${m?.last_name || ""}`.trim() || "Customer";
@@ -42,9 +44,41 @@ type Overview = {
   company: string;
   route: { route: string; reason: string; label: string };
   texting_live: boolean;
+  text_addon?: TextAddon;
   registration: any;
   counts: Record<string, number>;
 };
+
+type TextAddon = {
+  sql_needed: boolean;
+  exempt: boolean;
+  status: string;
+  unlocked: boolean;
+  reason: string;
+  label: string;
+  cancel_at_period_end: boolean;
+  current_period_end: string | null;
+  price: { monthly: number; texts: number; pack_price: number; pack_texts: number };
+  unlimited: boolean;
+  allowance: number;
+  used: number;
+  sent: number;
+  included_left: number;
+  credits: number;
+  left: number | null;
+};
+
+/** Finish a Stripe Checkout return (?text_session=...) for the add-on or a text pack. */
+async function finishTextCheckout(organizationId: string) {
+  const params = new URLSearchParams(window.location.search);
+  const session = params.get("text_session");
+  if (!session) return null;
+  params.delete("text_session");
+  const query = params.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  const { data } = await billing<{ kind: string | null; paid: boolean }>({ action: "text_sync", session_id: session, organization_id: organizationId });
+  return data || null;
+}
 
 export default function CampaignsAdmin({
   organizationId,
@@ -64,7 +98,9 @@ export default function CampaignsAdmin({
     [editing, setEditing] = useState<any | null>(null),
     [viewing, setViewing] = useState<any | null>(null),
     [busy, setBusy] = useState(""),
-    [marketingAsk, setMarketingAsk] = useState(false);
+    [marketingAsk, setMarketingAsk] = useState(false),
+    [switchAsk, setSwitchAsk] = useState(false);
+  const nativeApp = useIsNativeApp();
 
   const load = async () => {
     const [o, c] = await Promise.all([
@@ -79,7 +115,11 @@ export default function CampaignsAdmin({
     setCampaigns(c.data || []);
   };
   useEffect(() => {
-    void load();
+    void finishTextCheckout(organizationId).then((done) => {
+      if (done?.kind === "rewash_text_pack") showToast("Texts added. Any paused blast picks up where it stopped.");
+      else if (done?.kind === "rewash_text_addon") showToast("Text marketing is on. Text blasts are unlocked.");
+      void load();
+    });
     const t = setInterval(() => void load(), 20000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,6 +142,24 @@ export default function CampaignsAdmin({
     if (error) return showToast(error);
     showToast("Sent to the carriers for review. We'll switch text blasts on when it's approved.");
     void load();
+  };
+  const switchNumber = async () => {
+    setBusy("switch");
+    const { error } = await callFunction("messaging-admin", { action: "switch_to_combined" });
+    setBusy("");
+    setSwitchAsk(false);
+    if (error) return showToast(error);
+    showToast("Your number is on the new registration. Text blasts are unlocked.");
+    void load();
+  };
+  const buy = async (action: "text_addon_checkout" | "text_pack_checkout" | "portal", packs = 1) => {
+    setBusy(action);
+    const { data, error } = await billing<{ url: string }>({ action, packs, organization_id: organizationId, origin: window.location.origin });
+    if (error || !data?.url) {
+      setBusy("");
+      return showToast(error || "Stripe could not be opened.");
+    }
+    window.location.assign(data.url);
   };
   const refreshMarketing = async () => {
     setBusy("refresh");
@@ -143,7 +201,11 @@ export default function CampaignsAdmin({
             <li>Emails include an unsubscribe link and your business address.</li>
             <li>You see how many people and the cost before anything sends.</li>
           </ul>
-          <p className="cm-fine">Your estimates, invoices, reminders and Inbox texts keep working exactly as they do now.</p>
+          <p className="cm-fine">
+            Email campaigns are free. Text blasts need the Text marketing add-on: ${overview?.text_addon?.price.monthly ?? 29} a month with{" "}
+            {count(overview?.text_addon?.price.texts ?? 1000)} texts included, and more in packs when you need them.
+          </p>
+          <p className="cm-fine">Your estimates, invoices, reminders and Inbox texts keep working exactly as they do now, from the same number.</p>
           <button className="ds-btn ds-btn-primary" disabled={busy === "enable"} onClick={() => enable(true)}>
             {busy === "enable" ? "Turning on…" : "Turn on Campaigns"}
           </button>
@@ -151,9 +213,12 @@ export default function CampaignsAdmin({
       </section>
     );
 
+  const addon = o.text_addon;
   const textState =
     o.route.route !== "none"
       ? { tone: "ok", label: "Text blasts approved" }
+      : o.route.reason === "ready_to_switch"
+        ? { tone: "warn", label: "Approved: switch your number" }
       : o.route.reason === "marketing_in_review" || o.route.reason === "waiting_for_approval"
         ? { tone: "warn", label: "Text blasts in review" }
         : o.route.reason === "texting_not_live"
@@ -182,10 +247,7 @@ export default function CampaignsAdmin({
         <div>
           <StatusPill label={textState.label} tone={textState.tone as any} />
           {o.route.route !== "none" ? (
-            <p>
-              Carriers approved marketing texts for {o.company}
-              {o.route.route === "marketing" && o.registration?.marketing_phone_number ? `. Deals go out from ${o.registration.marketing_phone_number}` : ""}.
-            </p>
+            <p>Carriers approved deals by text for {o.company}. They go out from the same number as your service texts.</p>
           ) : (
             <p>{o.route.label}</p>
           )}
@@ -197,7 +259,12 @@ export default function CampaignsAdmin({
           )}
           {["marketing_not_registered", "marketing_rejected"].includes(o.route.reason) && (
             <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={() => setMarketingAsk(true)}>
-              Add marketing texts
+              Add deals to my registration
+            </button>
+          )}
+          {o.route.reason === "ready_to_switch" && (
+            <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={() => setSwitchAsk(true)}>
+              Switch my number
             </button>
           )}
           {["marketing_in_review", "waiting_for_approval"].includes(o.route.reason) && (
@@ -208,6 +275,71 @@ export default function CampaignsAdmin({
           <StatusPill label={o.address ? "Email ready" : "Email needs your address"} tone={o.address ? "ok" : "warn"} />
         </div>
       </section>
+
+      {addon && !addon.sql_needed && (
+        <section className={`ds-card cm-addon ${addon.unlocked ? "" : "cm-addon-locked"}`}>
+          <div className="cm-addon-body">
+            <b>
+              Text marketing{" "}
+              <StatusPill
+                label={
+                  addon.exempt
+                    ? "Included"
+                    : addon.status === "comped"
+                      ? "Free from ReWash Club"
+                      : addon.status === "past_due"
+                        ? "Payment failed"
+                        : addon.unlocked
+                          ? addon.cancel_at_period_end
+                            ? "Ends soon"
+                            : "Active"
+                          : "Not added"
+                }
+                tone={addon.unlocked ? (addon.status === "past_due" ? "warn" : "ok") : "idle"}
+              />
+            </b>
+            {addon.unlocked ? (
+              addon.unlimited ? (
+                <p>Unlimited texts for your company. {count(addon.sent)} sent this month.</p>
+              ) : (
+                <>
+                  <p>
+                    <strong>{count(addon.left)}</strong> texts left: {count(addon.included_left)} of this month&apos;s {count(addon.allowance)}
+                    {addon.credits ? `, plus ${count(addon.credits)} from packs` : ""}. Monthly texts reset on the 1st; pack texts never expire.
+                  </p>
+                  <div className="cm-meter" aria-hidden="true">
+                    <span style={{ width: `${Math.min(100, (addon.used / Math.max(1, addon.allowance)) * 100)}%` }} />
+                  </div>
+                </>
+              )
+            ) : (
+              <p>
+                {addon.label} Extra texts are ${addon.price.pack_price} per {count(addon.price.pack_texts)}. A long text (over 160 characters) counts as 2.
+              </p>
+            )}
+          </div>
+          {!addon.exempt && !nativeApp && (
+            <div className="cm-status-actions">
+              {!addon.unlocked && (
+                <button className="ds-btn ds-btn-sm ds-btn-primary" disabled={Boolean(busy)} onClick={() => buy("text_addon_checkout")}>
+                  {busy === "text_addon_checkout" ? "Opening…" : `Add for $${addon.price.monthly}/month`}
+                </button>
+              )}
+              {addon.unlocked && !addon.unlimited && (
+                <button className="ds-btn ds-btn-sm" disabled={Boolean(busy)} onClick={() => buy("text_pack_checkout")}>
+                  {busy === "text_pack_checkout" ? "Opening…" : `Buy ${count(addon.price.pack_texts)} texts ($${addon.price.pack_price})`}
+                </button>
+              )}
+              {addon.unlocked && addon.status !== "comped" && (
+                <button className="ds-btn ds-btn-sm ds-btn-ghost" disabled={Boolean(busy)} onClick={() => buy("portal")}>
+                  Manage billing
+                </button>
+              )}
+            </div>
+          )}
+          {!addon.exempt && nativeApp && !addon.unlocked && <p className="cm-fine">Add Text marketing from ReWash Club in a web browser.</p>}
+        </section>
+      )}
 
       <div className="ds-stats">
         <Stat label="Text subscribers" value={o.counts.sms_opted_in} sub={o.counts.sms_pending ? `${o.counts.sms_pending} invited, waiting for Y` : "Said yes to deals by text"} onClick={() => setTab("audience")} />
@@ -282,19 +414,42 @@ export default function CampaignsAdmin({
       )}
       {viewing && <Results campaign={viewing} onClose={() => setViewing(null)} onChanged={() => { setViewing(null); void load(); }} showToast={showToast} />}
 
+      {switchAsk && (
+        <div className="ds-modal-layer">
+          <button className="ds-modal-backdrop" aria-label="Close" onClick={() => setSwitchAsk(false)} />
+          <section className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="cm-sw-title">
+            <h2 id="cm-sw-title">Switch your number</h2>
+            <p>
+              Carriers approved your combined registration. This moves your texting number onto it, so service texts and deals come from the same number.
+            </p>
+            <ul>
+              <li>Your number, Inbox history and every customer&apos;s STOP or yes stay the same.</li>
+              <li>For a short time after the switch (usually minutes, rarely a few hours) some texts may be delayed or fail while carriers update. Failed ones show in the Inbox so you can resend.</li>
+              <li>Best done in the evening or on a quiet day.</li>
+            </ul>
+            <div className="ds-form-actions">
+              <button className="ds-btn ds-btn-ghost" onClick={() => setSwitchAsk(false)}>Not now</button>
+              <button className="ds-btn ds-btn-primary" disabled={busy === "switch"} onClick={switchNumber}>
+                {busy === "switch" ? "Switching…" : "Switch now"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {marketingAsk && (
         <div className="ds-modal-layer">
           <button className="ds-modal-backdrop" aria-label="Close" onClick={() => setMarketingAsk(false)} />
           <section className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="cm-mk-title">
-            <h2 id="cm-mk-title">Add marketing texts</h2>
+            <h2 id="cm-mk-title">Add deals to your registration</h2>
             <p>
-              Your texting registration was approved for service texts only. This adds a second, marketing-only registration under the same business,
-              with its own number for deals. Your current number, estimates, invoices, reminders and Inbox don&apos;t change.
+              Your texting registration was approved for service texts only, and carriers don&apos;t let an approved registration change. This files a new,
+              combined registration (service texts plus deals) for the same business. Your customers keep hearing from one number.
             </p>
             <ul>
-              <li>Carrier review usually takes a few days to 2 weeks.</li>
-              <li>Twilio charges about $15 once for the review, about $2 to $10 a month for the registration, and about $1.15 a month for the deals number.</li>
-              <li>Text blasts unlock automatically when it&apos;s approved.</li>
+              <li>Nothing changes while carriers review it (a few days to 2 weeks). Your number, estimates, invoices, reminders and Inbox keep working.</li>
+              <li>When it&apos;s approved, you press Switch my number, ideally in the evening. Your same number moves to the new registration; texts can be delayed for a short time while carriers catch up.</li>
+              <li>The old registration is removed a few days after the switch.</li>
             </ul>
             <div className="ds-form-actions">
               <button className="ds-btn ds-btn-ghost" onClick={() => setMarketingAsk(false)}>Not now</button>
@@ -356,7 +511,13 @@ function Editor({
   const finalText = isText ? compliantSms(personalize(form.sms_body || "", { first_name: "Alexandra", company: overview.company }), overview.company) : "";
   const segments = smsSegments(finalText);
   const shortener = isText ? findShortener(form.sms_body) : "";
-  const blocked = isText && overview.route.route === "none" ? overview.route.label : !isText && !overview.address ? "Add your business mailing address in Settings first. The law requires it in marketing emails." : "";
+  const blocked = isText && overview.text_addon && !overview.text_addon.unlocked
+    ? overview.text_addon.label
+    : isText && overview.route.route === "none"
+      ? overview.route.label
+      : isText && preview?.out_of_texts && form.sendMode === "now"
+        ? preview.out_of_texts
+        : !isText && !overview.address ? "Add your business mailing address in Settings first. The law requires it in marketing emails." : "";
   const ready = isText ? Boolean(String(form.sms_body).trim()) && !shortener : Boolean(String(form.email_subject).trim() && String(form.email_body).trim());
 
   const payload = () => ({
@@ -507,7 +668,12 @@ function Editor({
             <div className="cm-reach">
               <b>{preview ? preview.eligible : "…"}</b>
               <span>{isText ? "people will get this text" : "people will get this email"}</span>
-              {isText && preview && <span>About {money(preview.cost)} in texting ({preview.segments} text{preview.segments === 1 ? "" : "s"} each)</span>}
+              {isText && preview && (
+                <span>
+                  Uses {count(preview.texts_needed)} text{preview.texts_needed === 1 ? "" : "s"} ({preview.segments} each)
+                  {preview.texts_unlimited ? "" : preview.texts_left != null ? `. You have ${count(preview.texts_left)} left.` : ""}
+                </span>
+              )}
               {skipped.length > 0 && (
                 <details>
                   <summary>Skipped: {skipped.reduce((s, [, n]) => s + n, 0)}</summary>
@@ -546,7 +712,7 @@ function Editor({
               <b>
                 {form.sendMode === "later" ? `Schedule for ${when(new Date(form.scheduled_local).toISOString())}` : "Send now"} to {preview?.eligible}{" "}
                 {preview?.eligible === 1 ? "person" : "people"}
-                {isText ? ` for about ${money(preview?.cost || 0)}` : ""}?
+                {isText ? `, using ${count(preview?.texts_needed)} of your texts` : ""}?
               </b>{" "}
               {form.sendMode === "later" ? "We'll count who has opted in again at send time." : "This can't be unsent."}
             </p>
@@ -624,7 +790,6 @@ function Results({ campaign, onClose, onChanged, showToast }: { campaign: any; o
         {reasons.length > 0 && (
           <p className="cm-fine">Skipped: {reasons.map(([r, n]) => `${skipLabel(r)} (${n})`).join(", ")}</p>
         )}
-        {campaign.channel === "sms" && campaign.estimated_cost != null && <p className="cm-fine">Estimated texting cost: {money(Number(campaign.estimated_cost))}</p>}
         <div className="cm-result-list">
           {rows === null ? (
             <Empty>Loading…</Empty>
@@ -838,7 +1003,10 @@ function Audience({ organizationId, overview, showToast, reload }: { organizatio
           <section className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="cm-invite-title">
             <h2 id="cm-invite-title">Invite {overview.counts.sms_can_ask} customers?</h2>
             <p>They&apos;ll get one text between 8 AM and 9 PM, a few a minute. Anyone who replies Y gets deals; everyone else is never texted deals.</p>
-            <p>About {money(overview.counts.sms_can_ask * 0.026)} in texting.</p>
+            <p>
+              Uses {count(overview.counts.sms_can_ask)} of your texts, one each
+              {overview.text_addon && !overview.text_addon.unlimited && overview.text_addon.left != null ? `. You have ${count(overview.text_addon.left)} left.` : "."}
+            </p>
             <div className="ds-form-actions">
               <button className="ds-btn ds-btn-ghost" onClick={() => setInviteAsk(false)}>Not now</button>
               <button className="ds-btn ds-btn-primary" disabled={busy === "invite"} onClick={invite}>
