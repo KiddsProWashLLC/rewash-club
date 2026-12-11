@@ -12,6 +12,7 @@ import JobsAdmin from "../jobs-admin";
 import CustomersAdmin from "../customers-admin";
 import InvoicesAdmin from "../invoices-admin";
 import VisitsAdmin from "../visits-admin";
+import PlansAdmin from "../plans-admin";
 import OperationsAdmin from "../operations-admin";
 import AgreementsAdmin from "../agreements-admin";
 import WorkspaceSettings from "../workspace-settings";
@@ -606,6 +607,13 @@ export default function AdminPage() {
         showToast={showToast}
         programName={brand.program_name}
         companyName={brand.name}
+      />
+    ) : section === "Plans" ? (
+      <PlansAdmin
+        organizationId={brand.id}
+        programName={brand.program_name}
+        showToast={showToast}
+        navigate={go}
       />
     ) : section === "Agreements" ? (
       <AgreementsAdmin

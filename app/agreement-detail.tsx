@@ -16,6 +16,7 @@ import {
   RESENDABLE_AGREEMENT,
   servicesByVisit,
   termsParagraphs,
+  usedQuarters,
   type TimelineEntry,
 } from "./plan-helpers";
 
@@ -303,8 +304,11 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
               <section className="ad-section">
                 <h3 className="ds-section-title">Visits</h3>
                 <ol className="ad-visits">
-                  {[1, 2, 3, 4].map((visitNumber) => {
-                    const q = planQuarter(a.starts_on || "", visitNumber);
+                  {[1, 2, 3, 4]
+                    .map((visitNumber) => planQuarter(a.starts_on || "", visitNumber))
+                    .filter((q) => usedQuarters(a.service_schedule).includes(q))
+                    .map((q, index) => {
+                    const visitNumber = index + 1;
                     return (
                       <li key={visitNumber}>
                         <b>
