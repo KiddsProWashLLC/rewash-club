@@ -3,6 +3,7 @@
 // price, and send the agreement, all from one screen.
 import AddressInput from "./address-input";
 import "./agreement-detail.css";
+import DrawerBack from "./drawer-back";
 import { useEffect, useMemo, useState } from "react";
 import { draftKey, readDraft, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
@@ -233,7 +234,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
       <button className="ds-modal-backdrop" aria-label="Close new plan" onClick={() => close(true)} />
       <aside className="ds-drawer ad-drawer" role="dialog" aria-modal="true" aria-labelledby="new-plan-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close new plan" onClick={() => close()}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={() => close()} />
         </button>
         <form
           className="ds-drawer-body"

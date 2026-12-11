@@ -16,6 +16,7 @@ import { alertMember, alertMemberWhenSettled } from "./member-alert";
 import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
 import { openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord, useOpenTarget } from "./admin-links";
+import { useSubpage } from "./nav-stack";
 import { isOneTime, parseSquareFeet, saveSquareFeet } from "./sales-shared";
 const SERVICES = [
   "House washing",
@@ -148,6 +149,7 @@ export default function AdminWorkspace({
       const fresh = (data || []).find((m: any) => m.id === selected.id);
       if (fresh) setSelected(fresh);
     }
+    return data || [];
   };
   useEffect(() => {
     void load();
@@ -210,12 +212,18 @@ export default function AdminWorkspace({
     sessionStorage.removeItem(draftKey);
     setAdding(false);
     setForm(defaultForm);
-    await load();
-    sessionStorage.setItem("rewash:new-agreement-member", String(data));
-    showToast(
-      "Member created. No email was sent. Create and send the agreement next.",
-    );
-    navigate?.("Agreements");
+    const list = await load();
+    // Open the new member's page: it leads with Send agreement. Back goes to
+    // the member list, not the form.
+    const created = (list || []).find((m: any) => m.id === String(data));
+    showToast("Member added. No email was sent yet.");
+    if (created) {
+      setOpenTab("Overview");
+      setSelected(created);
+    } else {
+      sessionStorage.setItem("rewash:new-agreement-member", String(data));
+      navigate?.("Agreements");
+    }
   };
   if (selected)
     return (
@@ -432,6 +440,7 @@ function MemberWorkspace({
     [memberAgreements, setMemberAgreements] = useState<any[]>([]),
     [photos, setPhotos] = useState<any[]>([]),
     [healthItems, setHealthItems] = useState<any[]>([]),
+    [loaded, setLoaded] = useState(false),
     [note, setNote] = useState(""),
     [uploading, setUploading] = useState(false),
     [editing, setEditing] = useState(false),
@@ -441,6 +450,8 @@ function MemberWorkspace({
     [referralForm, setReferralForm] = useState({ name: "", email: "" });
   const property = member.properties?.[0],
     membership = member.memberships?.[0];
+  // The phone's top bar shows "‹ Members", and back swipe returns to the list.
+  useSubpage("Members", back);
   const [profile, setProfile] = useState({
     first_name: member.first_name,
     last_name: member.last_name,
@@ -516,6 +527,7 @@ function MemberWorkspace({
     ]);
     setMemberAgreements(ag.data || []);
     setVisits(v.data || []);
+    setLoaded(true);
     setTouchups(t.data || []);
     setMessages(m.data || []);
     setReferrals(r.data || []);
@@ -948,6 +960,60 @@ function MemberWorkspace({
           </button>
         ))}
       </nav>
+      {tab === "Overview" && !editing && loaded && (() => {
+        // What to do next with a new member: agreement first, then the first visit.
+        const signed = memberAgreements.find((a: any) => a.status === "accepted");
+        const open = memberAgreements.find((a: any) => ["draft", "sent", "viewed"].includes(a.status));
+        const firstVisit = [...visits]
+          .filter((v: any) => !["completed", "cancelled"].includes(v.status))
+          .sort((a: any, b: any) => (a.service_year || 1) - (b.service_year || 1) || (a.quarter || 0) - (b.quarter || 0))[0];
+        const anyScheduled = visits.some((v: any) => v.scheduled_start);
+        const sendAgreement = () => {
+          sessionStorage.setItem("rewash:new-agreement-member", String(member.id));
+          navigate("Agreements");
+        };
+        if (!signed && !open)
+          return (
+            <section className="ds-card ds-next-step">
+              <div className="ds-item">
+                <div className="ds-item-body">
+                  <b>Next: send their agreement</b>
+                  <small>They sign it from a link, then you can schedule their first visit.</small>
+                </div>
+                <button type="button" className="ds-btn ds-btn-primary" onClick={sendAgreement}>
+                  <Icon name="agreement" size={16} /> Send agreement
+                </button>
+              </div>
+            </section>
+          );
+        if (!signed && open)
+          return (
+            <section className="ds-card ds-next-step">
+              <div className="ds-item">
+                <div className="ds-item-body">
+                  <b>Waiting for them to sign</b>
+                  <small>{open.status === "viewed" ? "They opened the agreement but haven't signed yet." : "The agreement is out. Once it's signed you can schedule their first visit."}</small>
+                </div>
+                <button type="button" className="ds-btn" onClick={() => setTab("Agreements")}>View agreement</button>
+              </div>
+            </section>
+          );
+        if (signed && !anyScheduled && firstVisit)
+          return (
+            <section className="ds-card ds-next-step">
+              <div className="ds-item">
+                <div className="ds-item-body">
+                  <b>Next: schedule their first visit</b>
+                  <small>The agreement is signed. Pick a day and they get a text and email.</small>
+                </div>
+                <button type="button" className="ds-btn ds-btn-primary" onClick={() => openReschedule({ kind: "visit", id: firstVisit.id })}>
+                  <Icon name="calendar" size={16} /> Schedule first visit
+                </button>
+              </div>
+            </section>
+          );
+        return null;
+      })()}
       {tab === "Overview" &&
         (editing ? (
           <form className="ds-card" onSubmit={saveProfile}>

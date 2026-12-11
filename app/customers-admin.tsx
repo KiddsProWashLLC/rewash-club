@@ -5,6 +5,7 @@
 // members. Signing a service plan moves them to Members (database trigger).
 import AddressInput from "./address-input";
 import { useEffect, useMemo, useState } from "react";
+import DrawerBack from "./drawer-back";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
@@ -330,7 +331,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
       <button className="ds-modal-backdrop" aria-label="Close customer" onClick={() => !busy && !dirty && onClose()} />
       <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="customer-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close customer" onClick={() => !busy && onClose()}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={() => !busy && onClose()} />
         </button>
         <div className="ds-drawer-body">
           <div className="ds-drawer-head">
@@ -343,6 +344,17 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
               <button className="ds-btn ds-btn-primary" onClick={() => newEstimate(customer.id)}>
                 <Icon name="clipboard" size={16} />
                 New estimate
+              </button>
+              <button
+                className="ds-btn"
+                onClick={() => {
+                  // Skip the estimate: open a new job for them on Jobs.
+                  sessionStorage.setItem("rewash:new-job-member", String(customer.id));
+                  navigate("Jobs");
+                }}
+              >
+                <Icon name="calendar" size={16} />
+                Schedule job
               </button>
             </div>
           )}
