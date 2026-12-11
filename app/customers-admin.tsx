@@ -6,6 +6,7 @@
 import AddressInput from "./address-input";
 import { useEffect, useMemo, useState } from "react";
 import DrawerBack from "./drawer-back";
+import CustomerImport from "./customer-import";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
@@ -42,6 +43,7 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null),
     [adding, setAdding] = useState(false),
+    [importing, setImporting] = useState(false),
     [everyone, setEveryone] = useState<any[]>([]),
     [profilesKey, setProfilesKey] = useState(0);
   const profiles = useProfilesMap(organizationId, profilesKey);
@@ -139,10 +141,16 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
         title="Customers"
         subtitle="One-time clients. They move to Members automatically when they sign a service plan."
         actions={
-          <button className="ds-btn ds-btn-primary" onClick={() => setAdding(true)}>
-            <Icon name="plus" size={16} />
-            Add customer
-          </button>
+          <>
+            <button className="ds-btn" onClick={() => setImporting(true)}>
+              <Icon name="members" size={16} />
+              Import
+            </button>
+            <button className="ds-btn ds-btn-primary" onClick={() => setAdding(true)}>
+              <Icon name="plus" size={16} />
+              Add customer
+            </button>
+          </>
         }
       />
       <div className="ds-stats">
@@ -207,9 +215,27 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
             {rows.length
               ? "No customer matches that search."
               : "No one-time customers yet. Customers you add from an estimate show up here."}
+            {!rows.length && (
+              <>
+                {" "}
+                <button className="ds-link" onClick={() => setImporting(true)}>
+                  Import your customer list
+                </button>{" "}
+                from Jobber, Housecall Pro or a spreadsheet.
+              </>
+            )}
           </Empty>
         )}
       </section>
+      {importing && (
+        <CustomerImport
+          organizationId={organizationId}
+          everyone={everyone}
+          showToast={showToast}
+          onClose={() => setImporting(false)}
+          onImported={() => void load()}
+        />
+      )}
       {(editing || adding) && (
         <CustomerDrawer
           customer={editing}
