@@ -11,6 +11,7 @@ import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill, initialsOf } from "./theme/ui";
 import { compliantSms, findShortener, personalize, skipLabel, smsSegments } from "../supabase/functions/_shared/marketing.mjs";
 import { useIsNativeApp } from "./native-app";
+import DrawerBack from "./drawer-back";
 
 const call = <T = any,>(body: Record<string, unknown>) => callFunction<T>("marketing-campaigns", body);
 const billing = <T = any,>(body: Record<string, unknown>) => callFunction<T>("crm-billing", body);
@@ -569,11 +570,11 @@ function Editor({
   return (
     <div className="ds-modal-layer">
       <button className="ds-modal-backdrop" aria-label="Close" onClick={() => !busy && onClose()} />
-      <section className="ds-modal ds-modal-wide cm-editor" role="dialog" aria-modal="true" aria-labelledby="cm-editor-title">
+      <section className="ds-modal ds-modal-wide cm-editor cm-sheet" role="dialog" aria-modal="true" aria-labelledby="cm-editor-title">
         <div className="ds-modal-head">
           <h2 id="cm-editor-title">{form.id ? "Edit campaign" : isText ? "New text blast" : "New email campaign"}</h2>
-          <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={onClose} aria-label="Close">
-            <Icon name="close" size={18} />
+          <button className="ds-btn ds-btn-ghost ds-btn-sm cm-sheet-close" onClick={onClose} aria-label="Close">
+            <DrawerBack close={onClose} />
           </button>
         </div>
         <div className="cm-editor-grid">
@@ -769,13 +770,13 @@ function Results({ campaign, onClose, onChanged, showToast }: { campaign: any; o
   return (
     <div className="ds-modal-layer">
       <button className="ds-modal-backdrop" aria-label="Close" onClick={onClose} />
-      <section className="ds-modal ds-modal-wide" role="dialog" aria-modal="true" aria-labelledby="cm-results-title">
+      <section className="ds-modal ds-modal-wide cm-sheet" role="dialog" aria-modal="true" aria-labelledby="cm-results-title">
         <div className="ds-modal-head">
           <h2 id="cm-results-title">
             {campaign.name} <CampaignPill c={campaign} />
           </h2>
-          <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={onClose} aria-label="Close">
-            <Icon name="close" size={18} />
+          <button className="ds-btn ds-btn-ghost ds-btn-sm cm-sheet-close" onClick={onClose} aria-label="Close">
+            <DrawerBack close={onClose} />
           </button>
         </div>
         {campaign.channel === "sms" ? (
