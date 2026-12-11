@@ -352,6 +352,9 @@ export default function AdminPage() {
       setTimeout(() => setSection("Members"));
     } else go("Members");
   };
+  const backTo = history.at(-1) || "Dashboard";
+  const backLabel =
+    backTo === "Dashboard" ? "Home" : NAV.find(({ route }) => route === backTo)?.label || backTo;
   const goBack = () => {
     setMenu(false);
     // Use the real history so the browser's own back and ours stay in step.
@@ -720,7 +723,7 @@ export default function AdminPage() {
         </div>
       </aside>
       <section className="content">
-        <header className={`topbar ds-topbar${scrolled ? " is-scrolled" : ""}`}>
+        <header className={`topbar ds-topbar${scrolled ? " is-scrolled" : ""}${TAB_ROUTES.has(section) ? "" : " has-back"}`}>
           <button
             className="admin-menu-button"
             aria-label="Open admin navigation"
@@ -729,9 +732,13 @@ export default function AdminPage() {
           >
             <Icon name="menu" size={20} />
           </button>
-          {!TAB_ROUTES.has(section) && history.length > 0 && (
-            <button className="ds-phone-back" onClick={goBack} aria-label="Back">
+          {!TAB_ROUTES.has(section) && (
+            // Every screen below the tabs gets a labeled back button, like an
+            // iPhone app: it names the screen you came from, or Home when the
+            // app opened straight onto this screen.
+            <button className="ds-phone-back" onClick={goBack} aria-label={`Back to ${backLabel}`}>
               <Icon name="back" size={22} />
+              <span>{backLabel}</span>
             </button>
           )}
           <div className="mobile-brand">
