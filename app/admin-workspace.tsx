@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import LocalDateTimeInput, { formatCareDateTime } from "./local-date-time-input";
 import TouchupAdminCard from "./touchup-admin-card";
+import NewTouchupForm from "./new-touchup-form";
 import RewardsAdmin from "./rewards-admin";
 import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
@@ -434,6 +435,7 @@ function MemberWorkspace({
   initialTab = "Overview",
 }: any) {
   const [tab, setTab] = useState(initialTab),
+    [newTouchup, setNewTouchup] = useState(false),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
@@ -939,6 +941,15 @@ function MemberWorkspace({
           </p>
         </div>
         <StatusPill status={member.status} />
+        <button
+          className="ds-btn ds-btn-sm"
+          onClick={() => {
+            setTab("Touch-Ups");
+            setNewTouchup(true);
+          }}
+        >
+          <Icon name="calendar" size={16} /> Schedule touch-up
+        </button>
       </header>
       <nav className="ds-tabs" aria-label="Member sections">
         {[
@@ -1365,7 +1376,28 @@ function MemberWorkspace({
         </Card>
       )}
       {tab === "Touch-Ups" && (
-        <Card title="Touch-up requests">
+        <Card
+          title="Touch-ups"
+          actions={
+            !newTouchup && (
+              <button className="ds-btn ds-btn-primary ds-btn-sm" onClick={() => setNewTouchup(true)}>
+                <Icon name="plus" size={16} /> Schedule a touch-up
+              </button>
+            )
+          }
+        >
+          {newTouchup && (
+            <NewTouchupForm
+              member={member}
+              property={property}
+              organizationId={organizationId}
+              showToast={showToast}
+              onDone={(saved) => {
+                setNewTouchup(false);
+                if (saved) void load();
+              }}
+            />
+          )}
           {touchups.length ? (
             <div className="ds-list">
               {touchups.map((t) => (
@@ -1409,7 +1441,7 @@ function MemberWorkspace({
               ))}
             </div>
           ) : (
-            <Empty>No touch-up requests.</Empty>
+            !newTouchup && <Empty>No touch-ups yet. Use "Schedule a touch-up" to book one for this member.</Empty>
           )}
         </Card>
       )}

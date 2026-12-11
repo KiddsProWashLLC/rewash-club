@@ -139,3 +139,23 @@ test("the touch-up card schedules, alerts with the shared wording and handles th
   const sql = await source("supabase/migrations/20261212100000_touchup_scheduling.sql");
   assert.match(sql, /add column if not exists scheduled_start timestamptz/);
 });
+
+test("staff can book a touch-up from a member's account and the member is told", async () => {
+  const form = await source("app/new-touchup-form.tsx");
+  assert.match(form, /from\("touchup_requests"\)\.insert\(row\)/);
+  assert.match(form, /status: "scheduled"/);
+  assert.match(form, /scheduled_start: careInputToIso/);
+  assert.match(form, /alertMember\(\{\s*event: "touchup_updates"/);
+  const page = await source("app/admin-workspace.tsx");
+  assert.ok(page.includes("<NewTouchupForm"), "member page shows the new touch-up form");
+  assert.ok(page.includes("Schedule touch-up"), "member header has a Schedule touch-up button");
+  const c = touchupChangeCopy(
+    { issue_type: "Spider webs", status: "approved" },
+    { issue_type: "Spider webs", status: "scheduled", scheduled_start: "2027-03-08T14:00:00Z", scheduled_end: "2027-03-08T16:00:00Z", assigned_staff_name: "Sam", member_note: "Gate code 1234 on file." },
+  );
+  assert.equal(c.title, "Your touch-up is scheduled");
+  assert.equal(
+    c.body,
+    "Touch-up: Spider webs. Date: Mon, Mar 8, 2027, 9:00 AM ET. Arrival window: 9:00 AM to 11:00 AM. Your technician: Sam. Note from your team: Gate code 1234 on file.",
+  );
+});
