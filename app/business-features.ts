@@ -95,6 +95,36 @@ export function tabsFor(features: BusinessFeatures): { route: string; label: str
   return tabs.filter((tab) => screenAvailable(tab.route, features));
 }
 
+// Quick-create (+) list, used by app/quick-create.tsx.
+export type QuickItem = {
+  key: string;
+  label: string;
+  icon: string;
+  section: string;
+  /** Needs a member picked first (touch-ups belong to a member). */
+  pickMember?: boolean;
+  tab?: string;
+};
+
+/**
+ * What this company can create, top to bottom. People come last so they sit
+ * nearest the + button (and the thumb). Pure, so it can be tested.
+ */
+export function quickItemsFor(features: BusinessFeatures): QuickItem[] {
+  const all: (QuickItem & { when: boolean })[] = [
+    { key: "touchup", label: "Touch-up", icon: "wrench", section: "Members", tab: "Touch-Ups", pickMember: true, when: features.plans && screenAvailable("Operations", features) && screenAvailable("Members", features) },
+    { key: "agreement", label: "Plan agreement", icon: "agreement", section: "Agreements", when: features.plans && screenAvailable("Agreements", features) },
+    { key: "invoice", label: "Invoice", icon: "receipt", section: "Invoices", when: features.oneTime && screenAvailable("Invoices", features) },
+    { key: "job", label: "Job", icon: "briefcase", section: "Jobs", when: features.oneTime && screenAvailable("Jobs", features) },
+    { key: "estimate", label: "Estimate", icon: "clipboard", section: "Estimates", when: features.oneTime && screenAvailable("Estimates", features) },
+    { key: "customer", label: "Customer", icon: "user", section: "Customers", when: features.oneTime && screenAvailable("Customers", features) },
+    { key: "member", label: "Member", icon: "members", section: "Members", when: features.plans && screenAvailable("Members", features) },
+  ];
+  return all
+    .filter((item) => item.when)
+    .map((item) => ({ key: item.key, label: item.label, icon: item.icon, section: item.section, pickMember: item.pickMember, tab: item.tab }));
+}
+
 /** Short summary for settings: "Service plans and one-time jobs". */
 export function sellsLabel(features: BusinessFeatures): string {
   if (features.plans && features.oneTime) return "Service plans and one-time jobs";

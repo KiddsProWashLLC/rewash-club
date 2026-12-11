@@ -73,6 +73,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     [editorKey, setEditorKey] = useState(0);
   // A link from another screen opens that exact estimate.
   useOpenTarget("Estimates", !loading, (target) => {
+    if (target.create) return setEditing(target.memberId ? { member_id: target.memberId } : {});
     const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
     if (row) setEditing(row);
   });

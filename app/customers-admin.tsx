@@ -82,6 +82,10 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId]);
   useOpenTarget("Customers", !loading, (target) => {
+    if (target.create) {
+      setEditing(null);
+      return setAdding(true);
+    }
     const row = rows.find((x) => x.id === target.memberId);
     if (row) setEditing(row);
   });
