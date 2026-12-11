@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 // Staff create and book a touch-up straight from a member's account (not only
 // schedule one the member asked for). It lands on the Schedule calendar like
 // any dated touch-up, and the member gets a text and email.
@@ -12,7 +13,7 @@ import { careInputToIso } from "./local-date-time-input";
 export const TOUCHUP_ISSUES = ["Green algae", "Spider webs", "Dirty siding", "Window issue", "Gutter issue", "Patio / porch", "Other"];
 
 // Today's date in Eastern time, as yyyy-mm-dd for a date input.
-const todayEt = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const todayEt = () => new Date().toLocaleDateString("en-CA", { timeZone: companyTimeZone() });
 
 export function newTouchupRow(input: {
   memberId: string;

@@ -8,6 +8,7 @@
 //   STRIPE_SECRET_KEY            platform secret key (sk_test_... first)
 //   STRIPE_WEBHOOK_SECRET        signing secret of the Connect webhook endpoint
 //   STRIPE_PLATFORM_FEE_PERCENT  optional, e.g. "1" to keep 1% of each charge
+import { DEFAULT_TIME_ZONE, orgTimeZone } from "./time-zone.ts";
 import Stripe from "npm:stripe@23.2.0";
 import { adminClient, json } from "./messaging.ts";
 import { billingPlan, billingStatusFromStripe } from "./billing-schedule.mjs";
@@ -66,7 +67,8 @@ export async function returnOrigin(admin: Admin | null, requested: unknown, orga
 }
 
 // The calendar day in Eastern time (plans start and bill by the company's day, not UTC).
-export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+/** Today in the company's time zone (Eastern when none is given). */
+export const today = (zone: string = DEFAULT_TIME_ZONE) => new Date().toLocaleDateString("en-CA", { timeZone: zone });
 const unixNoon = (isoDate: string) =>
   Math.floor(new Date(`${isoDate}T17:00:00Z`).getTime() / 1000);
 const isoFromUnix = (seconds?: number | null) =>
@@ -280,7 +282,7 @@ export async function completeCardSetup(admin: Admin, accountId: string, session
   if (!claimed) return { skipped: "already_started" };
 
   try {
-    const plan = billingPlan(agreement, today(), { setupPaid: await setupAlreadyPaid(admin, agreementId) });
+    const plan = billingPlan(agreement, today(await orgTimeZone(admin, member?.organization_id)), { setupPaid: await setupAlreadyPaid(admin, agreementId) });
     const fee = platformFeePercent();
     const meta = {
       agreement_id: agreementId,

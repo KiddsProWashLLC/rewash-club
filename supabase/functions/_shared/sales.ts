@@ -1,5 +1,6 @@
 // Estimates and invoices: shared by sales-send (staff), sales-public (the
 // customer's private links) and stripe-webhook (card payments).
+import { DEFAULT_TIME_ZONE, orgTimeZone } from "./time-zone.ts";
 import { type adminClient, sendTransactionalSms } from "./messaging.ts";
 import {
   depositCents,
@@ -29,7 +30,8 @@ const escape = (value: unknown) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[c]!,
   );
 
-export const todayEastern = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+/** Today in a company's time zone (Eastern when none is given). */
+export const todayEastern = (zone: string = DEFAULT_TIME_ZONE) => new Date().toLocaleDateString("en-CA", { timeZone: zone });
 export const addDays = (isoDate: string, days: number) => {
   const d = new Date(`${isoDate}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -216,7 +218,7 @@ export const personName = (m: any) => `${m?.first_name || ""} ${m?.last_name || 
 /** Make (or replace) the estimate's private link. Earlier links stop working. */
 export async function issueEstimateLink(admin: Admin, estimate: any, org: any, origin: string) {
   const token = newToken();
-  const valid = estimate.valid_until || addDays(todayEastern(), 30);
+  const valid = estimate.valid_until || addDays(todayEastern(await orgTimeZone(admin, estimate.organization_id)), 30);
   const expires = new Date(`${addDays(valid, 60)}T23:59:59Z`).toISOString();
   const { error } = await admin
     .from("estimates")
@@ -278,7 +280,7 @@ export async function approveEstimate(
   if (estimate.status === "approved") throw new Error("This estimate was already approved.");
   if (estimate.status === "declined" && !o.byStaff) throw new Error("This estimate was declined. Ask for a new one.");
   if (estimate.status === "draft" && !o.byStaff) throw new Error("This estimate hasn't been sent yet.");
-  if (!o.byStaff && estimate.valid_until && estimate.valid_until < todayEastern())
+  if (!o.byStaff && estimate.valid_until && estimate.valid_until < todayEastern(await orgTimeZone(admin, estimate.organization_id)))
     throw new Error("This estimate has expired. Ask for an updated one.");
   const problem = estimateProblem(estimate);
   if (problem) throw new Error(problem);
@@ -333,7 +335,7 @@ export async function approveEstimate(
         // A saved plan (Plans screen) brings its own visits and timing. The
         // schedule is laid out from today; the customer signs right after.
         ...(option.service_plan
-          ? agreementPlanColumns(option.service_plan, new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }))
+          ? agreementPlanColumns(option.service_plan, todayEastern(await orgTimeZone(admin, estimate.organization_id)))
           : {}),
         internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment is ${t.prepayMonths} months of the plan price; monthly billing starts the next month.` : option.service_plan && t.setup ? ` First payment ${formatMoney(t.setup)} pays the first visit; billing starts the next period.` : ""}`,
       };
@@ -439,7 +441,7 @@ export async function issueInvoiceLink(admin: Admin, invoice: any, org: any, ori
     changes.status = "sent";
     changes.sent_at = new Date().toISOString();
   }
-  if (!invoice.due_date) changes.due_date = addDays(todayEastern(), dueDays);
+  if (!invoice.due_date) changes.due_date = addDays(todayEastern(await orgTimeZone(admin, invoice.organization_id)), dueDays);
   const { error } = await admin.from("invoices").update(changes).eq("id", invoice.id);
   if (error) throw new Error(`The link could not be saved: ${error.message}`);
   return { url: `${appOrigin(org, origin)}/invoice?token=${encodeURIComponent(token)}`, due: (changes.due_date as string) || invoice.due_date };

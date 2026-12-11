@@ -316,10 +316,12 @@ export function PlanRequestDrawer({
   close,
   show,
   onSent,
+  memberId,
 }: {
   kind: RequestKind;
   visit?: Row | null;
   upcoming?: Row | null;
+  memberId?: string;
   close: () => void;
   show: (s: string) => void;
   onSent: () => void;
@@ -347,6 +349,7 @@ export function PlanRequestDrawer({
       p_reason: as === "cancel" || as === "pause" || as === "skip" ? reason || null : null,
       p_note: noteText || null,
       p_preferred_dates: as === "reschedule" ? preferred || null : null,
+      p_member_id: memberId || null,
     });
     setBusy(false);
     if (failed) {

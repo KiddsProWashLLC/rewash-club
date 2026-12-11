@@ -1,4 +1,5 @@
 "use client";
+import { fetchAll } from "./fetch-all";
 import { TechnicianSelect } from "./technicians";
 import { useEffect, useMemo, useState } from "react";
 import { publishVisitReport, unfinishedServices } from "./visit-report";
@@ -123,14 +124,17 @@ export default function VisitsAdmin({
     if (visit) selectVisit(visit.id);
   };
   const load = async (preferredId?: string) => {
-    const { data, error } = await db
-      .from("visits")
-      .select(
-        "*,members!inner(first_name,last_name,email,organization_id),properties(address_line1),visit_services!visit_services_visit_id_fkey(*)",
-      )
-      .eq("members.organization_id", organizationId)
-      .order("service_year")
-      .order("quarter");
+    const { data, error } = await fetchAll<any>(() =>
+      db
+        .from("visits")
+        .select(
+          "*,members!inner(first_name,last_name,email,organization_id),properties(address_line1),visit_services!visit_services_visit_id_fkey(*)",
+        )
+        .eq("members.organization_id", organizationId)
+        .order("service_year")
+        .order("quarter")
+        .order("id"),
+    );
     if (error) {
       showToast("Visits could not be loaded.");
       return;

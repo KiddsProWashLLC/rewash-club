@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone, zoneLabel } from "./company-time.mjs";
 import PortalDeals from "./portal-deals";
 import MemberAgreements from "./member-agreements";
 import DrawerBack from "./drawer-back";
@@ -61,7 +62,7 @@ const fmt = (d?: string | null, options?: Intl.DateTimeFormatOptions) =>
       )
     : "Not scheduled";
 const careDay = (value: string | Date) =>
-  new Date(value).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  new Date(value).toLocaleDateString("en-CA", { timeZone: companyTimeZone() });
 const visitStatus = (visit: any) =>
   visit?.scheduled_start &&
   careDay(visit.scheduled_start) < careDay(new Date()) &&
@@ -78,7 +79,7 @@ const visitStatus = (visit: any) =>
 const greeting = () => {
   const hour = Number(
     new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
+      timeZone: companyTimeZone(),
       hour: "numeric",
       hourCycle: "h23",
     }).format(new Date()),
@@ -646,6 +647,7 @@ export default function LiveMemberPortal({
               kind={request.kind}
               visit={request.visit}
               upcoming={upcoming || null}
+              memberId={member.id}
               close={() => setRequest(null)}
               show={show}
               onSent={() => setRequestBump((n) => n + 1)}
@@ -851,7 +853,8 @@ function Dashboard({
           <div className="ds-card-head"><h2>This year&apos;s visits</h2><span className="ds-card-meta">Year {displayedYear}</span><div className="ds-card-actions"><button className="ds-link" onClick={() => go("Visits")}>All visits <Icon name="chevron" size={14} /></button></div></div>
           <div className="mp-quarters">
             {Array.from({ length: planVisits }, (_, i) => i + 1).map((q) => {
-              const v = visits.find((x: any) => (x.service_year || 1) === displayedYear && x.quarter === q);
+              // A customer with two plans: this grid follows the plan shown on Home.
+              const v = visits.find((x: any) => (x.service_year || 1) === displayedYear && x.quarter === q && (!x.agreement_id || !agreement?.id || x.agreement_id === agreement.id));
               const st = v ? visitStatus(v) : "";
               return (
                 <button key={q} className={`mp-quarter ${st === "completed" ? "done" : ""} ${v && v.id === upcoming?.id ? "next" : ""}`} onClick={() => (v ? openVisit(v) : go("Visits"))}>
@@ -1050,7 +1053,7 @@ function TouchUps({ member, requests, reload, show }: any) {
     });
   const nowParts = Object.fromEntries(
       new Intl.DateTimeFormat("en-US", {
-        timeZone: "America/New_York",
+        timeZone: companyTimeZone(),
         year: "numeric",
         month: "2-digit",
       })
@@ -1154,8 +1157,8 @@ function TouchUps({ member, requests, reload, show }: any) {
                   {r.description && <small>{r.description}</small>}
                   {r.scheduled_start && !["completed", "declined", "cancelled"].includes(r.status) && (
                     <small className="mp-update">
-                      Scheduled {new Date(r.scheduled_start).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                      {r.scheduled_end ? ` to ${new Date(r.scheduled_end).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}` : ""} ET
+                      Scheduled {new Date(r.scheduled_start).toLocaleString("en-US", { timeZone: companyTimeZone(), weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      {r.scheduled_end ? ` to ${new Date(r.scheduled_end).toLocaleString("en-US", { timeZone: companyTimeZone(), hour: "numeric", minute: "2-digit" })}` : ""} {zoneLabel()}
                     </small>
                   )}
                   {r.member_note && <small className="mp-update">Update from your team: {r.member_note}</small>}
@@ -1484,7 +1487,7 @@ function MemberInbox({ member, items, reload, show }: any) {
     setSending(true);
     // callFunction reads the real reason (e.g. "Add a valid mobile number…")
     // instead of "Edge Function returned a non-2xx status code".
-    const { error } = await callFunction("member-send-message", { body: text.trim() });
+    const { error } = await callFunction("member-send-message", { body: text.trim(), member_id: member.id });
     setSending(false);
     if (error) return show(error || "Message could not be sent.");
     setText("");
@@ -1524,7 +1527,7 @@ function Messages({ member, session, items, close, reload, show }: any) {
     setSending(true);
     // callFunction reads the real reason (e.g. "Add a valid mobile number…")
     // instead of "Edge Function returned a non-2xx status code".
-    const { error } = await callFunction("member-send-message", { body: text.trim() });
+    const { error } = await callFunction("member-send-message", { body: text.trim(), member_id: member.id });
     setSending(false);
     if (error) return show(error || "Message could not be sent.");
     setText("");

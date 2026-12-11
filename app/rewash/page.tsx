@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone } from "../company-time.mjs";
 import { useEffect, useState } from "react";
 import { supabase as db } from "../supabase";
 import { useAuthSession } from "../use-auth-session";
@@ -851,7 +852,7 @@ function PilotState({ org }: { org: Org }) {
     status === "invited"
       ? "Hasn't signed in yet"
       : org.last_sign_in_at
-        ? `Last sign-in ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }).format(new Date(org.last_sign_in_at))}`
+        ? `Last sign-in ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: companyTimeZone() }).format(new Date(org.last_sign_in_at))}`
         : "Owner has access";
   return (
     <div className="ow-state">

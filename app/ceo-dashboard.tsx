@@ -1,8 +1,10 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
 // CEO dashboard: business numbers for the owner, goals with progress, and a
 // technician scorecard. Each admin picks which cards they see (Customize);
 // the choice is saved per person in business_dashboard_layouts.
+import { fetchAll } from "./fetch-all";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
@@ -11,7 +13,6 @@ import { estimateValue } from "./one-time-stats";
 import { DEFAULT_FEATURES, kindOn, type BusinessFeatures, type NavKind } from "./business-features";
 import "./ceo-dashboard.css";
 
-const TZ = "America/New_York";
 const DAY = 86400000;
 
 type CardId =
@@ -84,7 +85,7 @@ const RANGES = [
 type RangeId = (typeof RANGES)[number][0];
 
 const dayKey = (value?: string | Date | null) =>
-  value ? new Date(value).toLocaleDateString("en-CA", { timeZone: TZ }) : "";
+  value ? new Date(value).toLocaleDateString("en-CA", { timeZone: companyTimeZone() }) : "";
 const keyToDate = (key: string) => new Date(`${key}T12:00:00`);
 const addMonths = (key: string, n: number) => {
   const [y, m] = key.split("-").map(Number);
@@ -173,29 +174,29 @@ export default function CeoDashboard({
     const org = (q: any) => q.eq("organization_id", organizationId);
     const viaMember = (q: any) => q.eq("members.organization_id", organizationId);
     const [m, ag, v, t, pay, bill, ref, req, prob, tech, hist, goals, est, inv, jobs, user] = await Promise.all([
-      org(db.from("members").select("*")),
-      viaMember(
+      fetchAll(() => org(db.from("members").select("*")).order("id")),
+      fetchAll(() => viaMember(
         db
           .from("service_agreements")
           .select("id,member_id,status,recurring_amount,billing_frequency,sent_at,accepted_at,created_at,members!inner(organization_id,status)"),
-      ),
-      viaMember(
+      ).order("id")),
+      fetchAll(() => viaMember(
         db
           .from("visits")
           .select("id,status,scheduled_start,completed_at,technician_name,members!inner(organization_id)"),
-      ),
-      viaMember(db.from("touchup_requests").select("*,members!inner(organization_id)")),
-      org(db.from("payments").select("amount,status,kind,paid_at,created_at")),
-      org(db.from("agreement_billing").select("status,member_id")),
-      viaMember(db.from("referrals").select("id,status,created_at,verified_at,members!inner(organization_id)")),
-      org(db.from("schedule_change_requests").select("technician_name,status,created_at")),
-      org(db.from("admin_notifications").select("title,created_at").eq("event_type", "tech_problem")),
-      org(db.from("technicians").select("id,full_name,active").order("full_name")),
-      org(db.from("member_status_history").select("member_id,old_status,new_status,changed_at")),
-      org(db.from("business_goals").select("*").is("archived_at", null).order("ends_on")),
-      org(db.from("estimates").select("id,status,sent_at,approved_at,declined_at,valid_until,chosen_kind,chosen_total,options,tax_rate")),
-      org(db.from("invoices").select("id,status,total,amount_paid,due_date,paid_at,issued_on")),
-      org(db.from("jobs").select("id,status,scheduled_start,completed_at,total,technician_name")),
+      ).order("id")),
+      fetchAll(() => viaMember(db.from("touchup_requests").select("*,members!inner(organization_id)")).order("id")),
+      fetchAll(() => org(db.from("payments").select("amount,status,kind,paid_at,created_at")).order("id")),
+      fetchAll(() => org(db.from("agreement_billing").select("status,member_id"))),
+      fetchAll(() => viaMember(db.from("referrals").select("id,status,created_at,verified_at,members!inner(organization_id)")).order("id")),
+      fetchAll(() => org(db.from("schedule_change_requests").select("technician_name,status,created_at"))),
+      fetchAll(() => org(db.from("admin_notifications").select("title,created_at").eq("event_type", "tech_problem"))),
+      fetchAll(() => org(db.from("technicians").select("id,full_name,active").order("full_name"))),
+      fetchAll(() => org(db.from("member_status_history").select("member_id,old_status,new_status,changed_at"))),
+      fetchAll(() => org(db.from("business_goals").select("*").is("archived_at", null).order("ends_on"))),
+      fetchAll(() => org(db.from("estimates").select("id,status,sent_at,approved_at,declined_at,valid_until,chosen_kind,chosen_total,options,tax_rate")).order("id")),
+      fetchAll(() => org(db.from("invoices").select("id,status,total,amount_paid,due_date,paid_at,issued_on")).order("id")),
+      fetchAll(() => org(db.from("jobs").select("id,status,scheduled_start,completed_at,total,technician_name")).order("id")),
       db.auth.getUser(),
     ]);
     const uid = user.data.user?.id || "";

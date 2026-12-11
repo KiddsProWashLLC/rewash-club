@@ -1,4 +1,5 @@
 "use client";
+import { zoneLabel } from "./company-time.mjs";
 import "./admin-notifications.css";
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
@@ -166,7 +167,7 @@ export default function CustomerNotificationSettings({
               Send at
               <select value={settings.reminderHour} onChange={(e) => update({ reminderHour: Number(e.target.value) })}>
                 {HOURS.map((hour) => (
-                  <option key={hour} value={hour}>{hourLabel(hour)}</option>
+                  <option key={hour} value={hour}>{hourLabel(hour, zoneLabel())}</option>
                 ))}
               </select>
             </label>
@@ -183,7 +184,7 @@ export default function CustomerNotificationSettings({
             </div>
           </div>
           <small className="ds-help">
-            A visit booked after the send time still gets that day&apos;s reminder, up to 9 PM ET.
+            A visit booked after the send time still gets that day&apos;s reminder, up to 9 PM {zoneLabel()}.
           </small>
         </div>
       </section>

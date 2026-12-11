@@ -12,6 +12,8 @@
 //
 // Deployed with --no-verify-jwt so the database can call it; every request is
 // checked here (staff login or the internal secret).
+import { crmLocked, LOCKED_MESSAGE } from "../_shared/crm-guard.ts";
+import { orgTimeZone } from "../_shared/time-zone.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { companyUser, fail } from "../_shared/stripe.ts";
@@ -84,6 +86,7 @@ Deno.serve(async (req) => {
       if (!estimate) return fail("Estimate not found.", 404);
       const who = await companyUser(admin, req, estimate.organization_id);
       if (!who) return fail("Please sign in again.", 401);
+      if (await crmLocked(admin, who.organizationId, who.user)) return fail(LOCKED_MESSAGE, 402);
       if (!STAFF.includes(who.role)) return fail("You do not have access to this company.", 403);
       if (action === "approve_estimate") {
         const result = await approveEstimate(admin, estimate, {
@@ -107,7 +110,7 @@ Deno.serve(async (req) => {
       if (["approved", "declined"].includes(estimate.status))
         return fail(`This estimate was already ${estimate.status}. Duplicate it to send a new one.`, 409);
       // An expired estimate can't be approved, so don't send a link to it.
-      if (estimate.valid_until && estimate.valid_until < todayEastern())
+      if (estimate.valid_until && estimate.valid_until < todayEastern(await orgTimeZone(admin, estimate.organization_id)))
         return fail("This estimate's Good until date has passed. Move it to today or later, save, then send it.", 409);
       const url = await issueEstimateLink(admin, estimate, estimate.organizations, String(body.origin || ""));
       const requested = body.customer_requested_text
@@ -128,6 +131,7 @@ Deno.serve(async (req) => {
       if (!invoice) return fail("Invoice not found.", 404);
       const who = await companyUser(admin, req, invoice.organization_id);
       if (!who) return fail("Please sign in again.", 401);
+      if (await crmLocked(admin, who.organizationId, who.user)) return fail(LOCKED_MESSAGE, 402);
       if (!STAFF.includes(who.role)) return fail("You do not have access to this company.", 403);
       if (invoice.status === "void") return fail("This invoice was voided.", 409);
 
@@ -173,6 +177,7 @@ Deno.serve(async (req) => {
       if (!job) return fail("Job not found.", 404);
       const who = await companyUser(admin, req, job.organization_id);
       if (!who) return fail("Please sign in again.", 401);
+      if (await crmLocked(admin, who.organizationId, who.user)) return fail(LOCKED_MESSAGE, 402);
       if (!STAFF.includes(who.role)) return fail("You do not have access to this company.", 403);
       if (job.status === "cancelled") return fail("This job was cancelled.", 409);
       const { data: jobInvoice } = await admin.from("invoices").select("id").eq("job_id", job.id).neq("status", "void").limit(1).maybeSingle();
@@ -207,6 +212,7 @@ Deno.serve(async (req) => {
       if (!job) return fail("Job not found.", 404);
       const who = await companyUser(admin, req, job.organization_id);
       if (!who) return fail("Please sign in again.", 401);
+      if (await crmLocked(admin, who.organizationId, who.user)) return fail(LOCKED_MESSAGE, 402);
       let techName: string | null = null;
       if (!STAFF.includes(who.role)) {
         const { data: tech } = await admin

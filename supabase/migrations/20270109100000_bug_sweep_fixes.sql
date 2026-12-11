@@ -21,13 +21,17 @@ begin;
 
 -- 1. Plan requests from the member portal ------------------------------------------
 
+-- p_member_id: the portal's customer record, for a person who is a customer
+-- of two companies with one email (the login alone can't say which).
+drop function if exists public.care_member_plan_request(text, uuid, integer, text, text, text);
 create or replace function public.care_member_plan_request(
   p_kind text,
   p_visit_id uuid default null,
   p_pause_months integer default null,
   p_reason text default null,
   p_note text default null,
-  p_preferred_dates text default null
+  p_preferred_dates text default null,
+  p_member_id uuid default null
 ) returns uuid
 language plpgsql
 security definer
@@ -46,6 +50,8 @@ begin
   select id, organization_id, first_name, last_name into m
   from public.members
   where auth_user_id = (select auth.uid())
+    and (p_member_id is null or id = p_member_id)
+  order by created_at
   limit 1;
   if m.id is null then
     raise exception 'Only members can send this request.' using errcode = '42501';
@@ -87,7 +93,7 @@ begin
     else ' asked to cancel their plan' end;
   body := concat_ws(' · ',
     case when v_visit_id is not null then coalesce(v_visit_title, 'Visit') ||
-      coalesce(' on ' || to_char(v_visit_start at time zone 'America/New_York', 'Mon DD'), '') end,
+      coalesce(' on ' || to_char(v_visit_start at time zone coalesce((select nullif(to_jsonb(o) ->> 'time_zone', '') from public.organizations o where o.id = m.organization_id), 'America/New_York'), 'Mon DD'), '') end,
     case when p_kind = 'pause' then greatest(1, least(6, coalesce(p_pause_months, 1))) || ' month(s)' end,
     nullif(trim(p_preferred_dates), ''),
     nullif(trim(p_reason), ''),
@@ -96,8 +102,8 @@ begin
     m.organization_id, 'member_plan_request', title, nullif(body, ''), 'Members', m.id, 'plan_request:' || new_id);
   return new_id;
 end $$;
-revoke all on function public.care_member_plan_request(text, uuid, integer, text, text, text) from public, anon;
-grant execute on function public.care_member_plan_request(text, uuid, integer, text, text, text) to authenticated;
+revoke all on function public.care_member_plan_request(text, uuid, integer, text, text, text, uuid) from public, anon;
+grant execute on function public.care_member_plan_request(text, uuid, integer, text, text, text, uuid) to authenticated;
 
 -- 2. Lead stage follows a declined estimate ----------------------------------------
 

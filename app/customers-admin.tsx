@@ -3,6 +3,7 @@
 // Customers: people with one-time work only (estimates, jobs, invoices). They
 // are not plan members, so they get no portal invite and don't count as
 // members. Signing a service plan moves them to Members (database trigger).
+import { fetchAll } from "./fetch-all";
 import AddressInput from "./address-input";
 import { useEffect, useMemo, useState } from "react";
 import DrawerBack from "./drawer-back";
@@ -52,11 +53,14 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     setProfilesKey((k) => k + 1);
     // Members (with their home) first; estimates, jobs and invoices are
     // loaded on their own so a problem with one of them can't hide the page.
-    const { data, error } = await db
-      .from("members")
-      .select("*,properties(*)")
-      .eq("organization_id", organizationId)
-      .order("created_at", { ascending: false });
+    const { data, error } = await fetchAll(() =>
+      db
+        .from("members")
+        .select("*,properties(*)")
+        .eq("organization_id", organizationId)
+        .order("created_at", { ascending: false })
+        .order("id"),
+    );
     if (error) {
       showToast(`Customers could not be loaded: ${error.message}`);
       setRows([]);

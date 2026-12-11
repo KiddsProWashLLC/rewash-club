@@ -159,7 +159,7 @@ async function materialize(admin: Admin, campaign: any) {
     })
     .eq("id", campaign.id);
   // A repeating campaign books its next run as soon as this one starts.
-  const next = campaign.repeat !== "none" ? nextRun(campaign.scheduled_at || new Date().toISOString(), campaign.repeat) : null;
+  const next = campaign.repeat !== "none" ? nextRun(campaign.scheduled_at || new Date().toISOString(), campaign.repeat, ctx.settings.time_zone || DEFAULT_TIME_ZONE) : null;
   if (next) {
     const { id: _id, created_at: _c, started_at: _s, finished_at: _f, ...copy } = campaign;
     await admin.from("marketing_campaigns").insert({
@@ -497,7 +497,8 @@ Deno.serve(async (req) => {
         counts: {
           customers: rows.length,
           sms_opted_in: count((r) => smsEligibility(r.pref, r.phone).ok),
-          sms_pending: count((r) => r.pref?.marketing_sms_status === "pending"),
+          // Each person is counted once: someone who texted STOP is only "opted out".
+          sms_pending: count((r) => r.pref?.marketing_sms_status === "pending" && r.pref?.sms_consent_status !== "opted_out"),
           sms_can_ask: count((r) => optInRequestEligibility(r.pref, r.phone).ok),
           sms_opted_out: count((r) => r.pref?.marketing_sms_status === "opted_out" || r.pref?.sms_consent_status === "opted_out"),
           email_subscribed: count((r) => emailEligibility(r.pref, r.email).ok),

@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
 // Pieces shared by Estimates, Jobs and Invoices: customer picker, line item
 // editor, sales settings, and the "send" dialog.
@@ -37,7 +38,7 @@ export const shortDate = (iso?: string | null) =>
   iso
     ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     : "";
-export const todayKey = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+export const todayKey = () => new Date().toLocaleDateString("en-CA", { timeZone: companyTimeZone() });
 export const addDays = (key: string, days: number) => {
   const d = new Date(`${key}T12:00:00`);
   d.setDate(d.getDate() + days);

@@ -3,6 +3,8 @@
 // Invoices: one-time jobs (drafted when a job is done) and extras for anyone,
 // paid by card from a private link or marked paid by cash/check. Plan
 // payments that Stripe charges automatically are listed on their own tab.
+import { companyToday } from "./company-time.mjs";
+import { fetchAll } from "./fetch-all";
 import { useEffect, useState } from "react";
 import DrawerBack from "./drawer-back";
 import { FollowupPanel } from "./followup-settings";
@@ -66,11 +68,14 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
   });
   const load = async () => {
     const [inv, pay] = await Promise.all([
-      db
-        .from("invoices")
-        .select("*,members(id,first_name,last_name,email,phone),jobs(title,scheduled_start),payments(id,amount,method,status,paid_at,description,hosted_invoice_url)")
-        .eq("organization_id", organizationId)
-        .order("created_at", { ascending: false }),
+      fetchAll(() =>
+        db
+          .from("invoices")
+          .select("*,members(id,first_name,last_name,email,phone),jobs(title,scheduled_start),payments(id,amount,method,status,paid_at,description,hosted_invoice_url)")
+          .eq("organization_id", organizationId)
+          .order("created_at", { ascending: false })
+          .order("id"),
+      ),
       db
         .from("payments")
         .select("*,members(first_name,last_name),service_agreements(title)")
@@ -104,8 +109,8 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
   const unpaid = rows.filter((i) => ["sent", "viewed", "overdue"].includes(shownStatus(i)));
   const overdue = rows.filter((i) => shownStatus(i) === "overdue");
   const month = today.slice(0, 7);
-  const paidMonth = rows.filter((i) => i.status === "paid" && String(i.paid_at || "").slice(0, 7) === month);
-  const planMonth = planPayments.filter((p) => p.status === "paid" && String(p.paid_at || p.created_at).slice(0, 7) === month);
+  const paidMonth = rows.filter((i) => i.status === "paid" && (i.paid_at ? companyToday(new Date(i.paid_at)).slice(0, 7) : "") === month);
+  const planMonth = planPayments.filter((p) => p.status === "paid" && companyToday(new Date(p.paid_at || p.created_at)).slice(0, 7) === month);
   const shown = rows.filter((i) => {
     const s = shownStatus(i);
     if (filter === "unpaid" && !["sent", "viewed", "overdue"].includes(s)) return false;
@@ -403,6 +408,9 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
     await onSaved(initial.id);
   };
   const remove = async () => {
+    // A deposit or payment on it would lose track of that money.
+    if (Number(initial.deposit_applied || 0) > 0 || Number(initial.amount_paid || 0) > 0)
+      return showToast("This invoice holds a deposit or a payment, so it can't be deleted. Change its lines instead, or void it.");
     if (!window.confirm(`Delete draft invoice #${initial.number}?`)) return;
     const { error } = await db.from("invoices").delete().eq("id", initial.id);
     if (error) return showToast(`It could not be deleted: ${error.message}`);

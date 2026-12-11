@@ -1,5 +1,7 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
+import { fetchAll } from "./fetch-all";
 import "./admin-dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
@@ -57,34 +59,47 @@ export default function AdminDashboard({
     // One-time work. Errors (e.g. tables not created yet) just mean no cards.
     const salesLoad = oneTime
       ? Promise.all([
-          db.from("estimates").select("id,number,title,status,options,tax_rate,chosen_total,valid_until,sent_at,members(first_name,last_name)").eq("organization_id", organizationId),
-          db
-            .from("jobs")
-            .select("id,number,title,status,scheduled_start,completed_at,total,member_id,members(first_name,last_name),properties(address_line1,city),invoices(id,status)")
-            .eq("organization_id", organizationId)
-            .order("scheduled_start"),
-          db.from("invoices").select("id,number,status,total,amount_paid,due_date,paid_at,member_id,members(first_name,last_name)").eq("organization_id", organizationId),
+          fetchAll(() => db.from("estimates").select("id,number,title,status,options,tax_rate,chosen_total,valid_until,sent_at,members(first_name,last_name)").eq("organization_id", organizationId).order("id")),
+          // Jobs have no number column (asking for one failed the whole query).
+          fetchAll(() =>
+            db
+              .from("jobs")
+              .select("id,title,status,scheduled_start,completed_at,total,member_id,members(first_name,last_name),properties(address_line1,city),invoices(id,status)")
+              .eq("organization_id", organizationId)
+              .order("scheduled_start")
+              .order("id"),
+          ),
+          fetchAll(() => db.from("invoices").select("id,number,status,total,amount_paid,due_date,paid_at,member_id,members(first_name,last_name)").eq("organization_id", organizationId).order("id")),
         ])
       : Promise.resolve(null);
     const [m, v, t, msg, ag] = await Promise.all([
-      db
-        .from("members")
-        .select("*,properties(*),memberships(*)")
-        .eq("organization_id", organizationId),
-      db
-        .from("visits")
-        .select(
-          "*,members!inner(first_name,last_name,organization_id),properties(address_line1,city),visit_services!visit_services_visit_id_fkey(service_name,sort_order)",
-        )
-        .eq("members.organization_id", organizationId)
-        .order("scheduled_start"),
-      db
-        .from("touchup_requests")
-        .select(
-          "*,members!inner(first_name,last_name,organization_id),properties(address_line1)",
-        )
-        .eq("members.organization_id", organizationId)
-        .order("created_at", { ascending: false }),
+      fetchAll(() =>
+        db
+          .from("members")
+          .select("*,properties(*),memberships(*)")
+          .eq("organization_id", organizationId)
+          .order("id"),
+      ),
+      fetchAll(() =>
+        db
+          .from("visits")
+          .select(
+            "*,members!inner(first_name,last_name,organization_id),properties(address_line1,city),visit_services!visit_services_visit_id_fkey(service_name,sort_order)",
+          )
+          .eq("members.organization_id", organizationId)
+          .order("scheduled_start")
+          .order("id"),
+      ),
+      fetchAll(() =>
+        db
+          .from("touchup_requests")
+          .select(
+            "*,members!inner(first_name,last_name,organization_id),properties(address_line1)",
+          )
+          .eq("members.organization_id", organizationId)
+          .order("created_at", { ascending: false })
+          .order("id"),
+      ),
       db
         .from("messages")
         .select("*,members!inner(first_name,last_name,organization_id)")
@@ -136,17 +151,17 @@ export default function AdminDashboard({
   }, [organizationId, oneTime]);
   const now = new Date(),
     todayKey = now.toLocaleDateString("en-CA", {
-      timeZone: "America/New_York",
+      timeZone: companyTimeZone(),
     }),
     visitDay = (v: any) =>
       v.scheduled_start
         ? new Date(v.scheduled_start).toLocaleDateString("en-CA", {
-            timeZone: "America/New_York",
+            timeZone: companyTimeZone(),
           })
         : "",
     hour = Number(
       new Intl.DateTimeFormat("en-US", {
-        timeZone: "America/New_York",
+        timeZone: companyTimeZone(),
         hour: "numeric",
         hourCycle: "h23",
       }).format(now),
@@ -278,7 +293,7 @@ export default function AdminDashboard({
           <h1>{greeting}</h1>
           <p>
             {now.toLocaleDateString("en-US", {
-              timeZone: "America/New_York",
+              timeZone: companyTimeZone(),
               weekday: "long",
               month: "long",
               day: "numeric",

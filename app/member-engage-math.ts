@@ -1,3 +1,4 @@
+import { companyTimeZone } from "./company-time.mjs";
 // Pure helpers for the member portal's engagement cards (next visit
 // countdown, plan value / savings, photo timeline). No imports, so they can
 // be unit-tested with `node --test` directly.
@@ -5,12 +6,11 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows straight from Supabase
 type Row = Record<string, any>;
 
-const TZ = "America/New_York";
 const DAY_MS = 86400000;
 
 /** Calendar day (YYYY-MM-DD) in Eastern time. */
 export function easternDay(value: string | number | Date): string {
-  return new Date(value).toLocaleDateString("en-CA", { timeZone: TZ });
+  return new Date(value).toLocaleDateString("en-CA", { timeZone: companyTimeZone() });
 }
 
 /** Whole days between two Eastern calendar days (b - a). */
@@ -193,7 +193,7 @@ export type PhotoGroup = {
 export function photoTimeline(photos: Row[], visits: Row[], touchups: Row[]): PhotoGroup[] {
   const groups = new Map<string, PhotoGroup>();
   const fmtDay = (d: string) =>
-    new Date(d).toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric", year: "numeric" });
+    new Date(d).toLocaleDateString("en-US", { timeZone: companyTimeZone(), month: "short", day: "numeric", year: "numeric" });
   for (const p of photos) {
     let key: string, title: string, subtitle: string, date: string;
     if (p.visit_id) {

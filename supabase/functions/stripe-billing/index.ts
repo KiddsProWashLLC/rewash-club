@@ -19,6 +19,7 @@
 //                      price (owners/admins)
 //   undo_setup_paid -> removes that record while no card is on file yet
 //   retry           -> charges a failed plan payment again now (owners/admins)
+import { orgTimeZone } from "../_shared/time-zone.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { billingPlan } from "../_shared/billing-schedule.mjs";
@@ -94,7 +95,8 @@ Deno.serve(async (req) => {
     const account = stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
     const enabled = Boolean(account?.charges_enabled);
     const setupPaid = await setupAlreadyPaid(admin, agreement.id);
-    const plan = billingPlan(agreement, today(), { setupPaid });
+    const zone = await orgTimeZone(admin, org.id);
+    const plan = billingPlan(agreement, today(zone), { setupPaid });
     const loadBilling = async () => {
       const { data } = await admin
         .from("agreement_billing")
@@ -199,7 +201,7 @@ Deno.serve(async (req) => {
       if (setupPaid) return fail("The first payment is already recorded as paid.", 409);
       if (started) return fail("Billing has already started for this plan.", 409);
       const method = ["cash", "check", "other"].includes(String(body.method)) ? String(body.method) : "other";
-      const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(body.paid_on || "")) ? String(body.paid_on) : today();
+      const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(body.paid_on || "")) ? String(body.paid_on) : today(zone);
       const note = String(body.note || "").trim().slice(0, 200);
       const methodLabel = method === "cash" ? "cash" : method === "check" ? "check" : "outside the app";
       const { error } = await admin.from("payments").insert({

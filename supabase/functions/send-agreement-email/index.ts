@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { crmLocked, LOCKED_MESSAGE } from "../_shared/crm-guard.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { sendTransactionalSms } from "../_shared/messaging.ts";
 
@@ -82,6 +83,7 @@ Deno.serve(async (req) => {
         { error: "You do not have access to this company agreement." },
         403,
       );
+    if (await crmLocked(admin, organizationId, user)) return json({ error: LOCKED_MESSAGE }, 402);
 
     const appOrigin = origin || "https://app.rewashclub.com";
     const rawToken = `${crypto.randomUUID()}${crypto.randomUUID().replaceAll("-", "")}`;
@@ -89,6 +91,16 @@ Deno.serve(async (req) => {
     const tokenExpiresAt = new Date(
       Date.now() + 30 * 24 * 60 * 60 * 1000,
     ).toISOString();
+    // Emailing needs Resend; check first so a send that can't happen doesn't
+    // replace the link the customer already has.
+    if (body.delivery !== "link" && !Deno.env.get("RESEND_API_KEY"))
+      return json({ error: "Email delivery is not configured." }, 503);
+    // The link the customer has now, put back if the email fails.
+    const { data: before } = await admin
+      .from("service_agreements")
+      .select("public_token_hash,public_token_expires_at")
+      .eq("id", agreement.id)
+      .maybeSingle();
     const { data: tokenSaved, error: tokenError } = await admin.rpc(
       "care_set_agreement_public_token",
       {
@@ -154,6 +166,13 @@ Deno.serve(async (req) => {
     if (!response.ok) {
       const providerMessage =
         result?.message || "Email provider rejected the message.";
+      // Nothing went out: the earlier link keeps working.
+      if (before?.public_token_hash)
+        await admin.rpc("care_set_agreement_public_token", {
+          p_agreement_id: agreement.id,
+          p_token_hash: before.public_token_hash,
+          p_expires_at: before.public_token_expires_at,
+        });
       await admin.from("service_agreement_events").insert({
         agreement_id: agreement.id,
         event_type: "email_failed",

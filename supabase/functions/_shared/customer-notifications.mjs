@@ -18,8 +18,9 @@ export const DEFAULT_REMINDER_HOUR = 8;
 export const reminderDayLabel = (days) =>
   days === 0 ? "Morning of the visit" : days === 1 ? "1 day before" : `${days} days before`;
 
-export const hourLabel = (hour) =>
-  `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"} ET`;
+/** zone: the company's short zone label ("ET", "CT"...). */
+export const hourLabel = (hour, zone = "ET") =>
+  `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"} ${zone}`;
 
 /** Fills in defaults for a stored settings row (or none). */
 export function customerSettings(row) {

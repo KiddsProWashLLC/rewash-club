@@ -92,6 +92,10 @@ test("splits a whole address in one cell", () => {
   assert.deepEqual(splitAddress("123 Main St, Springfield, IL 62701"), { line1: "123 Main St", city: "Springfield", state: "IL", zip: "62701" });
   assert.deepEqual(splitAddress("9 Oak Ave, Apt 2, Austin, Texas 78701, USA"), { line1: "9 Oak Ave, Apt 2", city: "Austin", state: "TX", zip: "78701" });
   assert.deepEqual(splitAddress("55 Elm Rd"), { line1: "55 Elm Rd", city: "", state: "", zip: "" });
+  // "Street, City ST ZIP" with no comma before the state.
+  assert.deepEqual(splitAddress("123 Main St, Dacula GA 30019"), { line1: "123 Main St", city: "Dacula", state: "GA", zip: "30019" });
+  assert.deepEqual(splitAddress("1 A St, New York New York 10001"), { line1: "1 A St", city: "New York", state: "NY", zip: "10001" });
+  assert.deepEqual(splitAddress("9 Elm St, Suite B"), { line1: "9 Elm St", city: "Suite B", state: "", zip: "" });
 });
 
 test("turns a row into a customer", () => {

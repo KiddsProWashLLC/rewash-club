@@ -1,4 +1,5 @@
 "use client";
+import { zoneLabel } from "./company-time.mjs";
 import {useEffect,useMemo,useState} from "react";
 import {supabase as db} from "./supabase";
 import {Icon} from "./theme/icons";
@@ -25,7 +26,7 @@ export default function OperationsAdmin({organizationId,showToast,programName="S
  const openConversation=async(id:string)=>{setSelectedMember(id);await db.from("messages").update({read_at:new Date().toISOString()}).eq("member_id",id).eq("sender_type","member").is("read_at",null);void load()};
  const send=async(e:React.FormEvent)=>{e.preventDefault();if(!active||!reply.trim())return;const body=reply.trim(),{error}=await db.from("messages").insert({member_id:active.member_id,organization_id:organizationId,sender_type:"staff",body});if(error)return showToast("Reply could not be sent.");await db.from("notifications").insert({member_id:active.member_id,title:`New message from your ${programName} team`,body,kind:"message",target_type:"message"});setReply("");showToast("Reply sent to the member portal.");void load()};
  const technicians=useMemo(()=>[...new Set([...visitTechs,...touches.map(t=>String(t.assigned_staff_name||"").trim()).filter(Boolean)])].sort(),[visitTechs,touches]);
- const when=(t:any)=>`${formatCareDateTime(t.scheduled_start,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${t.scheduled_end?` to ${formatCareDateTime(t.scheduled_end,{hour:"numeric",minute:"2-digit"})}`:""} ET`;
+ const when=(t:any)=>`${formatCareDateTime(t.scheduled_start,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${t.scheduled_end?` to ${formatCareDateTime(t.scheduled_end,{hour:"numeric",minute:"2-digit"})}`:""} ${zoneLabel()}`;
  const needsScheduling=touches.filter(t=>["received","reviewing","approved"].includes(t.status)&&!t.scheduled_start).length;
  const openTouches=touches.filter(t=>!["completed","declined"].includes(t.status));
  const unread=messages.filter(m=>m.sender_type==="member"&&!m.read_at).length;

@@ -1,4 +1,5 @@
 "use client";
+import { setCompanyTimeZone } from "../company-time.mjs";
 import "../admin-settings.css";
 import { useEffect, useRef, useState } from "react";
 import { initialAuthCallbackType, supabase } from "../supabase";
@@ -158,6 +159,21 @@ export default function AdminPage() {
     if (!session) brandLoadedFor.current = "";
     if (!session || session.user.app_metadata?.role !== "admin") return;
     if (brandLoadedFor.current === loginKey) return;
+    // The platform owner opened another company in a different tab. Every tab
+    // shares one login, so this tab now acts for that company too. Start this
+    // tab over so nothing on screen (an open form, a list) belongs to the old
+    // company while saves go to the new one.
+    const previousOrg = brandLoadedFor.current.split(":")[2] || "";
+    const nextOrg = String(session.user.app_metadata?.organization_id || "");
+    if (brandLoadedFor.current && previousOrg && nextOrg && previousOrg !== nextOrg) {
+      try {
+        sessionStorage.setItem("rewash:company-switched", "1");
+      } catch {
+        // only used for the notice after the reload
+      }
+      window.location.reload();
+      return;
+    }
     brandLoadedFor.current = loginKey;
     setBrandLoading(true);
     void (async () => {
@@ -201,6 +217,10 @@ export default function AdminPage() {
           .single(),
         "loading your company settings",
       );
+      // The company's time zone, before any screen shows a date. Before the
+      // time zone column exists this fails and Eastern stays.
+      const { data: zoneRow } = await supabase.from("organizations").select("time_zone").eq("id", organizationId).maybeSingle();
+      setCompanyTimeZone((zoneRow as { time_zone?: string } | null)?.time_zone);
       if (data) setBrand(data as TenantBrand);
       if (error)
         setError("Your company branding could not be loaded: " + error.message);
@@ -277,6 +297,16 @@ export default function AdminPage() {
     setToast(message);
     setTimeout(() => setToast(""), 2600);
   };
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("rewash:company-switched") !== "1") return;
+      sessionStorage.removeItem("rewash:company-switched");
+    } catch {
+      return;
+    }
+    setToast("You opened another company in a different tab, so this tab switched to it too.");
+    setTimeout(() => setToast(""), 6000);
+  }, []);
   // Where each screen was scrolled to, so going back lands where you left off.
   const scrollMemory = useRef<Record<string, number>>({});
   const subpage = useTopSubpage();

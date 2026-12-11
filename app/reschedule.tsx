@@ -1,4 +1,5 @@
 "use client";
+import { zoneLabel } from "./company-time.mjs";
 // One Reschedule panel for visits, touch-ups and one-time jobs, reachable from any admin
 // screen. A screen calls openReschedule({ kind, id }); the RescheduleHost
 // mounted once in the admin shell loads the item and shows the panel. After a
@@ -106,7 +107,7 @@ export async function saveScheduleChange(kind: ScheduleKind, row: any, next: Dat
   const lead = !next.scheduled_start
     ? "Taken off the calendar."
     : dateChanged
-      ? `Moved to ${formatCareDateTime(next.scheduled_start, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET.`
+      ? `Moved to ${formatCareDateTime(next.scheduled_start, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${zoneLabel()}.`
       : "Saved.";
   return { ok: true, message: `${lead} ${delivery}`.trim(), delivery };
 }
@@ -304,7 +305,7 @@ export function ReschedulePanel({ kind, row, organizationId, showToast, close, r
           </div>
         )}
         <div className="rs-now">
-          <span>Now: {row.scheduled_start ? `${formatCareDateTime(row.scheduled_start, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET` : "No date yet"}</span>
+          <span>Now: {row.scheduled_start ? `${formatCareDateTime(row.scheduled_start, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${zoneLabel()}` : "No date yet"}</span>
           {missed ? <StatusPill status="missed" label="Missed" tone="bad" /> : <StatusPill status={row.status} />}
         </div>
       </div>
@@ -368,11 +369,12 @@ export function RescheduleHost({ organizationId, showToast }: { organizationId: 
   );
 }
 
-// Rain day: moves several of one day's visits to another day in one go,
-// keeping each arrival time, and tells each member.
+// Rain day: moves several of one day's stops (plan visits, one-time jobs and
+// touch-ups) to another day in one go, keeping each arrival time, and tells
+// each customer.
 export function MoveDayDialog({ fromDay, visits, organizationId, showToast, close }: { fromDay: string; visits: any[]; organizationId: string; showToast: (s: string) => void; close: () => void }) {
   const today = dayKeyOf(new Date()),
-    movable = visits.filter((v) => !["completed", "cancelled", "in_progress"].includes(v.status)),
+    movable = visits.filter((v) => !["completed", "cancelled", "in_progress", "declined"].includes(v.status)),
     booked = useBookedDays(organizationId, today),
     [day, setDay] = useState(""),
     [picked, setPicked] = useState<string[]>(() => movable.map((v) => v.id)),
@@ -381,13 +383,14 @@ export function MoveDayDialog({ fromDay, visits, organizationId, showToast, clos
   const run = async () => {
     if (!day) return showToast("Pick the day to move them to.");
     const rows = movable.filter((v) => picked.includes(v.id));
-    if (!rows.length) return showToast("Pick at least one visit to move.");
+    if (!rows.length) return showToast("Pick at least one stop to move.");
     setSaving(true);
     let moved = 0,
       told = 0;
     const failed: string[] = [];
     for (const row of rows) {
-      const result = await saveScheduleChange("visit", row, moveToDay(row.scheduled_start, row.scheduled_end, day), notify);
+      const kind: ScheduleKind = row.kind === "job" ? "job" : row.kind === "touchup" ? "touchup" : "visit";
+      const result = await saveScheduleChange(kind, row, moveToDay(row.scheduled_start, row.scheduled_end, day), notify);
       if (!result.ok) failed.push(personName(row));
       else {
         moved++;
@@ -397,7 +400,7 @@ export function MoveDayDialog({ fromDay, visits, organizationId, showToast, clos
     setSaving(false);
     announceScheduleChange();
     showToast(
-      `Moved ${moved} visit${moved === 1 ? "" : "s"} to ${dayLabel(day)}.${notify ? ` ${told} member${told === 1 ? "" : "s"} texted or emailed.` : ""}${failed.length ? ` Could not move: ${failed.join(", ")}.` : ""}`,
+      `Moved ${moved} stop${moved === 1 ? "" : "s"} to ${dayLabel(day)}.${notify ? ` ${told} customer${told === 1 ? "" : "s"} texted or emailed.` : ""}${failed.length ? ` Could not move: ${failed.join(", ")}.` : ""}`,
     );
     if (!failed.length) close();
   };
@@ -406,13 +409,13 @@ export function MoveDayDialog({ fromDay, visits, organizationId, showToast, clos
       <div className="ds-drawer-body">
         <div className="ds-drawer-head">
           <h2>Move this day</h2>
-          <p>Rain or a crew out? Move the visits on {dayLabel(fromDay, "long")} to another day. Each keeps its arrival time.</p>
+          <p>Rain or a crew out? Move the visits, jobs and touch-ups on {dayLabel(fromDay, "long")} to another day. Each keeps its arrival time.</p>
         </div>
         {!movable.length ? (
           <div className="ds-empty-state">Nothing left to move on this day.</div>
         ) : (
           <>
-            <h3 className="rs-h">Visits to move</h3>
+            <h3 className="rs-h">Stops to move</h3>
             <div className="rs-checks">
               {movable.map((v) => (
                 <label key={v.id} className="rs-check">

@@ -1,18 +1,18 @@
+import { companyTimeZone, zoneLabel } from "./company-time.mjs";
 // Member-facing wording for changes staff make to a member's service. The
 // same title and body go to the portal, the text message and the email.
-// Pure functions (no imports) so tests can load this file directly.
+// Pure functions (only plain .mjs imports) so tests can load this file directly.
 
-const TZ = "America/New_York";
 
 export function careWhen(value?: string | null) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return `${date.toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })} ET`;
+  return `${date.toLocaleString("en-US", { timeZone: companyTimeZone(), weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })} ${zoneLabel()}`;
 }
 const careTime = (value?: string | null) =>
   value
-    ? new Date(value).toLocaleString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" })
+    ? new Date(value).toLocaleString("en-US", { timeZone: companyTimeZone(), hour: "numeric", minute: "2-digit" })
     : "";
 
 export type MemberChange = { title: string; body: string };

@@ -250,7 +250,9 @@ function PlanEditor({
     set({ services: plan.services.map((s, j) => (j === i ? { ...s, ...changes } : s)) });
   const toggleVisit = (i: number, v: number) => {
     const current = serviceVisits(plan.services[i], n);
-    const next = current.includes(v) ? current.filter((x) => x !== v) : [...current, v].sort();
+    const next = current.includes(v) ? current.filter((x) => x !== v) : [...current, v].sort((a, b) => a - b);
+    // A service is on at least one visit (none ticked used to flip back to every visit).
+    if (!next.length) return;
     setService(i, { visits: next.length === n ? [] : next });
   };
   const setVisits = (value: number) => {
@@ -258,7 +260,12 @@ function PlanEditor({
     set({
       visits_per_year: v,
       seasons: defaultSeasons(v),
-      services: plan.services.map((s) => ({ ...s, visits: s.visits.filter((x) => x <= v) })),
+      // Fewer visits: a service only on visits that are gone moves to the last
+      // visit instead of quietly becoming "every visit".
+      services: plan.services.map((s) => {
+        const kept = s.visits.filter((x) => x <= v);
+        return { ...s, visits: s.visits.length && !kept.length ? (v > 1 ? [v] : []) : kept.length === v ? [] : kept };
+      }),
     });
   };
   const toggleSeason = (q: number) =>
@@ -315,12 +322,12 @@ function PlanEditor({
               When
               <select value={plan.timing} onChange={(e) => set({ timing: e.target.value as ServicePlan["timing"] })}>
                 <option value="spread">Spread evenly from the start date</option>
-                <option value="seasons">Same seasons every year</option>
+                <option value="seasons">Same months every year</option>
               </select>
             </label>
           </div>
           {plan.timing === "seasons" ? (
-            <div className="plan-seasons" role="group" aria-label="Seasons">
+            <div className="plan-seasons" role="group" aria-label="Months of the year">
               {[1, 2, 3, 4].map((q) => (
                 <label className="ds-check" key={q}>
                   <input type="checkbox" checked={plan.seasons.includes(q)} onChange={() => toggleSeason(q)} />
@@ -341,7 +348,11 @@ function PlanEditor({
                   Visit {i + 1} name <small>Optional</small>
                   <input
                     value={plan.visit_names[i] || ""}
-                    placeholder={["Spring wash", "Fall wash", "Summer visit", "Winter visit"][i]}
+                    placeholder={
+                      plan.timing === "seasons"
+                        ? ({ 1: "Winter visit", 2: "Spring wash", 3: "Summer visit", 4: "Fall wash" } as Record<number, string>)[[...plan.seasons].sort((a, b) => a - b)[i]] || `Visit ${i + 1}`
+                        : `Visit ${i + 1}`
+                    }
                     onChange={(e) => {
                       const names = [...plan.visit_names];
                       names[i] = e.target.value;
