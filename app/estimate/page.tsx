@@ -434,6 +434,7 @@ export default function PublicEstimate() {
                         )}
                       </b>
                       . Pay after the work is done.
+                      {Number(data.card_fee_percent) > 0 && ` Paying by card adds a ${Number(data.card_fee_percent)}% card processing fee; cash or check has no fee.`}
                     </>
                   )}
                 </p>

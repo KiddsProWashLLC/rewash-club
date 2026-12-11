@@ -452,7 +452,7 @@ export async function deliverInvoice(admin: Admin, invoice: any, org: any, membe
 export async function recordInvoicePayment(
   admin: Admin,
   invoice: any,
-  p: { cents: number; method: "card" | "cash" | "check" | "other"; stripeAccountId?: string | null; checkoutSessionId?: string | null; paymentIntentId?: string | null; note?: string | null; receiptUrl?: string | null },
+  p: { cents: number; feeCents?: number; method: "card" | "cash" | "check" | "other"; stripeAccountId?: string | null; checkoutSessionId?: string | null; paymentIntentId?: string | null; note?: string | null; receiptUrl?: string | null },
 ) {
   const key = p.paymentIntentId || p.checkoutSessionId || null;
   if (key) {
@@ -472,7 +472,8 @@ export async function recordInvoicePayment(
     method: p.method,
     amount: p.cents / 100,
     status: "paid",
-    description: `Invoice #${invoice.number}${p.note ? ` · ${p.note}` : ""}`,
+    // amount is everything collected; a card fee is on top of the invoice.
+    description: `Invoice #${invoice.number}${p.feeCents ? ` · includes ${formatMoney(p.feeCents)} card fee` : ""}${p.note ? ` · ${p.note}` : ""}`,
     hosted_invoice_url: p.receiptUrl || null,
     paid_at: now,
   });
@@ -480,7 +481,8 @@ export async function recordInvoicePayment(
     if (payError.code === "23505") return { duplicate: true };
     throw new Error(`The payment could not be saved: ${payError.message}`);
   }
-  const paid = toCents(invoice.amount_paid) + p.cents;
+  // Only the invoice part counts toward what the invoice owes, not the card fee.
+  const paid = toCents(invoice.amount_paid) + Math.max(0, p.cents - (p.feeCents || 0));
   const full = paid >= toCents(invoice.total);
   const { error } = await admin
     .from("invoices")
@@ -508,8 +510,10 @@ export async function completeInvoiceCheckout(admin: Admin, accountId: string, s
     .maybeSingle();
   if (account?.organization_id !== invoice.organization_id) return { skipped: "other_company" };
   const cents = Number(session.amount_total || 0);
+  const feeCents = Math.min(cents, Math.max(0, Math.round(Number(session.metadata?.rewash_card_fee_cents || 0))));
   const result = await recordInvoicePayment(admin, invoice, {
     cents,
+    feeCents,
     method: "card",
     stripeAccountId: accountId,
     checkoutSessionId: session.id,

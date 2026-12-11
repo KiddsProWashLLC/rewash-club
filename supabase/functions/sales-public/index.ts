@@ -11,7 +11,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { fail, platformFeePercent, readyPaymentAccount, stripeClient, stripeConfigured } from "../_shared/stripe.ts";
-import { balanceCents } from "../_shared/sales-math.mjs";
+import { balanceCents, cardFeeCents, cardFeePercent, invoiceCardFeePercent, isOneTimeCustomer } from "../_shared/sales-math.mjs";
 import {
   appOrigin,
   approveEstimate,
@@ -32,6 +32,19 @@ const publicOrg = (o: any) => ({
   accent_color: o.accent_color,
   support_email: o.support_email,
 });
+
+/** The company's card fee settings and whether this person is a one-time customer. */
+async function cardFeeContext(admin: any, orgId: string, memberId: string) {
+  // select("*") so a company without the card-fee database update just gets no fee.
+  const [{ data: settings }, { data: person }, { data: plans }] = await Promise.all([
+    admin.from("organization_sales_settings").select("*").eq("organization_id", orgId).maybeSingle(),
+    admin.from("members").select("*").eq("id", memberId).maybeSingle(),
+    admin.from("service_agreements").select("id").eq("member_id", memberId).eq("status", "accepted").limit(1),
+  ]);
+  // Someone who signed a plan is a member, even if they started as a one-time customer.
+  const onPlan = Array.isArray(plans) && plans.length > 0;
+  return { settings, person: onPlan ? { ...(person || {}), customer_type: "member" } : person };
+}
 
 /**
  * True when the person opening the link is signed in as this company's staff
@@ -107,8 +120,11 @@ Deno.serve(async (req) => {
           await notify(admin, org.id, "estimate_viewed", `${personName(member)} opened estimate #${estimate.number}`, null, "Estimates", member.id, `estimate_viewed:${estimate.id}`);
           estimate.status = "viewed";
         }
+        const feeCtx = await cardFeeContext(admin, org.id, member.id);
         return json({
           organization: publicOrg(org),
+          // One-time work paid by card adds this percent; plans never do.
+          card_fee_percent: isOneTimeCustomer(feeCtx.person) ? cardFeePercent(feeCtx.settings) : 0,
           customer: {
             first_name: member.first_name,
             last_name: member.last_name,
@@ -194,6 +210,8 @@ Deno.serve(async (req) => {
       const org = invoice.organizations,
         member = invoice.members;
       const account = stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
+      const feeCtx = await cardFeeContext(admin, org.id, member.id);
+      const feePercent = invoiceCardFeePercent(feeCtx.settings, invoice, feeCtx.person);
 
       if (action === "invoice") {
         if (invoice.status === "sent" && !(await isStaffViewer(admin, req, org.id))) {
@@ -222,6 +240,8 @@ Deno.serve(async (req) => {
             paid_method: invoice.paid_method,
           },
           can_pay_by_card: Boolean(account?.charges_enabled),
+          card_fee_percent: feePercent,
+          card_fee: cardFeeCents(balanceCents(invoice), feePercent) / 100,
         });
       }
 
@@ -233,6 +253,7 @@ Deno.serve(async (req) => {
         if (owed <= 0) return fail("Nothing is owed on this invoice.", 409);
         const back = `${appOrigin(org, String(body.origin || ""))}/invoice?token=${encodeURIComponent(token)}`;
         const fee = platformFeePercent();
+        const cardFee = cardFeeCents(owed, feePercent);
         const session = await stripeClient().checkout.sessions.create(
           {
             mode: "payment",
@@ -247,13 +268,25 @@ Deno.serve(async (req) => {
                   product_data: { name: `${org.name}: invoice #${invoice.number}`, description: String(invoice.title || "").slice(0, 300) || undefined },
                 },
               },
+              ...(cardFee
+                ? [
+                    {
+                      quantity: 1,
+                      price_data: {
+                        currency: "usd",
+                        unit_amount: cardFee,
+                        product_data: { name: `Card processing fee (${feePercent}%)`, description: "Pay by cash or check to skip this fee." },
+                      },
+                    },
+                  ]
+                : []),
             ],
             payment_intent_data: {
               description: `${org.name} invoice #${invoice.number}`,
-              metadata: { rewash_invoice_id: invoice.id },
+              metadata: { rewash_invoice_id: invoice.id, rewash_card_fee_cents: String(cardFee) },
               ...(fee ? { application_fee_amount: Math.round((owed * fee) / 100) } : {}),
             },
-            metadata: { rewash_invoice_id: invoice.id, organization_id: org.id },
+            metadata: { rewash_invoice_id: invoice.id, organization_id: org.id, rewash_card_fee_cents: String(cardFee) },
             success_url: `${back}&payment=done&session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: `${back}&payment=cancelled`,
           },
