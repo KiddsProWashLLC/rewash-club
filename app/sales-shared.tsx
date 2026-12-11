@@ -18,6 +18,8 @@ import {
   type Unit,
 } from "../supabase/functions/_shared/sales-math.mjs";
 import type { CatalogService } from "./service-library";
+import { useMeasurements } from "./property-measure";
+import { colorFor, measurementValue, quantityFor } from "./measure-math";
 import "./sales.css";
 
 export const salesCall = <T = any,>(body: Record<string, unknown>) => callFunction<T>("sales-send", body);
@@ -363,6 +365,8 @@ export function ItemsEditor({
 }) {
   const update = (id: string, changes: Partial<EstimateItem>) => onChange(items.map((i) => (i.id === id ? { ...i, ...changes } : i)));
   const remove = (id: string) => onChange(items.filter((i) => i.id !== id));
+  // The customer's satellite measurements (estimate editor only).
+  const measurements = useMeasurements();
   const add = (catalogId: string) => {
     const from = catalog.find((c) => c.id === catalogId);
     onChange([...items, newItem(from, mode === "plan")]);
@@ -432,6 +436,27 @@ export function ItemsEditor({
                 <Icon name="close" size={16} />
               </button>
             </div>
+            {(unit === "sqft" || unit === "linear_ft") && measurements.some((m) => quantityFor(unit, m)) && (
+              <div className="pm-use">
+                <span>Use measurement:</span>
+                {measurements.map((m, i) => {
+                  const q = quantityFor(unit, m);
+                  if (!q) return null;
+                  return (
+                    <button
+                      type="button"
+                      key={m.id}
+                      className={Number(item.quantity) === q ? "active" : ""}
+                      onClick={() => update(item.id, { quantity: q })}
+                      title={unit === "linear_ft" && m.kind === "area" ? `${m.label} edge` : m.label}
+                    >
+                      <span className="pm-dot" style={{ background: colorFor(i) }} />
+                      {m.label} {unit === "linear_ft" && m.kind === "area" ? `edge ${q.toLocaleString("en-US")} ft` : measurementValue(m)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="sales-item-flags">
               {Number(item.minimum || 0) > 0 && <span className="ds-note">Minimum {money(item.minimum)}</span>}
               {mode !== "plan" && (

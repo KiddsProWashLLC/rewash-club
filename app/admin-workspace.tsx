@@ -8,6 +8,7 @@ import TouchupAdminCard from "./touchup-admin-card";
 import RewardsAdmin from "./rewards-admin";
 import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
+import { HouseMeasureCard } from "./property-measure";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 import { pickPhotoVisit, planQuarter } from "./plan-helpers";
@@ -1083,6 +1084,13 @@ function MemberWorkspace({
                 </dl>
               </Card>
             </div>
+            {property?.id && (
+              <Card title="House and measurements" meta="Tap the photo to measure on satellite">
+                <div className="ds-card-body">
+                  <HouseMeasureCard organizationId={organizationId} propertyId={property.id} showToast={showToast} />
+                </div>
+              </Card>
+            )}
             <section className="ds-card ds-danger-card">
               <div className="ds-item">
                 <div className="ds-item-body">
