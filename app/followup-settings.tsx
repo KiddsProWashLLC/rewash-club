@@ -208,7 +208,7 @@ export function FollowupSettingsCard({ organizationId, showToast }: { organizati
             {hourLabel(clean.send_hour)}). To skip one, open it and tap Stop follow-ups.
           </p>
         )}
-        <div className="ds-form-actions">
+        <div className="ds-form-actions st-savebar">
           <button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>
             {saving ? "Saving…" : "Save follow-ups"}
           </button>

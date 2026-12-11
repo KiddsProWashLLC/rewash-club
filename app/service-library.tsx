@@ -47,7 +47,10 @@ const missingColumn = (e: any) => Boolean(e && /column|schema cache/i.test(e.mes
 const SQL_NOTE =
   "Pricing units, minimums and tax need the one-time jobs database update (supabase/migrations/20261216100000_estimates_jobs_invoices.sql). Until it's run, only the name, description and flat price are saved.";
 
-export default function ServiceLibrary({ organizationId, showToast, onChange }: { organizationId: string; showToast: (s: string) => void; onChange: (rows: CatalogService[]) => void }) {
+/** Which part of the price book setup to show: each is its own settings page. Leave out to show all of it. */
+export type PriceBookPart = "services" | "plan-prices" | "measuring" | "sales" | "followups";
+export default function ServiceLibrary({ organizationId, showToast, onChange, part }: { organizationId: string; showToast: (s: string) => void; onChange: (rows: CatalogService[]) => void; part?: PriceBookPart }) {
+  const shows = (p: PriceBookPart) => !part || part === p;
   const [rows, setRows] = useState<CatalogService[]>([]),
     [form, setForm] = useState({ ...blank }),
     [saving, setSaving] = useState(false),
@@ -156,7 +159,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
   const priceText = (r: CatalogService) => servicePriceText(r) || "No price";
   return (
     <div className="sales-settings">
-      <div className="ds-grid-2 ds-library">
+      {shows("services") && <div className="ds-grid-2 ds-library">
         <section className="ds-card">
           <div className="ds-card-head">
             <h2>Your services</h2>
@@ -338,11 +341,11 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
             </div>
           </div>
         </section>
-      </div>
-      <PlanSizePricing organizationId={organizationId} showToast={showToast} services={rows.map((r) => r.name)} />
-      <MeasureTypesSettings organizationId={organizationId} showToast={showToast} services={rows.filter((r) => r.active !== false)} />
-      <SalesDefaults organizationId={organizationId} showToast={showToast} />
-      <FollowupSettingsCard organizationId={organizationId} showToast={showToast} />
+      </div>}
+      {shows("plan-prices") && <PlanSizePricing organizationId={organizationId} showToast={showToast} services={rows.map((r) => r.name)} />}
+      {shows("measuring") && <MeasureTypesSettings organizationId={organizationId} showToast={showToast} services={rows.filter((r) => r.active !== false)} />}
+      {shows("sales") && <SalesDefaults organizationId={organizationId} showToast={showToast} />}
+      {shows("followups") && <FollowupSettingsCard organizationId={organizationId} showToast={showToast} />}
     </div>
   );
 }
@@ -539,7 +542,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
             <small>Shown at the bottom of each invoice. You can change them on any one invoice.</small>
           </label>
         </div>
-        <div className="ds-form-actions">
+        <div className="ds-form-actions st-savebar">
           <button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>
             {saving ? "Saving…" : "Save settings"}
           </button>
@@ -752,7 +755,7 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
             )}
           </div>
         </div>
-        <div className="ds-form-actions">
+        <div className="ds-form-actions st-savebar">
           <button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>
             {saving ? "Saving…" : "Save plan prices"}
           </button>
@@ -847,7 +850,8 @@ function MeasureTypesSettings({ organizationId, showToast, services }: { organiz
           <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => setRows(DEFAULT_MEASURE_TYPES)}>
             Reset to the built-in list
           </button>
-          <span className="sales-spacer" />
+        </div>
+        <div className="ds-form-actions st-savebar">
           <button type="button" className="ds-btn ds-btn-primary" disabled={saving} onClick={() => save()}>
             {saving ? "Saving…" : "Save measuring list"}
           </button>

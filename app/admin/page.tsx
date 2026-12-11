@@ -27,7 +27,7 @@ import ScheduleAdmin from "../schedule-admin";
 import TodayOperations from "../today-operations";
 import BusinessInbox from "../business-inbox";
 import CommunicationsSettings from "../communications-settings";
-import ServiceLibrary from "../service-library";
+import ServiceLibrary, { type PriceBookPart } from "../service-library";
 import NotificationSettings from "../notification-settings";
 import CustomerNotificationSettings from "../customer-notification-settings";
 import PaymentSettings from "../payment-settings";
@@ -50,6 +50,8 @@ import "../theme/design-system.css";
 import "../theme/auth.css";
 import "../theme/phone.css";
 import "../theme/touch.css";
+import "../theme/settings.css";
+import { SETTINGS_ROUTES, SettingsFrame, SettingsHome, isSavedToast, settingsLabel } from "../settings-shell";
 import { PageHead } from "../theme/ui";
 import FeatureSettings from "../feature-settings";
 import {
@@ -68,25 +70,20 @@ import { CustomerFieldSettings } from "../customer-profile";
 // whether the company sells service plans, one-time jobs or both.
 const NAV = NAV_ITEMS;
 
-const SETTINGS_SECTIONS = new Set([
-    "Settings",
-    "Workspace",
-    "Menu",
-    "Templates",
-    "Price Book",
-    "Communications",
-    "Team",
-    "Notifications",
-    "Customer alerts",
-    "Customer fields",
-    "Payments",
-    "Billing",
-  ]),
+const SETTINGS_SECTIONS = new Set(SETTINGS_ROUTES),
   ADMIN_SECTIONS = new Set([
     ...NAV.map(({ route }) => route),
     ...SETTINGS_SECTIONS,
   ]),
   ADMIN_PAGE_KEY = "rewash:admin-page";
+// The old one long Price book page is now five settings pages.
+const PRICE_BOOK_PARTS: Record<string, PriceBookPart> = {
+  "Price Book": "services",
+  "Plan Pricing": "plan-prices",
+  Measuring: "measuring",
+  "Sales Defaults": "sales",
+  "Follow-ups": "followups",
+};
 
 
 // Each screen gets its own address (#members, #price-book …) so the phone's
@@ -294,7 +291,10 @@ export default function AdminPage() {
     if (resetError) setError(resetError.message);
     else setSent(true);
   };
+  // A "saved" toast while on a settings page hides that page's save bar.
+  const [settingsSaved, setSettingsSaved] = useState(0);
   const showToast = (message: string) => {
+    if (isSavedToast(message)) setSettingsSaved((n) => n + 1);
     setToast(message);
     setTimeout(() => setToast(""), 2600);
   };
@@ -390,7 +390,7 @@ export default function AdminPage() {
   };
   const backTo = history.at(-1) || "Dashboard";
   const backLabel =
-    backTo === "Dashboard" ? "Home" : NAV.find(({ route }) => route === backTo)?.label || backTo;
+    backTo === "Dashboard" ? "Home" : NAV.find(({ route }) => route === backTo)?.label || settingsLabel(backTo) || backTo;
   const goBack = () => {
     setMenu(false);
     // Use the real history so the browser's own back and ours stay in step.
@@ -471,7 +471,7 @@ export default function AdminPage() {
     ) : (
       <Loading brand={brand} />
     );
-  const settingsPage = section === "Settings" ? "Workspace" : section;
+  const settingsPage = section;
   const settingsContent =
     settingsPage === "Menu" ? (
       <FeatureSettings
@@ -488,12 +488,16 @@ export default function AdminPage() {
         programName={brand.program_name}
         showToast={showToast}
       />
-    ) : settingsPage === "Price Book" ? (
+    ) : PRICE_BOOK_PARTS[settingsPage] ? (
       <ServiceLibrary
+        key={settingsPage}
         organizationId={brand.id}
         showToast={showToast}
         onChange={() => {}}
+        part={PRICE_BOOK_PARTS[settingsPage]}
       />
+    ) : settingsPage === "Login" ? (
+      <WorkspaceSettings organizationId={brand.id} showToast={showToast} part="login" />
     ) : settingsPage === "Team" ? (
       <TeamSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Notifications" ? (
@@ -524,42 +528,21 @@ export default function AdminPage() {
         organizationId={brand.id}
         showToast={showToast}
         onBrandChange={setBrand}
+        part="brand"
       />
     );
-  const settings = (
-    <section className="ds-page admin-settings">
-      <PageHead
-        title="Settings"
-        subtitle="Your company, brand, services, templates, messaging, team, payments and billing."
-      />
-      <div className="ds-tabs" role="tablist" aria-label="Settings sections">
-        {[
-          ["Workspace", "Company & brand"],
-          ["Menu", "What you sell"],
-          ...(features.plans ? [["Templates", "Service templates"]] : []),
-          ["Price Book", "Price book"],
-          ["Customer fields", "Customers"],
-          ["Communications", "Messaging"],
-          ["Team", "Team"],
-          ["Notifications", "Team alerts"],
-          ["Customer alerts", "Customer alerts"],
-          ["Payments", "Payments"],
-          ["Billing", "Billing"],
-        ].map(([route, label]) => (
-          <button
-            key={route}
-            role="tab"
-            aria-selected={settingsPage === route}
-            className={settingsPage === route ? "active" : ""}
-            onClick={() => go(route)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {settingsContent}
-    </section>
-  );
+  const openSetting = (route: string, find?: string) => {
+    if (find) sessionStorage.setItem("rewash:settings-find", find);
+    go(route);
+  };
+  const settings =
+    settingsPage === "Settings" ? (
+      <SettingsHome features={features} go={openSetting} />
+    ) : (
+      <SettingsFrame page={settingsPage} features={features} go={openSetting} savedTick={settingsSaved}>
+        {settingsContent}
+      </SettingsFrame>
+    );
   // Unpaid or trial over: the admin can only reach Billing. The platform owner
   // can still open the workspace to help.
   const locked = Boolean(crm?.access.locked && !crm.platform_owner);
@@ -810,7 +793,7 @@ export default function AdminPage() {
             ) : (
               <div className="ds-brand-mark">{initials(brand.name)}</div>
             )}
-            <strong>{NAV.find(({ route }) => route === section)?.label || section}</strong>
+            <strong>{NAV.find(({ route }) => route === section)?.label || settingsLabel(section) || section}</strong>
           </div>
           {section !== "Dashboard" && (
             <button className="ds-back" onClick={goBack}>

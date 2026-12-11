@@ -198,7 +198,7 @@ export default function TemplateSettings({
         </div>
       </div>
       {error && <div className="ds-alert-bad">{error}</div>}
-      <div className="ds-card ds-card-foot ds-health-save ds-sticky-save">
+      <div className="ds-card ds-card-foot ds-health-save st-savebar">
         <span className="ds-note">Applies to new visits and draft agreements. Existing checklists stay as they are.</span>
         <button className="ds-btn ds-btn-primary" disabled={saving}>{saving ? "Saving…" : "Save template"}</button>
       </div>
