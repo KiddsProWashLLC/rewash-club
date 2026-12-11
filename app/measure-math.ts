@@ -2,6 +2,7 @@
 // Google): areas and lengths are worked out here from the traced corners, so
 // they're the same on every device and easy to test.
 
+import { servicePricing } from "../supabase/functions/_shared/sales-math.mjs";
 export type LatLng = [number, number];
 export type MeasureKind = "area" | "line";
 export type Measurement = {
@@ -185,7 +186,16 @@ export function measureTypesFrom(raw: unknown): MeasureType[] {
 
 export const typesFor = (types: MeasureType[], kind: MeasureKind) => types.filter((t) => t.kind === kind).map((t) => t.name);
 
-type PriceService = { id: string; name: string; unit?: string | null; base_price_cents?: number | null; minimum_cents?: number | null; active?: boolean | null };
+type PriceService = {
+  id: string;
+  name: string;
+  unit?: string | null;
+  base_price_cents?: number | null;
+  minimum_cents?: number | null;
+  measured_price_cents?: number | null;
+  measured_unit?: string | null;
+  active?: boolean | null;
+};
 
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2);
 const singular = (w: string) => (w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
@@ -197,26 +207,34 @@ export function namesMatch(measureName: string, serviceName: string) {
   return m.length > 0 && m.every((w) => s.has(w));
 }
 
+/** A service's per sq ft (or per linear ft) rate in cents, 0 when it has none for that unit. */
+export function measuredRate(service: PriceService, unit: "sqft" | "linear_ft") {
+  const p = servicePricing(service);
+  return p.rateUnit === unit ? p.rateCents : 0;
+}
+
 export type Suggestion = { service: PriceService; quantity: number; cents: number; minimumApplied: boolean };
 
 /**
  * Suggested prices for one measurement: price book services priced per sq ft
  * (areas) or per linear ft (lines), linked in the company's list or matched by
- * name. Flat-priced services never get a suggestion.
+ * name. Services with only a flat price never get a suggestion; a service with
+ * a flat price AND a rate does (measured jobs use the rate).
  */
 export function suggestionsFor(m: Pick<Measurement, "label" | "kind" | "square_feet" | "linear_feet">, types: MeasureType[], catalog: PriceService[]): Suggestion[] {
   const unit = m.kind === "area" ? "sqft" : "linear_ft";
   const qty = quantityFor(unit, m);
   if (!qty) return [];
-  const priced = catalog.filter((s) => s.active !== false && s.unit === unit && Number(s.base_price_cents) > 0);
+  const priced = catalog.filter((s) => s.active !== false && measuredRate(s, unit) > 0);
   const type = types.find((t) => t.kind === m.kind && t.name.toLowerCase() === String(m.label || "").trim().toLowerCase());
   let picked: PriceService[];
   if (type?.service_id === "none") picked = [];
   else if (type?.service_id) picked = priced.filter((s) => s.id === type.service_id);
   else picked = priced.filter((s) => namesMatch(m.label, s.name));
   return picked.map((service) => {
-    const raw = Math.round(qty * Number(service.base_price_cents || 0));
-    const min = Math.round(Number(service.minimum_cents || 0));
+    const p = servicePricing(service);
+    const raw = Math.round(qty * p.rateCents);
+    const min = p.minimumCents;
     return { service, quantity: qty, cents: Math.max(raw, min), minimumApplied: min > raw };
   });
 }

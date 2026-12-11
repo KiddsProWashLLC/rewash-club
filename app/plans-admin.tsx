@@ -20,7 +20,7 @@ import {
   serviceVisits,
   type ServicePlan,
 } from "./service-plans";
-import { DEFAULT_SIZE_TIERS, cleanTiers, tierLabel } from "../supabase/functions/_shared/sales-math.mjs";
+import { DEFAULT_SIZE_TIERS, cleanTiers, servicePricing, tierLabel } from "../supabase/functions/_shared/sales-math.mjs";
 import { useCatalog, useSalesSettings } from "./sales-shared";
 
 const money = (n: number) =>
@@ -239,7 +239,8 @@ function PlanEditor({
   /** One-time price of a service from the price book, or blank. */
   const bookPrice = (name: string) => {
     const hit = catalog.find((c: any) => String(c.name || "").trim().toLowerCase() === name.trim().toLowerCase());
-    return hit && Number(hit.base_price_cents) > 0 ? Number(hit.base_price_cents) / 100 : "";
+    const flat = hit ? servicePricing(hit).flatCents : 0;
+    return flat > 0 ? flat / 100 : "";
   };
   const withBookPrices = (services: ServicePlan["services"]) =>
     services.map((x) => (x.price === undefined || x.price === null || x.price === "" ? { ...x, price: bookPrice(x.name) } : x));

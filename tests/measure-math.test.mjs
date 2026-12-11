@@ -113,3 +113,21 @@ test("suggested prices from the price book", () => {
   assert.equal(suggestionsFor(drive, types, book)[0].service.id, "d");
   assert.deepEqual(suggestionsFor({ ...drive, label: "Patio" }, types, book), []);
 });
+
+import { servicePricing, servicePriceText } from "../supabase/functions/_shared/sales-math.mjs";
+
+test("one service with a flat price, a size price and a minimum", () => {
+  const both = { id: "d", name: "Driveway cleaning", unit: "flat", base_price_cents: 30000, measured_price_cents: 25, measured_unit: "sqft", minimum_cents: 20000 };
+  assert.deepEqual(servicePricing(both), { flatCents: 30000, flatUnit: "flat", rateCents: 25, rateUnit: "sqft", minimumCents: 20000 });
+  assert.equal(servicePriceText(both), "$300.00 or $0.25 / sq ft");
+  // Older rows: the rate lived in base_price_cents with unit sqft.
+  assert.deepEqual(servicePricing({ unit: "sqft", base_price_cents: 25 }), { flatCents: 0, flatUnit: "flat", rateCents: 25, rateUnit: "sqft", minimumCents: 0 });
+  assert.deepEqual(servicePricing({ unit: "each", base_price_cents: 800 }), { flatCents: 800, flatUnit: "each", rateCents: 0, rateUnit: null, minimumCents: 0 });
+  assert.equal(servicePriceText({ unit: "flat", base_price_cents: 0 }), "");
+  // Measured: size x rate (1,660 x $0.25 = $415), minimum still applies.
+  const m = { label: "Driveway", kind: "area", square_feet: 1660 };
+  assert.equal(suggestionsFor(m, [], [both])[0].cents, 41500);
+  assert.equal(suggestionsFor({ ...m, square_feet: 400 }, [], [both])[0].cents, 20000);
+  // Flat only: no size suggestion.
+  assert.equal(suggestionsFor(m, [], [{ ...both, measured_price_cents: null, measured_unit: null }]).length, 0);
+});

@@ -6,8 +6,8 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
-import { cleanTiers, DEFAULT_PLAN_SERVICES, DEFAULT_SIZE_TIERS, formatMoney, withDefaultValues, MAX_TIMES_PER_YEAR, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
-import { DEFAULT_MEASURE_TYPES, measureTypesFrom, namesMatch, type MeasureKind, type MeasureType } from "./measure-math";
+import { cleanTiers, DEFAULT_PLAN_SERVICES, DEFAULT_SIZE_TIERS, formatMoney, withDefaultValues, MAX_TIMES_PER_YEAR, servicePricing, servicePriceText, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
+import { DEFAULT_MEASURE_TYPES, measuredRate, measureTypesFrom, namesMatch, type MeasureKind, type MeasureType } from "./measure-math";
 import "./sales.css";
 
 export type CatalogService = {
@@ -19,11 +19,29 @@ export type CatalogService = {
   category?: string | null;
   unit?: Unit;
   minimum_cents?: number;
+  /** Optional per sq ft / per linear ft rate next to the flat price (SQL 20261225100000). */
+  measured_price_cents?: number | null;
+  measured_unit?: "sqft" | "linear_ft" | null;
   taxable?: boolean;
   sort_order?: number;
 };
 
-const blank = { id: "", name: "", description: "", price: "", category: "", unit: "flat" as Unit, minimum: "", taxable: false, active: true };
+type SizeUnit = "sqft" | "linear_ft";
+const blank = {
+  id: "",
+  name: "",
+  description: "",
+  price: "",
+  category: "",
+  unit: "flat" as Unit,
+  rate: "",
+  rateUnit: "sqft" as SizeUnit,
+  minimum: "",
+  taxable: false,
+  active: true,
+};
+const FLAT_UNITS: Unit[] = ["flat", "each", "hour"];
+const MEASURED_SQL = "supabase/migrations/20261225100000_service_measured_price.sql";
 const missingColumn = (e: any) => Boolean(e && /column|schema cache/i.test(e.message || ""));
 const SQL_NOTE =
   "Pricing units, minimums and tax need the one-time jobs database update (supabase/migrations/20261216100000_estimates_jobs_invoices.sql). Until it's run, only the name, description and flat price are saved.";
@@ -53,16 +71,25 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
   const save = async () => {
     if (!form.name.trim()) return;
     setSaving(true);
+    // Any mix of flat price, size rate and minimum (or none). A rate on its own is
+    // saved the original way (unit sq ft / linear ft), so it works before the SQL update.
+    const flat = Math.round((Number(form.price) || 0) * 100),
+      rate = Math.round((Number(form.rate) || 0) * 100);
+    const rateOnly = rate > 0 && flat === 0;
+    const before = rows.find((r) => r.id === form.id);
+    const both = rate > 0 && flat > 0;
+    const measured = both || before?.measured_unit ? { measured_price_cents: both ? rate : null, measured_unit: both ? form.rateUnit : null } : {};
     const basic = {
       organization_id: organizationId,
       name: form.name.trim(),
       description: form.description.trim() || null,
-      base_price_cents: Math.round((Number(form.price) || 0) * 100),
+      base_price_cents: rateOnly ? rate : flat,
     };
     const full = {
       ...basic,
+      ...measured,
       category: form.category.trim() || null,
-      unit: form.unit,
+      unit: rateOnly ? form.rateUnit : FLAT_UNITS.includes(form.unit) ? form.unit : "flat",
       minimum_cents: Math.round((Number(form.minimum) || 0) * 100),
       taxable: form.taxable,
       active: form.active,
@@ -71,6 +98,10 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
     let { error } = form.id
       ? await db.from("organization_service_catalog").update(full).eq("id", form.id)
       : await db.from("organization_service_catalog").insert(full);
+    if (error && /measured_/.test(error.message || "")) {
+      setSaving(false);
+      return showToast(`A flat price and a per ${form.rateUnit === "sqft" ? "sq ft" : "linear ft"} price together need a database update: run ${MEASURED_SQL} in Supabase.`);
+    }
     if (missingColumn(error)) {
       setOldSchema(true);
       ({ error } = form.id
@@ -92,14 +123,17 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
     }, 30);
   const edit = (row: CatalogService) => {
     showForm();
+    const p = servicePricing(row);
     setForm({
       id: row.id,
       name: row.name,
       description: row.description || "",
-      price: row.base_price_cents ? String(row.base_price_cents / 100) : "",
+      price: p.flatCents ? String(p.flatCents / 100) : "",
       category: row.category || "",
-      unit: (row.unit || "flat") as Unit,
-      minimum: row.minimum_cents ? String(row.minimum_cents / 100) : "",
+      unit: p.flatUnit,
+      rate: p.rateCents ? String(p.rateCents / 100) : "",
+      rateUnit: p.rateUnit || "sqft",
+      minimum: p.minimumCents ? String(p.minimumCents / 100) : "",
       taxable: Boolean(row.taxable),
       active: row.active !== false,
     });
@@ -114,15 +148,11 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
   };
   const suggest = (name: string, description: string, unit: Unit = "flat") => {
     showForm();
-    setForm({ ...blank, name, description, unit });
+    setForm(unit === "sqft" || unit === "linear_ft" ? { ...blank, name, description, rateUnit: unit } : { ...blank, name, description, unit });
   };
   const categories = [...new Set(rows.map((r) => r.category).filter(Boolean))] as string[];
   const shown = rows.filter((r) => filter === "all" || (filter === "none" ? !r.category : r.category === filter));
-  const priceText = (r: CatalogService) => {
-    if (!r.base_price_cents) return "Included";
-    const unit = (r.unit || "flat") as Unit;
-    return `${formatMoney(r.base_price_cents)}${unit !== "flat" ? ` / ${UNITS[unit].short}` : ""}`;
-  };
+  const priceText = (r: CatalogService) => servicePriceText(r) || "No price";
   return (
     <div className="sales-settings">
       <div className="ds-grid-2 ds-library">
@@ -211,8 +241,9 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
           </div>
           <div className="ds-card-body">
             <p className="ds-note" style={{ marginBottom: 14 }}>
-              Save a service once, then add it to estimates, one-time jobs, invoices and plans. Price per item, square foot, linear foot or
-              hour, with an optional minimum charge.
+              Save a service once, then add it to estimates, one-time jobs, invoices and plans. Every price is optional: fill in a flat price, a
+              price per sq ft (or linear ft), a minimum, any mix of them, or none. With both, the flat price is used until the job is measured,
+              then size × rate. The minimum always applies.
             </p>
             {oldSchema && <p className="sales-warn">{SQL_NOTE}</p>}
             <div className="ds-form-grid">
@@ -239,18 +270,29 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
                 </datalist>
               </label>
               <label className="ds-field">
-                Pricing
-                <select value={form.unit} onChange={(e) => set({ unit: e.target.value as Unit })}>
-                  {Object.entries(UNITS).map(([k, u]) => (
+                Flat price ($)
+                <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="None" value={form.price} onChange={(e) => set({ price: e.target.value })} />
+              </label>
+              <label className="ds-field">
+                Flat price is
+                <select value={FLAT_UNITS.includes(form.unit) ? form.unit : "flat"} onChange={(e) => set({ unit: e.target.value as Unit })}>
+                  {FLAT_UNITS.map((k) => (
                     <option key={k} value={k}>
-                      {u.label}
+                      {k === "flat" ? "For the job" : UNITS[k].label}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="ds-field">
-                {form.unit === "flat" ? "Price ($)" : `Price per ${UNITS[form.unit].short} ($)`}
-                <input type="number" min="0" step="0.01" placeholder="0.00" value={form.price} onChange={(e) => set({ price: e.target.value })} />
+                Price by size ($)
+                <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="None" value={form.rate} onChange={(e) => set({ rate: e.target.value })} />
+              </label>
+              <label className="ds-field">
+                Size price is
+                <select value={form.rateUnit} onChange={(e) => set({ rateUnit: e.target.value as SizeUnit })}>
+                  <option value="sqft">Per sq ft</option>
+                  <option value="linear_ft">Per linear ft</option>
+                </select>
               </label>
               <label className="ds-field">
                 Minimum charge ($)
@@ -631,7 +673,8 @@ function MeasureTypesSettings({ organizationId, showToast, services }: { organiz
   }, [organizationId]);
   if (!rows) return null;
   const setRow = (i: number, changes: Partial<MeasureType>) => setRows((r) => r!.map((x, j) => (j === i ? { ...x, ...changes } : x)));
-  const priced = (kind: MeasureKind) => services.filter((s) => s.unit === (kind === "area" ? "sqft" : "linear_ft"));
+  const rateOf = (s: CatalogService, kind: MeasureKind) => measuredRate(s, kind === "area" ? "sqft" : "linear_ft");
+  const priced = (kind: MeasureKind) => services.filter((s) => rateOf(s, kind) > 0);
   const autoMatch = (t: MeasureType) => priced(t.kind).find((s) => namesMatch(t.name, s.name));
   const save = async (next = rows) => {
     setSaving(true);
@@ -644,7 +687,7 @@ function MeasureTypesSettings({ organizationId, showToast, services }: { organiz
     setRows(clean);
     showToast("Measuring list saved.");
   };
-  const anyPriced = services.some((s) => s.unit === "sqft" || s.unit === "linear_ft");
+  const anyPriced = services.some((s) => servicePricing(s).rateCents > 0);
   return (
     <section className="ds-card sales-defaults sales-measure-card">
       <div className="ds-card-head">
@@ -671,7 +714,7 @@ function MeasureTypesSettings({ organizationId, showToast, services }: { organiz
                   <option value="">{auto ? `Price: ${auto.name} (matched)` : "Price: match by name"}</option>
                   {priced(t.kind).map((s) => (
                     <option key={s.id} value={s.id}>
-                      Price: {s.name} ({formatMoney(s.base_price_cents)} / {t.kind === "area" ? "sq ft" : "ft"})
+                      Price: {s.name} ({formatMoney(rateOf(s, t.kind))} / {t.kind === "area" ? "sq ft" : "ft"})
                     </option>
                   ))}
                   <option value="none">No suggested price</option>
