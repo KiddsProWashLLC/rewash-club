@@ -16,6 +16,7 @@ export const UNITS = {
 export const FREQUENCIES = {
   monthly: { label: "month", perYear: 12 },
   quarterly: { label: "quarter", perYear: 4 },
+  semiannual: { label: "6 months", perYear: 2 },
   annual: { label: "year", perYear: 1 },
 };
 

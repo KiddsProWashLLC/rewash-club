@@ -115,7 +115,7 @@ const money = (n: number, cents = false) =>
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const monthly = (a: any) =>
   Number(a.recurring_amount || 0) *
-  (a.billing_frequency === "quarterly" ? 1 / 3 : a.billing_frequency === "annual" ? 1 / 12 : 1);
+  (a.billing_frequency === "quarterly" ? 1 / 3 : a.billing_frequency === "semiannual" ? 1 / 6 : a.billing_frequency === "annual" ? 1 / 12 : 1);
 const sameName = (a?: string | null, b?: string | null) =>
   !!a && !!b && a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
 const shortDate = (key: string) =>

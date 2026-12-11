@@ -181,7 +181,9 @@ export default function AdminDashboard({
         Number(a.recurring_amount || 0) *
           (a.billing_frequency === "quarterly"
             ? 1 / 3
-            : a.billing_frequency === "annual"
+            : a.billing_frequency === "semiannual"
+              ? 1 / 6
+              : a.billing_frequency === "annual"
               ? 1 / 12
               : 1),
       0,

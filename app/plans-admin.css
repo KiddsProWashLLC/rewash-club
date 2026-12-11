@@ -31,3 +31,12 @@
   .plan-editor .plan-service-visits { grid-column: 1 / -1; grid-row: 2; }
   .plan-editor .plan-visit-names { grid-template-columns: 1fr; }
 }
+.plan-service-price { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.plan-service-price input { width: 104px; }
+.plan-charges { margin-top: 10px; }
+.plan-editor .plan-service:has(.plan-service-price) { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+@media (max-width: 700px) {
+  .plan-editor .plan-service:has(.plan-service-price) { grid-template-columns: minmax(0, 1fr) auto auto; }
+}
+html body .plan-editor .plan-service .plan-service-price { width: auto; }
+html body .plan-editor .plan-service .plan-service-price input { width: 110px !important; min-width: 0; flex: none; }

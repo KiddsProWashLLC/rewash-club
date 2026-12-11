@@ -340,6 +340,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
             <select value={form.plan_billing_frequency} onChange={(e) => set("plan_billing_frequency", e.target.value)}>
               <option value="monthly">Monthly</option>
               <option value="quarterly">Quarterly</option>
+              <option value="semiannual">Twice a year</option>
               <option value="annual">Once a year</option>
             </select>
             <small>How plan options on estimates are billed. You can change it on any estimate.</small>

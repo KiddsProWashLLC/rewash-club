@@ -390,7 +390,9 @@ export default function PublicEstimate() {
                           {t.prepayMonths
                             ? `. Your first payment is ${formatMoney(t.firstPaymentCents)} (${t.prepayMonths} months), then monthly payments start next month`
                             : t.setup
-                              ? ` plus a ${formatMoney(t.setup)} sign-up fee`
+                              ? chosen.service_plan
+                                ? `. Your first payment is ${formatMoney(t.setup)} for your first visit, then payments start next ${FREQUENCIES[t.frequency].label}`
+                                : ` plus a ${formatMoney(t.setup)} sign-up fee`
                               : ""}
                           . Next you&apos;ll sign the plan agreement and add a
                           card.
@@ -650,7 +652,14 @@ function PlanCard({
                 {t.prepayMonths} months), then monthly starting next month
               </small>
             ) : (
-              t.setup > 0 && <small>+ {formatMoney(t.setup)} sign-up</small>
+              t.setup > 0 &&
+              (opt.service_plan ? (
+                <small>
+                  First payment {formatMoney(t.setup)} for your first visit, then every {per} starting next {per}
+                </small>
+              ) : (
+                <small>+ {formatMoney(t.setup)} sign-up</small>
+              ))
             )}
           </div>
           {anchor && (
