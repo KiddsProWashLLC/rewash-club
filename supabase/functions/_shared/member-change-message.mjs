@@ -8,7 +8,7 @@ const endSentence = (value) =>
   !value ? "" : /[.!?]$/.test(value) ? value : `${value}.`;
 
 /**
- * @param {{ organizationName: string, firstName?: string, title: string, body?: string, portalUrl: string }} input
+ * @param {{ organizationName: string, firstName?: string, title: string, body?: string, portalUrl?: string }} input  (no portalUrl: a one-time customer, no portal link)
  */
 export function buildMemberChangeMessage(input) {
   const org = clean(input.organizationName, 80) || "Your service company";
@@ -18,7 +18,7 @@ export function buildMemberChangeMessage(input) {
   const sms = [
     `${org}: ${endSentence(title)}`,
     endSentence(body),
-    `Details: ${input.portalUrl}`,
+    input.portalUrl ? `Details: ${input.portalUrl}` : "",
     "Reply STOP to opt out.",
   ]
     .filter(Boolean)

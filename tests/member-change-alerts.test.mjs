@@ -40,6 +40,20 @@ test("text message carries the company, change, link and opt-out", () => {
   assert.equal(m.greeting, "Hi Chris,");
 });
 
+test("one-time customers get no portal link in the text", () => {
+  const m = buildMemberChangeMessage({
+    organizationName: "Kidd's ProWash",
+    firstName: "Jason",
+    title: "Your House wash has a new date",
+    body: "New date: Mon, Mar 8, 2027, 9:00 AM ET.",
+  });
+  assert.equal(
+    m.sms,
+    "Kidd's ProWash: Your House wash has a new date. New date: Mon, Mar 8, 2027, 9:00 AM ET. Reply STOP to opt out.",
+  );
+  assert.ok(!m.sms.includes("portal"));
+});
+
 test("the same change gets the same key, a different one does not", () => {
   assert.equal(changeKey("m1", "A", "B"), changeKey("m1", "A ", " B"));
   assert.notEqual(changeKey("m1", "A", "B"), changeKey("m1", "A", "C"));
