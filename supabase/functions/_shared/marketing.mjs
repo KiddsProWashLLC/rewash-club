@@ -206,11 +206,13 @@ export function marketingRoute(registration, settings) {
   const textingLive = Boolean(settings?.outbound_enabled && settings?.status === "active" && settings?.messaging_service_sid);
   if (registration?.marketing_included && textingLive)
     return { route: "main", serviceSid: settings.messaging_service_sid, reason: "" };
-  if (registration?.marketing_campaign_status === "approved" && registration?.marketing_messaging_service_sid)
-    return { route: "marketing", serviceSid: registration.marketing_messaging_service_sid, reason: "" };
   if (!textingLive && !registration?.marketing_included)
     return { route: "none", serviceSid: "", reason: "texting_not_live" };
   if (registration?.marketing_included) return { route: "none", serviceSid: "", reason: "waiting_for_approval" };
+  // A combined registration approved for an older company: deals unlock once
+  // its one number moves over (switch_to_combined), never from a 2nd number.
+  if (registration?.marketing_campaign_status === "approved" && registration?.marketing_messaging_service_sid)
+    return { route: "none", serviceSid: "", reason: "ready_to_switch" };
   if (["in_review", "in_progress", "pending"].includes(String(registration?.marketing_campaign_status || "")))
     return { route: "none", serviceSid: "", reason: "marketing_in_review" };
   if (registration?.marketing_campaign_status === "rejected") return { route: "none", serviceSid: "", reason: "marketing_rejected" };
@@ -222,9 +224,10 @@ export function routeLabel(reason) {
     {
       texting_not_live: "Texting isn't set up yet. Finish Settings > Communications first.",
       waiting_for_approval: "Your texting registration (which covers marketing) is still waiting for carrier approval.",
-      marketing_in_review: "Marketing texts are in carrier review. This usually takes a few days to 2 weeks.",
-      marketing_rejected: "Carriers turned down the marketing registration. Open Settings to see why and resubmit.",
-      marketing_not_registered: "Your texting registration covers service texts only. Add marketing texts to send blasts.",
+      marketing_in_review: "Your combined registration (service texts plus deals) is in carrier review. This usually takes a few days to 2 weeks. Your texting keeps working meanwhile.",
+      marketing_rejected: "Carriers turned down the combined registration. See why below and resubmit. Your service texting is unchanged.",
+      marketing_not_registered: "Your texting registration covers service texts only. Add deals to your registration to send text blasts.",
+      ready_to_switch: "Carriers approved texting deals from your number. Switch your number over to start sending blasts.",
     }[reason] || ""
   );
 }

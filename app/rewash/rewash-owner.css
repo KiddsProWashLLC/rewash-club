@@ -36,3 +36,7 @@
   .ow-table, .ow-table tbody { display: block; width: 100%; }
   .ow-table tr { grid-template-columns: minmax(0, 1fr); }
 }
+.ow-addon-line { display: block; margin-top: 4px; color: var(--ds-muted); font-size: 12px; }
+.ow-addon { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--ds-line); }
+.ow-addon h3 { margin: 0 0 4px; font-size: 15px; }
+.ow-addon p { margin: 0 0 8px; }

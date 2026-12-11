@@ -1,0 +1,10 @@
+export declare const TEXT_ADDON: { monthlyPrice: number; monthlyTexts: number; packPrice: number; packTexts: number; maxPacks: number };
+export declare function addonLookupKey(cents?: number): string;
+export declare function packLookupKey(cents?: number, texts?: number): string;
+export declare function periodKey(date?: Date): string;
+export declare function storedAddonStatus(stripeStatus: string): "active" | "past_due" | "unpaid" | "canceled" | "none";
+export declare function addonAccess(row: any, exempt?: boolean): { ok: boolean; reason: string; unlimited: boolean };
+export type TextsLeft = { unlimited: boolean; allowance: number; used: number; sent: number; included_left: number; credits: number; left: number | null };
+export declare function textsLeft(row: any, exempt?: boolean, now?: Date): TextsLeft;
+export declare function canSendTexts(row: any, exempt: boolean, needed: number, now?: Date): { ok: boolean; reason?: string; left?: number; needed?: number };
+export declare function addonLabel(reason: string, extra?: { needed?: number; left?: number }): string;

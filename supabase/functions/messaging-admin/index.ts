@@ -17,12 +17,13 @@ import {
 } from "../_shared/twilio-accounts.ts";
 import {
   buildCampaignPayload,
-  buildMarketingCampaignForm,
+  buildMixedCampaignForm,
   campaignCoversMarketing,
   safeCampaignDiagnostic,
   websiteContainsLegalLinks,
 } from "../_shared/a2p-campaign.mjs";
 import type { TwilioCreds } from "../_shared/messaging.ts";
+import { addonAccess, addonLabel } from "../_shared/text-addon.mjs";
 
 const campaignState = (status: string) => {
   const value = String(status || "").toUpperCase();
@@ -62,7 +63,27 @@ async function marketingSync(
         if (state === "approved") patch.marketing_approved_at = new Date().toISOString();
       }
       const errors = (campaign.errors || []).map((e: any) => e?.description || e?.message || "").filter(Boolean);
-      if (state === "rejected") patch.marketing_rejection_reason = errors.join(" ") || "Carriers did not approve the marketing campaign.";
+      if (state === "rejected") patch.marketing_rejection_reason = errors.join(" ") || "Carriers did not approve the combined registration.";
+    }
+    // After the number moved to the combined campaign, the old service-only
+    // campaign is removed a few days later so it stops costing a monthly fee.
+    // (Waiting leaves room to move the number back if anything looks wrong.)
+    if (
+      registration?.replaced_campaign_sid &&
+      registration?.replaced_messaging_service_sid &&
+      registration?.marketing_switched_at &&
+      Date.now() - new Date(registration.marketing_switched_at).getTime() > 3 * 86400000 &&
+      registration.replaced_messaging_service_sid !== serviceSid
+    ) {
+      const senders = await twilioRequest(`/v1/Services/${registration.replaced_messaging_service_sid}/PhoneNumbers?PageSize=5`, {}, creds).catch(() => null);
+      if (senders && !(senders.phone_numbers || []).length) {
+        await twilioRequest(
+          `/v1/Services/${registration.replaced_messaging_service_sid}/Compliance/Usa2p/${registration.replaced_campaign_sid}`,
+          { method: "DELETE" },
+          creds,
+        ).catch((e) => console.warn("old campaign not removed", e instanceof Error ? e.message : e));
+        patch.replaced_campaign_sid = null;
+      }
     }
   } catch (error) {
     console.warn("marketing sync", error instanceof Error ? error.message : error);
@@ -840,12 +861,25 @@ Deno.serve(async (req) => {
         registration: withMarketing || updated,
       });
     }
-    if (action === "add_marketing_texts") {
+    if (action === "add_marketing_texts" || action === "switch_to_combined") {
       // For companies registered before marketing was part of every
-      // registration: a second, marketing-only campaign on its own Messaging
-      // Service and number, under the same approved brand. The service
-      // campaign, number and texting stay exactly as they are. Safe to
-      // retry: each step reuses what an earlier try already made.
+      // registration. Carriers don't let an approved campaign change use
+      // case, and a Messaging Service holds one campaign, so:
+      //   1. add_marketing_texts files a combined (service + marketing)
+      //      campaign on a new Messaging Service with NO number. The approved
+      //      service campaign and the company's number keep working.
+      //   2. Once carriers approve it, switch_to_combined moves the company's
+      //      one number onto the new service. Service texts and deals then
+      //      share one number. The old campaign is removed later (refresh).
+      // Both cost ReWash Club Twilio fees, so they need the paid Text
+      // marketing add-on (companies with a comped CRM, like Kidds, are free).
+      const fail = (code: string, message: string, status = 409) => json({ ok: false, error: { code, message } }, status);
+      const [{ data: crmRow }, textBilling] = await Promise.all([
+        admin.from("crm_subscriptions").select("exempt").eq("organization_id", organizationId).maybeSingle(),
+        admin.from("organization_text_billing").select("status").eq("organization_id", organizationId).maybeSingle(),
+      ]);
+      if (!addonAccess(textBilling.error ? null : textBilling.data, Boolean(crmRow?.exempt)).ok)
+        return fail("addon_needed", addonLabel("addon_needed"), 402);
       const twilio = await companyTwilio(false);
       if (twilio.mode === "closed" || twilio.paused) return paused();
       const creds = twilio.creds;
@@ -853,14 +887,63 @@ Deno.serve(async (req) => {
         admin.from("organization_messaging_settings").select("*").eq("organization_id", organizationId).maybeSingle(),
         admin.from("messaging_registrations").select("*").eq("organization_id", organizationId).maybeSingle(),
         admin.from("organizations").select("name,slug,support_email,support_phone").eq("id", organizationId).single(),
-        admin.from("organization_phone_numbers").select("phone_number").eq("organization_id", organizationId).eq("is_primary", true).eq("status", "active").maybeSingle(),
+        admin.from("organization_phone_numbers").select("*").eq("organization_id", organizationId).eq("is_primary", true).eq("status", "active").maybeSingle(),
       ]);
-      const fail = (code: string, message: string, status = 409) => json({ ok: false, error: { code, message } }, status);
-      if (!registration || !("marketing_included" in registration))
-        return fail("sql_needed", "Run the marketing campaigns SQL file in Supabase first.");
+      if (!registration || !("marketing_included" in registration) || !("replaced_messaging_service_sid" in registration))
+        return fail("sql_needed", "Run the text marketing add-on SQL file in Supabase first.");
       if (registration.marketing_included) return json({ ok: true, registration, already: true });
       if (settings?.status !== "active" || !settings?.messaging_service_sid)
-        return fail("texting_not_live", "Finish texting setup first. Marketing is added once service texting is approved.");
+        return fail("texting_not_live", "Finish texting setup first. Deals are added once service texting is approved.");
+      const audit = (event_type: string, metadata: Record<string, unknown>) =>
+        admin.from("messaging_audit_events").insert({
+          organization_id: organizationId,
+          actor_auth_user_id: user.id,
+          event_type,
+          target_type: "messaging_registration",
+          target_id: registration.id,
+          metadata,
+        });
+
+      if (action === "switch_to_combined") {
+        const newService = registration.marketing_messaging_service_sid as string | null;
+        if (!newService || registration.marketing_campaign_status !== "approved")
+          return fail("not_approved", "Carriers haven't approved the combined registration yet.");
+        if (!mainNumber?.provider_number_sid) return fail("number_not_found", "Couldn't find your texting number.");
+        const oldService = settings.messaging_service_sid as string;
+        if (oldService !== newService) {
+          // A number belongs to one Messaging Service: take it out of the old
+          // one, then add it to the new one. If adding fails, put it back.
+          await twilioRequest(`/v1/Services/${oldService}/PhoneNumbers/${mainNumber.provider_number_sid}`, { method: "DELETE" }, creds).catch((e) => {
+            if (!/20404|not found/i.test(String(e?.message || ""))) throw e;
+          });
+          try {
+            await twilioRequest(`/v1/Services/${newService}/PhoneNumbers`, { method: "POST", body: new URLSearchParams({ PhoneNumberSid: mainNumber.provider_number_sid }) }, creds);
+          } catch (error) {
+            await twilioRequest(`/v1/Services/${oldService}/PhoneNumbers`, { method: "POST", body: new URLSearchParams({ PhoneNumberSid: mainNumber.provider_number_sid }) }, creds).catch(() => null);
+            throw error;
+          }
+        }
+        const now = new Date().toISOString();
+        await admin
+          .from("organization_messaging_settings")
+          .update({ messaging_service_sid: newService, updated_at: now })
+          .eq("organization_id", organizationId);
+        await admin
+          .from("messaging_registrations")
+          .update({
+            replaced_messaging_service_sid: oldService !== newService ? oldService : registration.replaced_messaging_service_sid,
+            replaced_campaign_sid: oldService !== newService ? registration.provider_campaign_sid : registration.replaced_campaign_sid,
+            provider_campaign_sid: registration.marketing_campaign_sid,
+            marketing_included: true,
+            marketing_switched_at: now,
+            updated_at: now,
+          })
+          .eq("id", registration.id);
+        await audit("marketing_number_switched", { from_service: oldService, to_service: newService, number: mainNumber.phone_number });
+        const { data: fresh } = await admin.from("messaging_registrations").select("*").eq("id", registration.id).single();
+        return json({ ok: true, registration: fresh });
+      }
+
       if (["in_review", "approved"].includes(registration.marketing_campaign_status))
         return json({ ok: true, registration, already: true });
       // The brand the service campaign was approved under.
@@ -872,7 +955,7 @@ Deno.serve(async (req) => {
       }
       if (!brandSid) return fail("brand_missing", "Couldn't find your approved business brand in Twilio. Refresh carrier status in Settings > Communications, then try again.");
       const base = (Deno.env.get("TWILIO_WEBHOOK_BASE_URL") || `${Deno.env.get("SUPABASE_URL")}/functions/v1`).replace(/\/$/, "");
-      // 1. Messaging Service for marketing.
+      // 1. A new Messaging Service, set up like the current one, with no number yet.
       let serviceSid = registration.marketing_messaging_service_sid as string | null;
       if (!serviceSid) {
         const service = await twilioRequest(
@@ -880,7 +963,7 @@ Deno.serve(async (req) => {
           {
             method: "POST",
             body: new URLSearchParams({
-              FriendlyName: `ReWash marketing ${organizationId}`,
+              FriendlyName: `ReWash ${organizationId} combined`,
               InboundRequestUrl: `${base}/twilio-inbound`,
               InboundMethod: "POST",
               StatusCallback: `${base}/twilio-status`,
@@ -891,40 +974,7 @@ Deno.serve(async (req) => {
         serviceSid = service.sid as string;
         await admin.from("messaging_registrations").update({ marketing_messaging_service_sid: serviceSid, marketing_campaign_status: "in_progress" }).eq("id", registration.id);
       }
-      // 2. Its own number, near the company's main number.
-      let marketingNumber = registration.marketing_phone_number as string | null;
-      if (!marketingNumber) {
-        const area = String(mainNumber?.phone_number || "").replace(/\D/g, "").slice(1, 4);
-        let found = await twilioRequest(
-          `/2010-04-01/Accounts/${creds.accountSid}/AvailablePhoneNumbers/US/Local.json?SmsEnabled=true&Limit=5${/^\d{3}$/.test(area) ? `&AreaCode=${area}` : ""}`,
-          {},
-          creds,
-        );
-        if (!(found.available_phone_numbers || []).length && /^\d{3}$/.test(area))
-          found = await twilioRequest(`/2010-04-01/Accounts/${creds.accountSid}/AvailablePhoneNumbers/US/Local.json?SmsEnabled=true&Limit=5`, {}, creds);
-        const pick = (found.available_phone_numbers || [])[0];
-        if (!pick) return fail("no_numbers", "Twilio had no numbers available right now. Try again in a few minutes.", 503);
-        const purchased = await twilioRequest(
-          `/2010-04-01/Accounts/${creds.accountSid}/IncomingPhoneNumbers.json`,
-          { method: "POST", body: new URLSearchParams({ PhoneNumber: pick.phone_number, SmsUrl: `${base}/twilio-inbound`, SmsMethod: "POST" }) },
-          creds,
-        );
-        await twilioRequest(`/v1/Services/${serviceSid}/PhoneNumbers`, { method: "POST", body: new URLSearchParams({ PhoneNumberSid: purchased.sid }) }, creds);
-        marketingNumber = purchased.phone_number as string;
-        await admin.from("organization_phone_numbers").insert({
-          organization_id: organizationId,
-          provider_number_sid: purchased.sid,
-          phone_number: purchased.phone_number,
-          formatted_number: purchased.friendly_name,
-          capabilities: purchased.capabilities || { sms: true },
-          is_primary: false,
-          purpose: "marketing",
-          status: "active",
-          provisioned_at: new Date().toISOString(),
-        });
-        await admin.from("messaging_registrations").update({ marketing_phone_number: marketingNumber }).eq("id", registration.id);
-      }
-      // 3. The marketing campaign, under the same brand. A turned-down one is
+      // 2. The combined campaign under the same brand. A turned-down one is
       // removed and sent again with today's wording.
       let campaignSid = registration.marketing_campaign_sid as string | null;
       if (campaignSid && registration.marketing_campaign_status === "rejected") {
@@ -937,11 +987,15 @@ Deno.serve(async (req) => {
           `/v1/Services/${serviceSid}/Compliance/Usa2p`,
           {
             method: "POST",
-            body: buildMarketingCampaignForm({
+            body: buildMixedCampaignForm({
               brandSid,
               company,
               slug: organization?.slug || "company",
-              contact: settings.contact_phone || organization?.support_phone || settings.contact_email || organization?.support_email,
+              settings: {
+                ...settings,
+                contact_phone: settings.contact_phone || organization?.support_phone,
+                contact_email: settings.contact_email || organization?.support_email,
+              },
             }),
           },
           creds,
@@ -952,14 +1006,7 @@ Deno.serve(async (req) => {
           .update({ marketing_campaign_sid: campaign.sid, marketing_campaign_status: campaignState(campaign.campaign_status), marketing_submitted_at: now, marketing_rejection_reason: null })
           .eq("id", registration.id);
       }
-      await admin.from("messaging_audit_events").insert({
-        organization_id: organizationId,
-        actor_auth_user_id: user.id,
-        event_type: "marketing_campaign_submitted",
-        target_type: "messaging_registration",
-        target_id: registration.id,
-        metadata: { marketing_service: serviceSid, marketing_number: marketingNumber },
-      });
+      await audit("marketing_campaign_submitted", { combined_service: serviceSid, same_number: true });
       const { data: fresh } = await admin.from("messaging_registrations").select("*").eq("id", registration.id).single();
       return json({ ok: true, registration: fresh });
     }

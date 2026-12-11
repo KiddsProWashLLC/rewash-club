@@ -13,8 +13,13 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 //     public link shorteners
 //   * texts only between 8 AM and 9 PM in the company's time zone, a few a
 //     minute; emails carry unsubscribe, terms and the business address
+//   * texts (blasts and the Reply Y invitation) need the paid Text marketing
+//     add-on and come out of its monthly texts, then prepaid packs; sending
+//     pauses when they run out. Emails are free.
 import { adminClient, authenticateAdmin, cors, json, messagesPath, normalizePhone, statusCallbackUrl } from "../_shared/messaging.ts";
 import { orgTwilio } from "../_shared/twilio-accounts.ts";
+import { textAddonState, useTexts } from "../_shared/text-addon-billing.ts";
+import { addonLabel, canSendTexts } from "../_shared/text-addon.mjs";
 import { twilioRequest } from "../_shared/messaging.ts";
 import {
   DEFAULT_TIME_ZONE,
@@ -48,8 +53,10 @@ async function context(admin: Admin, organizationId: string) {
   const address =
     settings?.business_address ||
     [messaging?.street_address, messaging?.city, [messaging?.region, messaging?.postal_code].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const addon = await textAddonState(admin, organizationId);
   return {
     org,
+    addon,
     settings: settings || { enabled: false, time_zone: DEFAULT_TIME_ZONE, quiet_start: 8, quiet_end: 21, texts_per_minute: 20, business_address: null },
     messaging,
     registration,
@@ -213,11 +220,18 @@ async function processCampaign(admin: Admin, campaign: any) {
       if (ctx.route.route === "none") return halt(routeLabel(ctx.route.reason));
       serviceSid = ctx.route.serviceSid;
     }
+    if (!ctx.addon.unlocked) return halt(ctx.addon.label || addonLabel("addon_needed"));
     twilio = await orgTwilio(admin, campaign.organization_id);
     if (twilio.paused || twilio.mode === "closed") return halt("Texting is paused for this company.");
-    const purpose = serviceSid === ctx.messaging?.messaging_service_sid ? "main" : "marketing";
-    const query = admin.from("organization_phone_numbers").select("phone_number").eq("organization_id", campaign.organization_id).eq("status", "active");
-    const { data: number } = await (purpose === "main" ? query.eq("is_primary", true) : query.eq("purpose", "marketing")).limit(1).maybeSingle();
+    // One number per company: deals go out from the same number as service texts.
+    const { data: number } = await admin
+      .from("organization_phone_numbers")
+      .select("phone_number")
+      .eq("organization_id", campaign.organization_id)
+      .eq("status", "active")
+      .eq("is_primary", true)
+      .limit(1)
+      .maybeSingle();
     fromNumber = number?.phone_number || "";
   } else {
     if (!Deno.env.get("RESEND_API_KEY")) return halt("Email sending isn't set up (no Resend key).");
@@ -254,7 +268,9 @@ async function processCampaign(admin: Admin, campaign: any) {
   const appBase = (Deno.env.get("APP_BASE_URL") || "https://app.rewashclub.com").replace(/\/$/, "");
   const fnBase = `${Deno.env.get("SUPABASE_URL")}/functions/v1`;
 
-  for (const recipient of claimed || []) {
+  const batch = claimed || [];
+  for (let index = 0; index < batch.length; index++) {
+    const recipient = batch[index];
     const member: any = memberById.get(recipient.member_id);
     const pref: any = prefById.get(recipient.member_id) || null;
     const mark = (patch: Record<string, unknown>) => admin.from("marketing_campaign_recipients").update(patch).eq("id", recipient.id);
@@ -265,6 +281,8 @@ async function processCampaign(admin: Admin, campaign: any) {
       await mark({ status: "skipped", skip_reason: still.reason });
       continue;
     }
+    let taken = 0;
+    let handedOff = false;
     try {
       if (isText && twilio) {
         const to = normalizePhone(member.phone || "");
@@ -272,11 +290,24 @@ async function processCampaign(admin: Admin, campaign: any) {
           campaign.kind === "opt_in_request"
             ? optInRequestText(ctx.company)
             : compliantSms(personalize(campaign.sms_body, { ...member, company: ctx.company }), ctx.company);
+        // Each text comes out of the add-on's monthly texts, then packs.
+        const segments = smsSegments(text);
+        const take = await useTexts(admin, campaign.organization_id, segments);
+        if (!take.ok) {
+          // Put this one and the rest of the batch back; sending picks up
+          // where it stopped once texts are added.
+          const back = batch.slice(index).map((r: any) => r.id);
+          await admin.from("marketing_campaign_recipients").update({ status: "queued" }).in("id", back).eq("status", "sending");
+          await halt(addonLabel(take.reason === "out_of_texts" ? "out_of_texts" : ctx.addon.reason === "none" ? "addon_needed" : ctx.addon.reason));
+          return finishIfDone(admin, campaign.id);
+        }
+        taken = segments;
         const provider = await twilioRequest(
           messagesPath(twilio.creds),
           { method: "POST", body: new URLSearchParams({ To: to, MessagingServiceSid: serviceSid, Body: text, StatusCallback: statusCallbackUrl() }) },
           twilio.creds,
         );
+        handedOff = true;
         await mark({ status: "sent", sent_at: new Date().toISOString(), provider_message_id: provider.sid });
         // Show it in the Inbox thread so replies have context.
         const name = `${member.first_name || ""} ${member.last_name || ""}`.trim() || to;
@@ -357,6 +388,9 @@ async function processCampaign(admin: Admin, campaign: any) {
       }
     } catch (error) {
       await mark({ status: "failed", error: error instanceof Error ? error.message.slice(0, 500) : "Send failed" });
+      // A text Twilio refused isn't charged to the company's texts.
+      if (taken && !handedOff)
+        await useTexts(admin, campaign.organization_id, -taken).catch(() => null);
     }
   }
   await admin.from("marketing_campaigns").update({ last_error: null }).eq("id", campaign.id);
@@ -432,11 +466,12 @@ Deno.serve(async (req) => {
         company: ctx.company,
         route: { ...ctx.route, label: routeLabel(ctx.route.reason) },
         texting_live: Boolean(ctx.messaging?.outbound_enabled && ctx.messaging?.status === "active"),
+        text_addon: (({ row: _row, ...state }) => state)(ctx.addon),
         registration: ctx.registration
           ? {
               marketing_included: ctx.registration.marketing_included,
               marketing_campaign_status: ctx.registration.marketing_campaign_status,
-              marketing_phone_number: ctx.registration.marketing_phone_number,
+              marketing_switched_at: ctx.registration.marketing_switched_at || null,
               marketing_rejection_reason: ctx.registration.marketing_rejection_reason,
               campaign_status: ctx.registration.campaign_status,
             }
@@ -481,12 +516,26 @@ Deno.serve(async (req) => {
       const planned = plan(campaign, await audienceRows(admin, organizationId, campaign.audience));
       const summary = summarize(planned);
       const sample = campaign.channel === "sms" ? sampleText(campaign, ctx.company) : "";
+      const estimate = campaign.channel === "sms" ? estimateSend(summary.eligible, sample) : { count: summary.eligible, segments: 0, cost: 0 };
+      const textsNeeded = campaign.channel === "sms" ? estimate.count * estimate.segments : 0;
+      const room = campaign.channel === "sms" ? canSendTexts(ctx.addon.row, ctx.addon.exempt, textsNeeded) : { ok: true };
       return json({
         ok: true,
         ...summary,
         sample,
-        ...(campaign.channel === "sms" ? estimateSend(summary.eligible, sample) : { count: summary.eligible, segments: 0, cost: 0 }),
-        blocked: campaign.channel === "sms" && campaign.kind === "blast" && ctx.route.route === "none" ? routeLabel(ctx.route.reason) : "",
+        ...estimate,
+        texts_needed: textsNeeded,
+        texts_left: ctx.addon.left,
+        texts_unlimited: ctx.addon.unlimited,
+        out_of_texts: room.ok ? "" : room.reason === "out_of_texts" ? addonLabel("out_of_texts", room) : "",
+        blocked:
+          campaign.channel !== "sms"
+            ? ""
+            : !ctx.addon.unlocked
+              ? ctx.addon.label
+              : campaign.kind === "blast" && ctx.route.route === "none"
+                ? routeLabel(ctx.route.reason)
+                : "",
       });
     }
 
@@ -524,10 +573,22 @@ Deno.serve(async (req) => {
       }
       const problems = messageProblems({ channel, smsBody: fields.sms_body || "", emailSubject: fields.email_subject || "", emailBody: fields.email_body || "" });
       if (problems.length) return fail(problems.join(" "), 400);
+      if (channel === "sms" && !ctx.addon.unlocked) return fail(ctx.addon.label, 402, "addon_needed");
       if (channel === "sms" && ctx.route.route === "none") return fail(routeLabel(ctx.route.reason), 409, "marketing_not_approved");
       if (channel === "email" && !ctx.address) return fail("Add your business mailing address first. The law requires it in marketing emails.", 409, "address_needed");
       const when = body.scheduled_at ? new Date(body.scheduled_at) : new Date();
       if (Number.isNaN(when.getTime())) return fail("Pick a valid send time.");
+      // Sending now: make sure there are enough texts first. (A scheduled one
+      // is checked as it sends, since next month's texts may cover it.)
+      if (channel === "sms" && when.getTime() <= Date.now() + 30000) {
+        const eligible = summarize(plan({ kind: "blast", channel, sms_body: fields.sms_body }, await audienceRows(admin, organizationId, fields.audience))).eligible;
+        const estimate = estimateSend(eligible, sampleText({ kind: "blast", sms_body: fields.sms_body }, ctx.company));
+        const room = canSendTexts(ctx.addon.row, ctx.addon.exempt, estimate.count * estimate.segments);
+        if (!room.ok) {
+          await admin.from("marketing_campaigns").update({ status: "draft", scheduled_at: null }).eq("id", id);
+          return fail(addonLabel(room.reason || "addon_needed", room), 402, room.reason || "addon_needed");
+        }
+      }
       const { error } = await admin
         .from("marketing_campaigns")
         .update({ status: "scheduled", scheduled_at: when.toISOString(), last_error: null })
@@ -540,7 +601,15 @@ Deno.serve(async (req) => {
     }
 
     if (action === "ask_opt_in") {
+      if (!ctx.addon.unlocked) return fail(ctx.addon.label, 402, "addon_needed");
       if (!ctx.messaging?.outbound_enabled || ctx.messaging?.status !== "active") return fail("Texting isn't live yet. Finish Settings > Communications first.", 409);
+      {
+        const invite = { kind: "opt_in_request", channel: "sms" };
+        const eligible = summarize(plan(invite, await audienceRows(admin, organizationId, "everyone"))).eligible;
+        const estimate = estimateSend(eligible, optInRequestText(ctx.company));
+        const room = canSendTexts(ctx.addon.row, ctx.addon.exempt, estimate.count * estimate.segments);
+        if (!room.ok) return fail(addonLabel(room.reason || "addon_needed", room), 402, room.reason || "addon_needed");
+      }
       const { data: open } = await admin
         .from("marketing_campaigns")
         .select("id")

@@ -28,37 +28,31 @@ export function campaignCoversMarketing(categories) {
 }
 
 /**
- * A second, marketing-only campaign for a company whose registration covers
- * service texts only (registered before marketing was added). It runs on its
- * own Messaging Service and number so the approved service campaign is never
- * touched. Twilio's standard Usa2p API (form fields).
+ * A combined (service + marketing) campaign for a company whose approved
+ * registration covers service texts only (registered before marketing was
+ * added). It is filed on a new Messaging Service with no number, so the
+ * approved service campaign keeps working during review. Once carriers
+ * approve it, the company's one number moves over to it: service texts and
+ * deals then share that number, like every newer company. Twilio's standard
+ * Usa2p API (form fields), use case MIXED.
  */
-export function buildMarketingCampaignForm({ brandSid, company, slug, contact }) {
-  const legal = legalUrlsForSlug(slug);
+export function buildMixedCampaignForm({ brandSid, company, slug, settings }) {
+  const payload = buildCampaignPayload({ brandSid, messagingServiceSid: "pending", company, slug, settings });
   const form = new URLSearchParams();
   form.set("BrandRegistrationSid", brandSid);
-  form.set("UsAppToPersonUsecase", "MARKETING");
-  form.set(
-    "Description",
-    `${company} sends occasional seasonal service reminders and promotional offers (for example, a discount on a house wash) to existing customers who separately opted in to marketing texts. Sent between 8 AM and 9 PM local time, up to 4 messages per month.`,
-  );
-  form.set(
-    "MessageFlow",
-    `Existing ${company} customers opt in to marketing texts by ticking a separate, optional, unchecked box ("Send me occasional deals and seasonal reminders by text") when approving an estimate, accepting a service agreement, or in their customer portal settings, or by replying Y to a one-time text invitation sent only to customers who already opted in to service texts. Consent is not a condition of purchase. Message frequency varies, up to 4 msgs/mo. Message and data rates may apply. Reply STOP to opt out or HELP for help. Privacy Policy: ${legal.privacyPolicyUrl}. SMS Terms: ${legal.termsAndConditionsUrl}. Public opt-in example: ${legal.optInEvidenceUrl}.`,
-  );
-  form.append("MessageSamples", marketingSample(company));
-  form.append(
-    "MessageSamples",
-    `${company}: Hi [Name], it's been about a year since your last driveway cleaning. Reply to book this month and get 10% off. Reply STOP to opt out.`,
-  );
+  form.set("UsAppToPersonUsecase", "MIXED");
+  form.set("Description", payload.useCaseDescription);
+  form.set("MessageFlow", payload.useCaseOptInDescription);
+  for (const key of Object.keys(payload).filter((k) => k.startsWith("useCaseSampleMessage")).slice(0, 5))
+    form.append("MessageSamples", payload[key]);
   form.set("HasEmbeddedLinks", "true");
-  form.set("HasEmbeddedPhone", "false");
-  form.set("OptInMessage", `${company}: You're in! You'll get occasional deals and seasonal reminders. Up to 4 msgs/mo. Msg & data rates may apply. Reply HELP for help, STOP to opt out.`);
-  form.set("OptOutMessage", `${company}: You have been unsubscribed from offers and will receive no more marketing texts. Reply START to subscribe again.`);
-  form.set("HelpMessage", `${company}: For help, contact ${contact || "your service team"}. Reply STOP to opt out.`);
+  form.set("HasEmbeddedPhone", "true");
+  form.set("OptInMessage", payload.optInMessageSample);
+  form.set("OptOutMessage", payload.optOutMessageSample);
+  form.set("HelpMessage", payload.helpMessageSample);
   for (const k of ["Y", "YES", "START"]) form.append("OptInKeywords", k);
-  for (const k of ["STOP", "END", "CANCEL", "UNSUBSCRIBE", "QUIT"]) form.append("OptOutKeywords", k);
-  for (const k of ["HELP", "INFO"]) form.append("HelpKeywords", k);
+  for (const k of payload.optOutKeywords) form.append("OptOutKeywords", k);
+  for (const k of payload.helpKeywords) form.append("HelpKeywords", k);
   return form;
 }
 
