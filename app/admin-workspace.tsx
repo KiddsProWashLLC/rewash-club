@@ -1,4 +1,5 @@
 "use client";
+import AddressInput from "./address-input";
 import { TechnicianSelect } from "./technicians";
 import "./rewards-polish.css";
 import { useEffect, useMemo, useState } from "react";
@@ -288,6 +289,14 @@ export default function AdminWorkspace({
                 <label key={k} className={`ds-field ${k === "address" ? "wide" : ""}`}>
                   {p}
                   {(k === "phone" || k === "square_feet") && <small>Optional</small>}
+                  {k === "address" ? (
+                    <AddressInput
+                      required
+                      value={form.address ?? ""}
+                      onChange={(text) => setForm({ ...form, address: text })}
+                      onPick={(a) => setForm({ ...form, address: a.line1, city: a.city || form.city, state: a.state || form.state, zip: a.zip || form.zip })}
+                    />
+                  ) : (
                   <input
                     required={k !== "phone" && k !== "square_feet"}
                     type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
@@ -296,6 +305,7 @@ export default function AdminWorkspace({
                     value={form[k] ?? ""}
                     onChange={(e) => setForm({ ...form, [k]: e.target.value })}
                   />
+                  )}
                 </label>
               ))}
             </div>
@@ -958,6 +968,13 @@ function MemberWorkspace({
                 ).map(([k, p]) => (
                   <label className="ds-field" key={k}>
                     {p}
+                    {k === "address" ? (
+                      <AddressInput
+                        value={profile.address ?? ""}
+                        onChange={(text) => setProfile({ ...profile, address: text })}
+                        onPick={(a) => setProfile({ ...profile, address: a.line1, city: a.city || profile.city, state: a.state || profile.state, zip: a.zip || profile.zip })}
+                      />
+                    ) : (
                     <input
                       type={
                         k === "square_feet"
@@ -975,6 +992,7 @@ function MemberWorkspace({
                         setProfile({ ...profile, [k]: e.target.value })
                       }
                     />
+                    )}
                   </label>
                 ))}
                 <label className="ds-field">

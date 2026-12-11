@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
 // Pieces shared by Estimates, Jobs and Invoices: customer picker, line item
 // editor, sales settings, and the "send" dialog.
+import AddressInput from "./address-input";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
@@ -326,7 +327,7 @@ export function CustomerPicker({
           <label className="ds-field">Last name<input value={form.last_name} onChange={(e) => set("last_name", e.target.value)} /></label>
           <label className="ds-field">Email<input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></label>
           <label className="ds-field">Mobile phone<input type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} /></label>
-          <label className="ds-field wide">Service address<input value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
+          <label className="ds-field wide">Service address<AddressInput value={form.address} onChange={(text) => set("address", text)} onPick={(a) => setForm((f) => ({ ...f, address: a.line1, city: a.city || f.city, state: a.state || f.state, zip: a.zip || f.zip }))} /></label>
           <label className="ds-field">City<input value={form.city} onChange={(e) => set("city", e.target.value)} /></label>
           <div className="sales-two">
             <label className="ds-field">State<input value={form.state} maxLength={2} onChange={(e) => set("state", e.target.value.toUpperCase())} /></label>

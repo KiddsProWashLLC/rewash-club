@@ -3,6 +3,7 @@
 // Customers: people with one-time work only (estimates, jobs, invoices). They
 // are not plan members, so they get no portal invite and don't count as
 // members. Signing a service plan moves them to Members (database trigger).
+import AddressInput from "./address-input";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
@@ -358,7 +359,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
             <label className="ds-field">Last name<input value={form.last_name} onChange={(e) => set("last_name", e.target.value)} /></label>
             <label className="ds-field">Email<input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></label>
             <label className="ds-field">Mobile phone<input type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} /></label>
-            <label className="ds-field wide">Service address<input value={form.address} onChange={(e) => set("address", e.target.value)} /></label>
+            <label className="ds-field wide">Service address<AddressInput value={form.address} onChange={(text) => set("address", text)} onPick={(a) => setForm((f) => ({ ...f, address: a.line1, city: a.city || f.city, state: a.state || f.state, zip: a.zip || f.zip }))} /></label>
             <label className="ds-field">City<input value={form.city} onChange={(e) => set("city", e.target.value)} /></label>
             <div className="sales-two">
               <label className="ds-field">State<input value={form.state} onChange={(e) => set("state", e.target.value)} /></label>
