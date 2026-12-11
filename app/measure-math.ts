@@ -151,3 +151,72 @@ export function satellitePhotoUrl(key: string, p: Parameters<typeof placeQuery>[
   });
   return parts.join("&");
 }
+
+/* ------------------------------------------------------------------ */
+/* Company measurement list + suggested prices                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A kind of thing a company measures. service_id links a price book
+ * service: "" = match by name automatically, "none" = never suggest a price.
+ */
+export type MeasureType = { name: string; kind: MeasureKind; service_id?: string };
+
+export const DEFAULT_MEASURE_TYPES: MeasureType[] = [
+  ...AREA_NAMES.filter((n) => n !== "Fence").map((name) => ({ name, kind: "area" as const })),
+  ...LINE_NAMES.map((name) => ({ name, kind: "line" as const })),
+];
+
+/** The company's saved list, or the built-in one when they haven't saved any. */
+export function measureTypesFrom(raw: unknown): MeasureType[] {
+  if (!Array.isArray(raw)) return DEFAULT_MEASURE_TYPES;
+  const seen = new Set<string>();
+  const out: MeasureType[] = [];
+  for (const x of raw as Array<{ name?: unknown; kind?: unknown; service_id?: unknown }>) {
+    const name = String(x?.name || "").trim().slice(0, 60);
+    const kind: MeasureKind = x?.kind === "line" ? "line" : "area";
+    const key = `${kind}:${name.toLowerCase()}`;
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, kind, ...(x?.service_id ? { service_id: String(x.service_id) } : {}) });
+  }
+  return out;
+}
+
+export const typesFor = (types: MeasureType[], kind: MeasureKind) => types.filter((t) => t.kind === kind).map((t) => t.name);
+
+type PriceService = { id: string; name: string; unit?: string | null; base_price_cents?: number | null; minimum_cents?: number | null; active?: boolean | null };
+
+const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2);
+const singular = (w: string) => (w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
+
+/** Does a service's name go with a measurement's name? ("Driveway" -> "Driveway cleaning", "Gutters" -> "Gutter cleaning") */
+export function namesMatch(measureName: string, serviceName: string) {
+  const m = words(measureName).map(singular);
+  const s = new Set(words(serviceName).map(singular));
+  return m.length > 0 && m.every((w) => s.has(w));
+}
+
+export type Suggestion = { service: PriceService; quantity: number; cents: number; minimumApplied: boolean };
+
+/**
+ * Suggested prices for one measurement: price book services priced per sq ft
+ * (areas) or per linear ft (lines), linked in the company's list or matched by
+ * name. Flat-priced services never get a suggestion.
+ */
+export function suggestionsFor(m: Pick<Measurement, "label" | "kind" | "square_feet" | "linear_feet">, types: MeasureType[], catalog: PriceService[]): Suggestion[] {
+  const unit = m.kind === "area" ? "sqft" : "linear_ft";
+  const qty = quantityFor(unit, m);
+  if (!qty) return [];
+  const priced = catalog.filter((s) => s.active !== false && s.unit === unit && Number(s.base_price_cents) > 0);
+  const type = types.find((t) => t.kind === m.kind && t.name.toLowerCase() === String(m.label || "").trim().toLowerCase());
+  let picked: PriceService[];
+  if (type?.service_id === "none") picked = [];
+  else if (type?.service_id) picked = priced.filter((s) => s.id === type.service_id);
+  else picked = priced.filter((s) => namesMatch(m.label, s.name));
+  return picked.map((service) => {
+    const raw = Math.round(qty * Number(service.base_price_cents || 0));
+    const min = Math.round(Number(service.minimum_cents || 0));
+    return { service, quantity: qty, cents: Math.max(raw, min), minimumApplied: min > raw };
+  });
+}

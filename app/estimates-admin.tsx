@@ -585,7 +585,26 @@ function EstimateEditor({
               />
               {homeProperty?.id && (
                 <div className="sales-house">
-                  <HouseMeasureCard compact organizationId={organizationId} propertyId={homeProperty.id} showToast={showToast} onMeasurements={setMeasurements} />
+                  <HouseMeasureCard
+                    compact
+                    organizationId={organizationId}
+                    propertyId={homeProperty.id}
+                    showToast={showToast}
+                    onMeasurements={setMeasurements}
+                    onAddSuggestion={(sg, m) => {
+                      const svc = catalog.find((c: any) => c.id === sg.service.id) || sg.service;
+                      const item = { ...newItem(svc), quantity: sg.quantity };
+                      let options = [...form.options];
+                      let at = options.findIndex((o: EstimateOption) => o.kind !== "plan");
+                      if (at < 0) {
+                        options = [...options, blankOption(1)];
+                        at = options.length - 1;
+                      }
+                      options[at] = { ...options[at], items: [...options[at].items, item] };
+                      set({ options });
+                      showToast(`Added ${svc.name} (${m.label}) to ${options[at].name}.`);
+                    }}
+                  />
                 </div>
               )}
               <div className="ds-form-grid" style={{ marginTop: 14 }}>

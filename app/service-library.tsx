@@ -3,10 +3,11 @@
 // Settings > Price book: the company's services and prices (used by plans,
 // estimates, one-time jobs and invoices), plus the defaults for estimates,
 // service plan pricing and invoices.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { cleanTiers, DEFAULT_PLAN_SERVICES, DEFAULT_SIZE_TIERS, formatMoney, withDefaultValues, MAX_TIMES_PER_YEAR, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
+import { DEFAULT_MEASURE_TYPES, measureTypesFrom, namesMatch, type MeasureKind, type MeasureType } from "./measure-math";
 import "./sales.css";
 
 export type CatalogService = {
@@ -82,7 +83,15 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
     setForm({ ...blank, category: form.category });
     await load();
   };
-  const edit = (row: CatalogService) =>
+  // On phones the form sits below the list, so Edit has to bring it into view
+  // (before, tapping Edit changed the form off screen and looked like nothing happened).
+  const formRef = useRef<HTMLElement>(null);
+  const showForm = () =>
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 30);
+  const edit = (row: CatalogService) => {
+    showForm();
     setForm({
       id: row.id,
       name: row.name,
@@ -94,6 +103,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
       taxable: Boolean(row.taxable),
       active: row.active !== false,
     });
+  };
   const remove = async (row: CatalogService) => {
     if (!window.confirm(`Remove ${row.name} from the price book? Existing plans, estimates and invoices will not change.`)) return;
     const { error } = await db.from("organization_service_catalog").delete().eq("id", row.id);
@@ -102,7 +112,10 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
     if (form.id === row.id) setForm({ ...blank });
     await load();
   };
-  const suggest = (name: string, description: string, unit: Unit = "flat") => setForm({ ...blank, name, description, unit });
+  const suggest = (name: string, description: string, unit: Unit = "flat") => {
+    showForm();
+    setForm({ ...blank, name, description, unit });
+  };
   const categories = [...new Set(rows.map((r) => r.category).filter(Boolean))] as string[];
   const shown = rows.filter((r) => filter === "all" || (filter === "none" ? !r.category : r.category === filter));
   const priceText = (r: CatalogService) => {
@@ -192,7 +205,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
             </div>
           )}
         </section>
-        <section className="ds-card">
+        <section className="ds-card sales-service-form" ref={formRef}>
           <div className="ds-card-head">
             <h2>{form.id ? `Edit ${form.name || "service"}` : "Add a service"}</h2>
           </div>
@@ -266,6 +279,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
         </section>
       </div>
       <PlanSizePricing organizationId={organizationId} showToast={showToast} services={rows.map((r) => r.name)} />
+      <MeasureTypesSettings organizationId={organizationId} showToast={showToast} services={rows.filter((r) => r.active !== false)} />
       <SalesDefaults organizationId={organizationId} showToast={showToast} />
     </div>
   );
@@ -588,6 +602,100 @@ function PlanSizePricing({ organizationId, showToast, services }: { organization
         <div className="ds-form-actions">
           <button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>
             {saving ? "Saving…" : "Save plan prices"}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+
+/**
+ * What the satellite measuring tool offers: the company's own list of things
+ * they measure (areas in sq ft, lines in ft), and which price book service
+ * each one suggests a price from. Per-sq-ft pricing is never required.
+ */
+function MeasureTypesSettings({ organizationId, showToast, services }: { organizationId: string; showToast: (s: string) => void; services: CatalogService[] }) {
+  const [rows, setRows] = useState<MeasureType[] | null>(null),
+    [missing, setMissing] = useState(false),
+    [saving, setSaving] = useState(false);
+  useEffect(() => {
+    db.from("organization_sales_settings")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        setMissing(Boolean(error) || (data ? !("measure_types" in data) : false));
+        setRows(measureTypesFrom(data?.measure_types));
+      });
+  }, [organizationId]);
+  if (!rows) return null;
+  const setRow = (i: number, changes: Partial<MeasureType>) => setRows((r) => r!.map((x, j) => (j === i ? { ...x, ...changes } : x)));
+  const priced = (kind: MeasureKind) => services.filter((s) => s.unit === (kind === "area" ? "sqft" : "linear_ft"));
+  const autoMatch = (t: MeasureType) => priced(t.kind).find((s) => namesMatch(t.name, s.name));
+  const save = async (next = rows) => {
+    setSaving(true);
+    const clean = measureTypesFrom(next.filter((t) => t.name.trim()));
+    const { error } = await db
+      .from("organization_sales_settings")
+      .upsert({ organization_id: organizationId, measure_types: clean, updated_at: new Date().toISOString() }, { onConflict: "organization_id" });
+    setSaving(false);
+    if (error) return showToast(/measure_types/.test(error.message) ? "Run supabase/migrations/20261224100000_measure_types.sql in Supabase first." : `Not saved: ${error.message}`);
+    setRows(clean);
+    showToast("Measuring list saved.");
+  };
+  const anyPriced = services.some((s) => s.unit === "sqft" || s.unit === "linear_ft");
+  return (
+    <section className="ds-card sales-defaults sales-measure-card">
+      <div className="ds-card-head">
+        <h2>Measuring</h2>
+      </div>
+      <div className="ds-card-body">
+        {missing && <p className="sales-warn">Saving your own list needs a database update (supabase/migrations/20261224100000_measure_types.sql). Until then the built-in list is used.</p>}
+        <p className="ds-note">
+          What your team can pick when they measure a house on satellite. Add your own, remove what you don&apos;t use. Square footage pricing is optional: if a
+          service in your price book is priced per sq ft (or per linear ft), measuring shows a suggested price for it.
+          {!anyPriced ? " None of your services are priced that way yet, so no prices are suggested." : ""}
+        </p>
+        <div className="sales-measure-list">
+          {rows.map((t, i) => {
+            const auto = autoMatch(t);
+            return (
+              <div className="sales-measure-row" key={i}>
+                <input aria-label="Name" value={t.name} placeholder="e.g. Pool deck" maxLength={60} onChange={(e) => setRow(i, { name: e.target.value })} />
+                <select aria-label="Measured as" value={t.kind} onChange={(e) => setRow(i, { kind: e.target.value as MeasureKind, service_id: undefined })}>
+                  <option value="area">Area (sq ft)</option>
+                  <option value="line">Line (ft)</option>
+                </select>
+                <select aria-label="Suggest a price from" value={t.service_id || ""} onChange={(e) => setRow(i, { service_id: e.target.value || undefined })}>
+                  <option value="">{auto ? `Price: ${auto.name} (matched)` : "Price: match by name"}</option>
+                  {priced(t.kind).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      Price: {s.name} ({formatMoney(s.base_price_cents)} / {t.kind === "area" ? "sq ft" : "ft"})
+                    </option>
+                  ))}
+                  <option value="none">No suggested price</option>
+                </select>
+                <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label={`Remove ${t.name || "row"}`} onClick={() => setRows((r) => r!.filter((_, j) => j !== i))}>
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="sales-size-actions">
+          <button type="button" className="ds-btn ds-btn-sm" onClick={() => setRows((r) => [...r!, { name: "", kind: "area" }])}>
+            <Icon name="plus" size={14} /> Add area
+          </button>
+          <button type="button" className="ds-btn ds-btn-sm" onClick={() => setRows((r) => [...r!, { name: "", kind: "line" }])}>
+            <Icon name="plus" size={14} /> Add line
+          </button>
+          <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => setRows(DEFAULT_MEASURE_TYPES)}>
+            Reset to the built-in list
+          </button>
+          <span className="sales-spacer" />
+          <button type="button" className="ds-btn ds-btn-primary" disabled={saving} onClick={() => save()}>
+            {saving ? "Saving…" : "Save measuring list"}
           </button>
         </div>
       </div>

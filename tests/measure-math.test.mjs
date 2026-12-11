@@ -73,3 +73,43 @@ test("photo links", () => {
   assert.doesNotMatch(withShapes, /zoom=/);
   assert.equal((withShapes.match(/&path=/g) || []).length, 2);
 });
+
+import { measureTypesFrom, suggestionsFor, namesMatch, DEFAULT_MEASURE_TYPES, typesFor } from "../app/measure-math.ts";
+
+test("company measurement list", () => {
+  assert.equal(measureTypesFrom(null), DEFAULT_MEASURE_TYPES);
+  assert.deepEqual(measureTypesFrom([{ name: " Pool deck ", kind: "area" }, { name: "pool deck", kind: "area" }, { name: "Wall", kind: "line", service_id: "s1" }, { name: "" }]), [
+    { name: "Pool deck", kind: "area" },
+    { name: "Wall", kind: "line", service_id: "s1" },
+  ]);
+  assert.deepEqual(measureTypesFrom([]), []);
+  assert.ok(typesFor(DEFAULT_MEASURE_TYPES, "line").includes("Fence"));
+  assert.ok(!typesFor(DEFAULT_MEASURE_TYPES, "area").includes("Fence"));
+});
+
+test("suggested prices from the price book", () => {
+  const book = [
+    { id: "a", name: "Driveway cleaning", unit: "sqft", base_price_cents: 25, minimum_cents: 15000 },
+    { id: "b", name: "House soft wash", unit: "flat", base_price_cents: 42500 },
+    { id: "c", name: "Gutter cleaning", unit: "linear_ft", base_price_cents: 150, minimum_cents: 0 },
+    { id: "d", name: "Concrete sealing", unit: "sqft", base_price_cents: 60 },
+  ];
+  const drive = { label: "Driveway", kind: "area", square_feet: 1660, linear_feet: 175 };
+  const s = suggestionsFor(drive, DEFAULT_MEASURE_TYPES, book);
+  assert.equal(s.length, 1);
+  assert.equal(s[0].service.id, "a");
+  assert.equal(s[0].cents, 41500);
+  // Minimum charge wins on a small area.
+  const small = suggestionsFor({ ...drive, square_feet: 200 }, DEFAULT_MEASURE_TYPES, book)[0];
+  assert.equal(small.cents, 15000);
+  assert.equal(small.minimumApplied, true);
+  // Plural/singular names match; lines use per-foot services.
+  assert.ok(namesMatch("Gutters", "Gutter cleaning"));
+  assert.equal(suggestionsFor({ label: "Gutters", kind: "line", square_feet: null, linear_feet: 120 }, DEFAULT_MEASURE_TYPES, book)[0].cents, 18000);
+  // A flat-priced service never gets a suggestion.
+  assert.deepEqual(suggestionsFor({ label: "House", kind: "area", square_feet: 2000, linear_feet: 0 }, DEFAULT_MEASURE_TYPES, book), []);
+  // A linked service wins over name matching; "none" turns suggestions off.
+  const types = [{ name: "Driveway", kind: "area", service_id: "d" }, { name: "Patio", kind: "area", service_id: "none" }];
+  assert.equal(suggestionsFor(drive, types, book)[0].service.id, "d");
+  assert.deepEqual(suggestionsFor({ ...drive, label: "Patio" }, types, book), []);
+});
