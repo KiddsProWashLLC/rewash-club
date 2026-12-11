@@ -3,7 +3,7 @@ import { TenantSmsOptIn } from "../../../tenant-legal";
 const url = "https://fnanozxzisjryotyntwl.supabase.co";
 const key = "sb_publishable_d06brsUtfhaIccp_ZsuPaQ_oPwrVbJg";
 
-async function brand(slug: string) {
+async function brandOnce(slug: string) {
   // A legal page must never fail to render (carriers review these pages), so a
   // lookup error falls back to the "company not found" page instead of a 500.
   try {
@@ -21,6 +21,10 @@ async function brand(slug: string) {
   }
 }
 
+/** Carriers review these pages, so one failed lookup gets a second try. */
+async function brand(slug: string) {
+  return (await brandOnce(slug)) || (await brandOnce(slug));
+}
 export default async function Page({
   params,
 }: {
