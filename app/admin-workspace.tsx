@@ -20,6 +20,8 @@ import { openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { useSubpage } from "./nav-stack";
 import { isOneTime, parseSquareFeet, saveSquareFeet } from "./sales-shared";
+import { MemberPortalCard, PortalCell } from "./portal-usage-admin";
+import { loadPortalUsage, portalBucket, type PortalBucket, type PortalUsage } from "./portal-usage";
 const SERVICES = [
   "House washing",
   "Inside gutter cleaning",
@@ -87,7 +89,9 @@ export default function AdminWorkspace({
     [templateRewards, setTemplateRewards] = useState<string[]>([]),
     [queue, setQueue] = useState({ touchups: 0, visits: 0, messages: 0 }),
     [openTab, setOpenTab] = useState("Overview"),
-    [oneTimeIds, setOneTimeIds] = useState<Set<string>>(new Set());
+    [oneTimeIds, setOneTimeIds] = useState<Set<string>>(new Set()),
+    [portalUse, setPortalUse] = useState<Map<string, PortalUsage> | null>(null),
+    [portalFilter, setPortalFilter] = useState<"all" | PortalBucket>("all");
   const [form, setForm] = useState(initialDraft?.form || defaultForm);
   const load = async () => {
     setLoading(true);
@@ -156,6 +160,14 @@ export default function AdminWorkspace({
   useEffect(() => {
     void load();
   }, [organizationId]);
+  // How often each member opens their portal (null until the SQL is run).
+  useEffect(() => {
+    let live = true;
+    void loadPortalUsage(organizationId).then((usage) => live && setPortalUse(usage));
+    return () => {
+      live = false;
+    };
+  }, [organizationId, selected?.id]);
   // A link from another screen (Fix, a bell alert, Open member) opens that
   // exact member, on the tab it asks for.
   useOpenTarget("Members", !loading, (target) => {
@@ -180,11 +192,12 @@ export default function AdminWorkspace({
       members.filter(
         (m) =>
           (filter === "all" || m.status === filter) &&
+          (portalFilter === "all" || (portalUse && portalBucket(portalUse.get(m.id)) === portalFilter)) &&
           `${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1 || ""}`
             .toLowerCase()
             .includes(search.toLowerCase()),
       ),
-    [members, search, filter],
+    [members, search, filter, portalFilter, portalUse],
   );
   const createMember = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -255,9 +268,13 @@ export default function AdminWorkspace({
         companyName={companyName}
         portalSlug={portalSlug}
         templateRewards={templateRewards}
+        portalUsage={portalUse ? portalUse.get(selected.id) || null : undefined}
       />
     );
   const active = members.filter((m) => m.status === "active").length;
+  const portalCounts = { active: 0, quiet: 0, never: 0, "no-login": 0 } as Record<PortalBucket, number>;
+  if (portalUse) for (const m of members) portalCounts[portalBucket(portalUse.get(m.id))] += 1;
+  const withLogin = members.length - portalCounts["no-login"];
   return (
     <section className="admin-page ds-page">
       <PageHead
@@ -274,6 +291,15 @@ export default function AdminWorkspace({
         <Stat label="Open touch-ups" value={queue.touchups} sub="Need attention" onClick={() => navigate?.("Operations")} />
         <Stat label="Upcoming visits" value={queue.visits} sub="Scheduled or confirmed" onClick={() => navigate?.("Schedule")} />
         <Stat label="Unread messages" value={queue.messages} sub="From members" onClick={() => navigate?.("Inbox")} />
+        {portalUse && (
+          <Stat
+            label="Using the portal"
+            value={`${portalCounts.active} of ${withLogin}`}
+            sub={portalCounts.never ? `${portalCounts.never} never opened it` : "Opened it in the last 30 days"}
+            tone={portalCounts.never ? "bad" : undefined}
+            onClick={() => setPortalFilter(portalCounts.never ? "never" : "active")}
+          />
+        )}
       </div>
       {adding && (
         <form className="ds-card" onSubmit={createMember}>
@@ -358,6 +384,26 @@ export default function AdminWorkspace({
           </div>
           <span className="ds-card-meta">{visible.length} shown</span>
         </div>
+        {portalUse && (
+          <div className="ds-toolbar pu-toolbar">
+            <span className="pu-toolbar-label">Portal use</span>
+            <div className="ds-seg" role="group" aria-label="Filter by portal use">
+              {(
+                [
+                  ["all", "Everyone"],
+                  ["active", `Used in 30 days (${portalCounts.active})`],
+                  ["quiet", `Not lately (${portalCounts.quiet})`],
+                  ["never", `Never opened (${portalCounts.never})`],
+                  ["no-login", `No login (${portalCounts["no-login"]})`],
+                ] as const
+              ).map(([key, label]) => (
+                <button type="button" key={key} aria-pressed={portalFilter === key} onClick={() => setPortalFilter(key)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {loading ? (
           <Empty>Loading members…</Empty>
         ) : visible.length ? (
@@ -368,6 +414,7 @@ export default function AdminWorkspace({
                   <th>Member</th>
                   <th className="ds-hide-sm">Property</th>
                   <th className="ds-hide-sm">Member #</th>
+                  {portalUse && <th>Portal</th>}
                   <th>Status</th>
                   <th className="ds-hide-sm" aria-label="Actions" />
                 </tr>
@@ -391,6 +438,11 @@ export default function AdminWorkspace({
                       {m.properties?.[0]?.city ? `, ${m.properties[0].city}` : ""}
                     </td>
                     <td className="ds-hide-sm">{m.member_number ? `#${m.member_number}` : "—"}</td>
+                    {portalUse && (
+                      <td>
+                        <PortalCell usage={portalUse.get(m.id)} />
+                      </td>
+                    )}
                     <td>
                       <StatusPill status={m.status} />
                     </td>
@@ -433,6 +485,7 @@ function MemberWorkspace({
   navigate = () => {},
   organizationId,
   initialTab = "Overview",
+  portalUsage,
 }: any) {
   const [tab, setTab] = useState(initialTab),
     [newTouchup, setNewTouchup] = useState(false),
@@ -1184,6 +1237,9 @@ function MemberWorkspace({
                 </dl>
               </Card>
             </div>
+            {portalUsage !== undefined && (
+              <MemberPortalCard memberId={member.id} usage={portalUsage} firstName={member.first_name} />
+            )}
             {property?.id && (
               <Card title="House and measurements" meta="Tap the photo to measure on satellite">
                 <div className="ds-card-body">
