@@ -96,9 +96,14 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
     const open = sessionStorage.getItem("rewash:new-estimate-member");
+    const blank = sessionStorage.getItem("rewash:new-estimate");
     if (open) {
       sessionStorage.removeItem("rewash:new-estimate-member");
       setEditing({ member_id: open });
+    } else if (blank) {
+      // The top bar's "New estimate" button.
+      sessionStorage.removeItem("rewash:new-estimate");
+      setEditing({});
     } else {
       // Bring back an estimate that was left unsaved (tab reloaded, phone
       // dropped the page, or you went to another screen and came back).

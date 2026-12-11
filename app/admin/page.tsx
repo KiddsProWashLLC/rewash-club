@@ -43,29 +43,25 @@ import "../theme/design-system.css";
 import "../theme/auth.css";
 import "../theme/phone.css";
 import { PageHead } from "../theme/ui";
+import FeatureSettings from "../feature-settings";
+import {
+  DEFAULT_FEATURES,
+  NAV_ITEMS,
+  featuresFrom,
+  menuFor,
+  screenAvailable,
+  tabsFor,
+  type BusinessFeatures,
+} from "../business-features";
 
-const NAV = [
-  ["Getting Started", "Getting started", "start", "Workspace"],
-  ["Dashboard", "Dashboard", "dashboard", "Workspace"],
-  ["CEO", "CEO dashboard", "chart", "Workspace"],
-  ["Today", "Today", "today", "Workspace"],
-  ["Schedule", "Schedule", "calendar", "Workspace"],
-  ["Inbox", "Inbox", "inbox", "Workspace"],
-  ["Members", "Members", "members", "Customers"],
-  ["Agreements", "Agreements", "agreement", "Customers"],
-  ["Visits", "Visits & services", "drop", "Customers"],
-  ["Customers", "Customers", "user", "One-time work"],
-  ["Estimates", "Estimates", "clipboard", "One-time work"],
-  ["Jobs", "One-time jobs", "briefcase", "One-time work"],
-  ["Invoices", "Invoices", "receipt", "One-time work"],
-  ["Operations", "Touch-ups", "wrench", "Operations"],
-  ["Home Health", "Home health", "heart", "Operations"],
-  ["Settings", "Settings", "settings", "Account"],
-];
+// The menu lives in business-features.ts: which screens show depends on
+// whether the company sells service plans, one-time jobs or both.
+const NAV = NAV_ITEMS;
 
 const SETTINGS_SECTIONS = new Set([
     "Settings",
     "Workspace",
+    "Menu",
     "Templates",
     "Price Book",
     "Communications",
@@ -76,19 +72,11 @@ const SETTINGS_SECTIONS = new Set([
     "Billing",
   ]),
   ADMIN_SECTIONS = new Set([
-    ...NAV.map(([route]) => route),
+    ...NAV.map(({ route }) => route),
     ...SETTINGS_SECTIONS,
   ]),
   ADMIN_PAGE_KEY = "rewash:admin-page";
 
-// Phone tab bar: the screens people open most. Everything else is under More.
-const TABS = [
-  ["Dashboard", "Home", "dashboard"],
-  ["Schedule", "Schedule", "calendar"],
-  ["Inbox", "Inbox", "inbox"],
-  ["Members", "Members", "members"],
-] as const;
-const TAB_ROUTES = new Set<string>(TABS.map(([route]) => route));
 
 // Each screen gets its own address (#members, #price-book …) so the phone's
 // back button and swipe-back move between screens instead of leaving the app.
@@ -123,7 +111,8 @@ export default function AdminPage() {
     [scrolled, setScrolled] = useState(false),
     [brand, setBrand] = useState<TenantBrand>(FALLBACK_BRAND),
     [brandLoading, setBrandLoading] = useState(false),
-    [crm, setCrm] = useState<CrmState | null>(null);
+    [crm, setCrm] = useState<CrmState | null>(null),
+    [features, setFeatures] = useState<BusinessFeatures>(DEFAULT_FEATURES);
   // Inside the iPhone app, Apple's rules don't allow buying the ReWash Club
   // subscription (a digital service) outside in-app purchase, so the app only
   // shows billing status, with no buttons that lead to Stripe.
@@ -228,6 +217,24 @@ export default function AdminPage() {
       if (data) setCrm(data);
     });
   }, [brand.id]);
+  // What this company sells (plans, one-time jobs or both) and which screens
+  // it hid. Loaded on its own so that, before the database update is run, the
+  // app simply shows everything.
+  useEffect(() => {
+    if (!brand.id) return;
+    let alive = true;
+    void supabase
+      .from("organizations")
+      .select("offers_plans,offers_one_time,hidden_screens")
+      .eq("id", brand.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (alive) setFeatures(error ? DEFAULT_FEATURES : featuresFrom(data));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [brand.id]);
   useTenantBrandDom(brand, Boolean(session));
   const signIn = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -298,6 +305,15 @@ export default function AdminPage() {
     return () => timers.forEach(clearTimeout);
   }, [section]);
   useEffect(() => {
+    // A screen this company turned off (or hid) opens the Dashboard instead.
+    const templatesOff = section === "Templates" && !features.plans;
+    if (templatesOff || !screenAvailable(section, features)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSection("Dashboard");
+      window.history.replaceState({ rwSection: "Dashboard" }, "", sectionUrl("Dashboard"));
+    }
+  }, [section, features]);
+  useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -319,6 +335,15 @@ export default function AdminPage() {
   // Opens Members with the add-member form showing. AdminWorkspace restores an
   // open form from this session key, so a draft in progress is kept as-is.
   const addMember = () => {
+    if (!features.plans) {
+      // One-time-only companies add customers, not members.
+      sessionStorage.setItem("rewash:add-customer", "1");
+      if (section === "Customers") {
+        setSection("Dashboard");
+        setTimeout(() => setSection("Customers"));
+      } else go("Customers");
+      return;
+    }
     const key = `rewash:add-member:${brand.slug || "default"}`;
     if (!sessionStorage.getItem(key))
       sessionStorage.setItem(key, JSON.stringify({ open: true }));
@@ -409,7 +434,14 @@ export default function AdminPage() {
     );
   const settingsPage = section === "Settings" ? "Workspace" : section;
   const settingsContent =
-    settingsPage === "Templates" ? (
+    settingsPage === "Menu" ? (
+      <FeatureSettings
+        organizationId={brand.id}
+        features={features}
+        onChange={setFeatures}
+        showToast={showToast}
+      />
+    ) : settingsPage === "Templates" ? (
       <TemplateSettings
         organizationId={brand.id}
         programName={brand.program_name}
@@ -458,7 +490,8 @@ export default function AdminPage() {
       <div className="ds-tabs" role="tablist" aria-label="Settings sections">
         {[
           ["Workspace", "Company & brand"],
-          ["Templates", "Service templates"],
+          ["Menu", "What you sell"],
+          ...(features.plans ? [["Templates", "Service templates"]] : []),
           ["Price Book", "Price book"],
           ["Communications", "Messaging"],
           ["Team", "Team"],
@@ -518,6 +551,7 @@ export default function AdminPage() {
   ) : section === "Getting Started" ? (
       <OnboardingGuide
         brand={brand}
+        features={features}
         navigate={go}
         showToast={showToast}
         onBrandChange={setBrand}
@@ -599,10 +633,11 @@ export default function AdminPage() {
     ) : (
       <HealthAdmin organizationId={brand.id} showToast={showToast} />
     );
-  const visibleNav = brand.onboarding_completed_at
-    ? NAV.filter(([route]) => route !== "Getting Started")
-    : NAV;
-  const groups = [...new Set(visibleNav.map((item) => item[3]))];
+  const visibleNav = menuFor(features, Boolean(brand.onboarding_completed_at));
+  const groups = [...new Set(visibleNav.map((item) => item.group))];
+  // Phone tab bar: the screens people open most. Everything else is under More.
+  const TABS = tabsFor(features);
+  const TAB_ROUTES = new Set<string>(TABS.map(({ route }) => route));
   const isActive = (route: string) =>
     section === route ||
     (route === "Settings" && SETTINGS_SECTIONS.has(section));
@@ -612,8 +647,8 @@ export default function AdminPage() {
         <div className="ds-nav-group" key={group}>
           {group !== "Account" && <div className="nav-label">{group}</div>}
           {visibleNav
-            .filter((item) => item[3] === group)
-            .map(([route, label, icon]) => (
+            .filter((item) => item.group === group)
+            .map(({ route, label, icon }) => (
               <button
                 key={route}
                 className={`nav-item admin-link${isActive(route) ? " active" : ""}${TAB_ROUTES.has(route) ? " is-tab" : ""}`}
@@ -703,7 +738,7 @@ export default function AdminPage() {
             ) : (
               <div className="ds-brand-mark">{initials(brand.name)}</div>
             )}
-            <strong>{NAV.find(([route]) => route === section)?.[1] || section}</strong>
+            <strong>{NAV.find(({ route }) => route === section)?.label || section}</strong>
           </div>
           {section !== "Dashboard" && (
             <button className="ds-back" onClick={goBack}>
@@ -717,12 +752,33 @@ export default function AdminPage() {
               userId={session.user.id}
               navigate={go}
             />
-            <button className="ds-btn" onClick={() => go("Agreements")}>
-              Send agreement
-            </button>
-            <button className="ds-btn ds-btn-primary" onClick={addMember} aria-label="Add member">
-              <Icon name="plus" size={16} /> <span className="top-label">Add member</span><span className="top-label-short">Member</span>
-            </button>
+            {features.plans && screenAvailable("Agreements", features) ? (
+              <button className="ds-btn" onClick={() => go("Agreements")}>
+                Send agreement
+              </button>
+            ) : features.oneTime && screenAvailable("Estimates", features) ? (
+              <button
+                className="ds-btn"
+                onClick={() => {
+                  sessionStorage.setItem("rewash:new-estimate", "1");
+                  if (section === "Estimates") {
+                    setSection("Dashboard");
+                    setTimeout(() => setSection("Estimates"));
+                  } else go("Estimates");
+                }}
+              >
+                New estimate
+              </button>
+            ) : null}
+            {features.plans ? (
+              <button className="ds-btn ds-btn-primary" onClick={addMember} aria-label="Add member">
+                <Icon name="plus" size={16} /> <span className="top-label">Add member</span><span className="top-label-short">Member</span>
+              </button>
+            ) : (
+              <button className="ds-btn ds-btn-primary" onClick={addMember} aria-label="Add customer">
+                <Icon name="plus" size={16} /> <span className="top-label">Add customer</span><span className="top-label-short">Customer</span>
+              </button>
+            )}
             </>)}
           </div>
         </header>
@@ -736,7 +792,7 @@ export default function AdminPage() {
       </section>
       {!locked && (
         <nav className="ds-tabbar" aria-label="Main">
-          {TABS.map(([route, label, icon]) => (
+          {TABS.map(({ route, label, icon }) => (
             <button
               key={route}
               className={isActive(route) && !menu ? "active" : undefined}
