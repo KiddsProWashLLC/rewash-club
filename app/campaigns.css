@@ -35,7 +35,11 @@ html body .app-shell .cm-editor-grid { display: grid; grid-template-columns: min
 html body .app-shell .cm-editor-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 html body .app-shell .cm-editor-form textarea { resize: vertical; min-height: 110px; }
 html body .app-shell .cm-hint { display: flex; justify-content: space-between; gap: 12px; margin-top: -6px; font: 400 12px/1.45 var(--ds-font); color: var(--ds-muted); }
-html body .app-shell .cm-hint span:last-child { flex: none; }
+html body .app-shell .cm-hint span:first-child { flex: 1 1 auto; min-width: 0; }
+html body .app-shell .cm-hint span:last-child:not(:only-child) { flex: none; }
+/* Never slide sideways: anything too wide wraps instead. */
+html body .cm-editor { overflow-x: hidden; overscroll-behavior-x: none; touch-action: pan-y; }
+html body .cm-editor :is(p, span, small, li, b) { overflow-wrap: anywhere; }
 html body .app-shell .cm-ideas { display: flex; flex-direction: column; gap: 6px; }
 html body .app-shell .cm-ideas .ds-chip { text-align: left; white-space: normal; height: auto; padding: 8px 10px; line-height: 1.4; cursor: pointer; border: 1px solid var(--ds-line); background: var(--ds-surface); border-radius: 10px; font: 400 13px var(--ds-font); }
 html body .app-shell .cm-when { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
@@ -53,8 +57,8 @@ html body .app-shell .cm-email-preview footer { border-top: 1px solid var(--ds-l
 html body .app-shell .cm-reach { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 14px; border: 1px solid var(--ds-line); }
 html body .app-shell .cm-reach b { font: 750 28px/1.1 var(--ds-font); color: var(--ds-ink); font-variant-numeric: tabular-nums; }
 html body .app-shell .cm-reach span { font: 400 13px/1.45 var(--ds-font); color: var(--ds-ink-2); }
-html body .app-shell .cm-reach details { font: 400 13px var(--ds-font); color: var(--ds-muted); }
-html body .app-shell .cm-reach details ul { margin: 6px 0 0; padding-left: 18px; }
+html body .app-shell .cm-skipped { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; font: 400 13px/1.45 var(--ds-font); color: var(--ds-muted); }
+html body .app-shell .cm-skipped ul { margin: 0; padding-left: 18px; color: var(--ds-ink-2); font-size: 13px; }
 html body .app-shell .cm-confirm { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--ds-warn-bg); }
 html body .app-shell .cm-confirm p { margin: 0 0 8px; color: var(--ds-ink); }
 
@@ -97,3 +101,4 @@ html body .app-shell .cm-addon-body strong { color: var(--ds-ink); font-weight: 
 html body .app-shell .cm-addon-locked { border-style: dashed; }
 html body .app-shell .cm-meter { margin-top: 10px; height: 6px; border-radius: 99px; background: var(--ds-line); overflow: hidden; max-width: 420px; }
 html body .app-shell .cm-meter span { display: block; height: 100%; border-radius: inherit; background: var(--brand, var(--ds-ok)); }
+html body .cm-page .ds-modal { overflow-x: hidden; }

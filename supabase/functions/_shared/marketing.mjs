@@ -147,9 +147,10 @@ export function smsEligibility(pref, phone) {
 /** Can this customer get a marketing email? */
 export function emailEligibility(pref, email) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || "").trim())) return { ok: false, reason: "no_email" };
-  const status = pref?.marketing_email_status || "not_subscribed";
-  if (status === "unsubscribed") return { ok: false, reason: "unsubscribed" };
-  if (status !== "subscribed") return { ok: false, reason: "not_subscribed" };
+  // Like Housecall Pro: a company's own customers get its deal emails until
+  // they unsubscribe (every email carries a one-click unsubscribe link).
+  // Texts are different and always need a separate yes.
+  if ((pref?.marketing_email_status || "not_subscribed") === "unsubscribed") return { ok: false, reason: "unsubscribed" };
   return { ok: true, reason: "" };
 }
 

@@ -40,7 +40,7 @@ export default function PortalDeals({ memberId, companyName, show }: { memberId:
     show(on ? "You're signed up for deals." : "Done. No more deals from us there.");
   };
   const textOn = pref?.marketing_sms_status === "opted_in",
-    emailOn = pref?.marketing_email_status === "subscribed";
+    emailOn = pref?.marketing_email_status !== "unsubscribed";
   return (
     <section className="ds-card">
       <div className="ds-card-head"><h2>Deals and offers</h2></div>
