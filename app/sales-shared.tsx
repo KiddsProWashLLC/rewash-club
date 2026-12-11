@@ -13,6 +13,8 @@ import {
   withDefaultValues,
   lineCents,
   MAX_TIMES_PER_YEAR,
+  servicePricing,
+  servicePriceText,
   type SizeTier,
   UNITS,
   type EstimateItem,
@@ -20,7 +22,7 @@ import {
 } from "../supabase/functions/_shared/sales-math.mjs";
 import type { CatalogService } from "./service-library";
 import { useMeasurements } from "./property-measure";
-import { colorFor, measurementValue, quantityFor } from "./measure-math";
+import { colorFor, measurementValue, quantityFor, suggestionsFor } from "./measure-math";
 import "./sales.css";
 
 export const salesCall = <T = any,>(body: Record<string, unknown>) => callFunction<T>("sales-send", body);
@@ -188,19 +190,32 @@ export function findExistingPerson(
   );
 }
 
-export const newItem = (from?: Partial<CatalogService>, plan = false): EstimateItem => ({
-  id: uid(),
-  catalog_id: from?.id || null,
-  name: from?.name || "",
-  description: from?.description || "",
-  unit: ((from as any)?.unit as Unit) || "flat",
-  quantity: 1,
-  unit_price: from ? Number(from.base_price_cents || 0) / 100 : "",
-  minimum: from ? Number((from as any).minimum_cents || 0) / 100 : 0,
-  taxable: Boolean((from as any)?.taxable),
-  optional: false,
-  ...(plan ? { times_per_year: 1 } : {}),
-});
+/** Measured sizes known for this job (from satellite measuring or the home's size). */
+export type KnownSizes = Partial<Record<"sqft" | "linear_ft", number>>;
+
+/**
+ * A new estimate line, from a price book service when given. "Flat unless
+ * measured": with a measured size and a per sq ft (or per linear ft) rate the
+ * line is size x rate, otherwise the flat price. The minimum always applies.
+ */
+export const newItem = (from?: Partial<CatalogService>, plan = false, sizes: KnownSizes = {}): EstimateItem => {
+  const p = from ? servicePricing(from) : null;
+  const size = p?.rateUnit ? Number(sizes[p.rateUnit]) || 0 : 0;
+  const measured = Boolean(p && p.rateCents && (size > 0 || !p.flatCents));
+  return {
+    id: uid(),
+    catalog_id: from?.id || null,
+    name: from?.name || "",
+    description: from?.description || "",
+    unit: measured ? (p!.rateUnit as Unit) : (p?.flatUnit as Unit) || "flat",
+    quantity: measured && size > 0 ? size : 1,
+    unit_price: p ? (measured ? p.rateCents : p.flatCents) / 100 : "",
+    minimum: p ? p.minimumCents / 100 : 0,
+    taxable: Boolean((from as any)?.taxable),
+    optional: false,
+    ...(plan ? { times_per_year: 1 } : {}),
+  };
+};
 
 /** Pick an existing customer or add a new one (name, email, phone, address). */
 export function CustomerPicker({
@@ -370,13 +385,23 @@ export function ItemsEditor({
   const measurements = useMeasurements();
   const add = (catalogId: string) => {
     const from = catalog.find((c) => c.id === catalogId);
-    onChange([...items, newItem(from, mode === "plan")]);
+    // Flat unless measured: a measurement that goes with this service prices it by size.
+    const hit = from ? measurements.flatMap((m) => suggestionsFor(m, [], [from as any]))[0] : undefined;
+    const p = from ? servicePricing(from) : null;
+    onChange([...items, newItem(from, mode === "plan", hit && p?.rateUnit ? { [p.rateUnit]: hit.quantity } : {})]);
   };
   return (
     <div className="sales-items">
       {items.map((item) => {
         const unit = (item.unit || "flat") as Unit;
         const line = lineCents(item);
+        // The price book service behind this line, if it has both a flat price and a rate.
+        const svc = item.catalog_id ? catalog.find((c) => c.id === item.catalog_id) : undefined;
+        const prices = svc ? servicePricing(svc) : null;
+        const sizeUnit: "sqft" | "linear_ft" | null = unit === "sqft" || unit === "linear_ft" ? unit : prices?.rateCents ? prices.rateUnit : null;
+        const byRate = Boolean(sizeUnit && unit === sizeUnit);
+        const pickSize = (q: number) =>
+          update(item.id, byRate ? { quantity: q } : { unit: sizeUnit as Unit, quantity: q, unit_price: prices!.rateCents / 100 });
         return (
           <div className="sales-item" key={item.id}>
             <div className="sales-item-main">
@@ -437,27 +462,38 @@ export function ItemsEditor({
                 <Icon name="close" size={16} />
               </button>
             </div>
-            {(unit === "sqft" || unit === "linear_ft") && measurements.some((m) => quantityFor(unit, m)) && (
+            {sizeUnit && (measurements.some((m) => quantityFor(sizeUnit, m)) || (byRate && prices?.flatCents)) ? (
               <div className="pm-use">
-                <span>Use measurement:</span>
+                {measurements.some((m) => quantityFor(sizeUnit, m)) && (
+                  <span>{byRate ? "Use measurement:" : `Price by size (${formatMoney(prices!.rateCents)} / ${UNITS[sizeUnit].short}):`}</span>
+                )}
                 {measurements.map((m, i) => {
-                  const q = quantityFor(unit, m);
+                  const q = quantityFor(sizeUnit, m);
                   if (!q) return null;
                   return (
                     <button
                       type="button"
                       key={m.id}
-                      className={Number(item.quantity) === q ? "active" : ""}
-                      onClick={() => update(item.id, { quantity: q })}
-                      title={unit === "linear_ft" && m.kind === "area" ? `${m.label} edge` : m.label}
+                      className={byRate && Number(item.quantity) === q ? "active" : ""}
+                      onClick={() => pickSize(q)}
+                      title={sizeUnit === "linear_ft" && m.kind === "area" ? `${m.label} edge` : m.label}
                     >
                       <span className="pm-dot" style={{ background: colorFor(i) }} />
-                      {m.label} {unit === "linear_ft" && m.kind === "area" ? `edge ${q.toLocaleString("en-US")} ft` : measurementValue(m)}
+                      {m.label} {sizeUnit === "linear_ft" && m.kind === "area" ? `edge ${q.toLocaleString("en-US")} ft` : measurementValue(m)}
                     </button>
                   );
                 })}
+                {byRate && prices?.flatCents ? (
+                  <button
+                    type="button"
+                    onClick={() => update(item.id, { unit: prices.flatUnit, quantity: 1, unit_price: prices.flatCents / 100 })}
+                    title="Go back to this service's flat price"
+                  >
+                    Use flat price {servicePriceText({ ...svc, measured_unit: null, measured_price_cents: null }, formatMoney)}
+                  </button>
+                ) : null}
               </div>
-            )}
+            ) : null}
             <div className="sales-item-flags">
               {Number(item.minimum || 0) > 0 && <span className="ds-note">Minimum {money(item.minimum)}</span>}
               {mode !== "plan" && (
@@ -487,8 +523,8 @@ export function ItemsEditor({
           <option value="">+ Add from price book…</option>
           {catalog.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name} · {formatMoney(c.base_price_cents)}
-              {(c as any).unit && (c as any).unit !== "flat" ? ` per ${UNITS[(c as any).unit as Unit]?.short}` : ""}
+              {c.name}
+              {servicePriceText(c) ? ` · ${servicePriceText(c)}` : ""}
             </option>
           ))}
         </select>

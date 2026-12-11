@@ -86,3 +86,12 @@ export function estimateShownStatus(estimate: any, today?: string): string;
 export function invoiceShownStatus(invoice: any, today?: string): string;
 export function balanceCents(invoice: any): number;
 export function formatMoney(cents: number): string;
+export type ServicePricing = {
+  flatCents: number;
+  flatUnit: Unit;
+  rateCents: number;
+  rateUnit: "sqft" | "linear_ft" | null;
+  minimumCents: number;
+};
+export function servicePricing(service: any): ServicePricing;
+export function servicePriceText(service: any, money?: (cents: number) => string): string;

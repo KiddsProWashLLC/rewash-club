@@ -16,8 +16,11 @@ import { supabase as db } from "./supabase";
 import { useSubpage } from "./nav-stack";
 import { Icon } from "./theme/icons";
 import {
-  AREA_NAMES,
-  LINE_NAMES,
+  measureTypesFrom,
+  suggestionsFor,
+  typesFor,
+  type MeasureType,
+  type Suggestion,
   colorFor,
   measure,
   measurementTotals,
@@ -135,6 +138,43 @@ function usePropertyMeasurements(propertyId: string) {
   return { property, setProperty, list, setList, needsSql, loaded, reload: load };
 }
 
+/** The company's measurement list and price book, for names and suggested prices. */
+export function useMeasureSetup(organizationId: string) {
+  const [types, setTypes] = useState<MeasureType[]>(() => measureTypesFrom(null)),
+    [catalog, setCatalog] = useState<any[]>([]);
+  useEffect(() => {
+    if (!organizationId) return;
+    let live = true;
+    Promise.all([
+      db.from("organization_sales_settings").select("*").eq("organization_id", organizationId).maybeSingle(),
+      db.from("organization_service_catalog").select("*").eq("organization_id", organizationId),
+    ]).then(([settings, book]) => {
+      if (!live) return;
+      setTypes(measureTypesFrom(settings.data?.measure_types));
+      setCatalog(book.data || []);
+    });
+    return () => {
+      live = false;
+    };
+  }, [organizationId]);
+  /** Adds a name to the company's list (owners and admins). */
+  const addType = async (t: MeasureType) => {
+    const next = [...types, t];
+    const { error } = await db
+      .from("organization_sales_settings")
+      .upsert({ organization_id: organizationId, measure_types: next, updated_at: new Date().toISOString() }, { onConflict: "organization_id" });
+    if (error) {
+      if (/measure_types/.test(error.message)) return "Saving your own list needs a database update (supabase/migrations/20261224100000_measure_types.sql).";
+      return /row-level|permission/i.test(error.message) ? "Only an owner or admin can change the list." : `Not saved: ${error.message}`;
+    }
+    setTypes(next);
+    return "";
+  };
+  return { types, catalog, addType };
+}
+
+const cents = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
 /* ------------------------------------------------------------------ */
 /* House photo card                                                    */
 /* ------------------------------------------------------------------ */
@@ -149,14 +189,18 @@ export function HouseMeasureCard({
   showToast,
   compact = false,
   onMeasurements,
+  onAddSuggestion,
 }: {
   organizationId: string;
   propertyId: string;
   showToast: (s: string) => void;
   compact?: boolean;
   onMeasurements?: (list: Measurement[]) => void;
+  /** Estimate editor: add a suggested price book line. */
+  onAddSuggestion?: (s: Suggestion, m: Measurement) => void;
 }) {
   const config = useMapsConfig(organizationId);
+  const setup = useMeasureSetup(organizationId);
   const data = usePropertyMeasurements(propertyId);
   const { property, list, needsSql } = data;
   const [open, setOpen] = useState(false),
@@ -237,9 +281,25 @@ export function HouseMeasureCard({
                 <li key={m.id}>
                   <span className="pm-dot" style={{ background: colorFor(i) }} />
                   <b>{m.label}</b> {measurementValue(m)}
+                  {!onAddSuggestion && suggestionsFor(m, setup.types, setup.catalog)[0] ? (
+                    <span className="pm-price">~{cents(suggestionsFor(m, setup.types, setup.catalog)[0].cents)}</span>
+                  ) : null}
                 </li>
               ))}
             </ul>
+            {onAddSuggestion && list.some((m) => suggestionsFor(m, setup.types, setup.catalog).length) && (
+              <div className="pm-suggest">
+                <span>Suggested from your price book:</span>
+                {list.flatMap((m) =>
+                  suggestionsFor(m, setup.types, setup.catalog).map((sg) => (
+                    <button type="button" key={`${m.id}-${sg.service.id}`} onClick={() => onAddSuggestion(sg, m)}>
+                      <Icon name="plus" size={13} /> {sg.service.name} · {measurementValue(m)} · <b>{cents(sg.cents)}</b>
+                      {sg.minimumApplied ? <small> (minimum)</small> : null}
+                    </button>
+                  )),
+                )}
+              </div>
+            )}
             {list.length > 1 && (
               <p className="ds-note">
                 {totals.squareFeet ? `${Math.round(totals.squareFeet).toLocaleString("en-US")} sq ft measured` : ""}
@@ -263,6 +323,7 @@ export function HouseMeasureCard({
           property={property}
           list={list}
           setList={data.setList}
+          setup={setup}
           onPropertyLocated={(lat, lng) => data.setProperty((p: any) => (p ? { ...p, latitude: lat, longitude: lng } : p))}
           showToast={showToast}
           onClose={() => setOpen(false)}
@@ -284,6 +345,7 @@ function MeasureTool({
   property,
   list,
   setList,
+  setup,
   onPropertyLocated,
   showToast,
   onClose,
@@ -293,6 +355,7 @@ function MeasureTool({
   property: any;
   list: Measurement[];
   setList: (fn: (l: Measurement[]) => Measurement[]) => void;
+  setup: ReturnType<typeof useMeasureSetup>;
   onPropertyLocated: (lat: number, lng: number) => void;
   showToast: (s: string) => void;
   onClose: () => void;
@@ -358,7 +421,7 @@ function MeasureTool({
   const startDrawing = (kind: MeasureKind) => {
     if (status !== "ready") return;
     const color = colorFor(list.length);
-    setEditing({ id: null, kind, label: kind === "area" ? "Driveway" : "Fence", path: [], isNew: true });
+    setEditing({ id: null, kind, label: typesFor(setup.types, kind)[0] || (kind === "area" ? "Area" : "Line"), path: [], isNew: true });
     setMode("drawing");
     setSheetOpen(true);
     makeActive(kind, [], color);
@@ -542,7 +605,15 @@ function MeasureTool({
   const live = editing ? measure(editing.kind, editing.path) : null;
   const liveText = editing && live ? measurementValue({ kind: editing.kind, ...live }) : "";
   const totals = measurementTotals(list);
-  const names = editing?.kind === "line" ? LINE_NAMES : AREA_NAMES;
+  const names = typesFor(setup.types, editing?.kind || "area");
+  const typedName = editing?.label.trim() || "";
+  const isNewName = Boolean(typedName) && !names.some((n) => n.toLowerCase() === typedName.toLowerCase());
+  const suggested = editing && live ? suggestionsFor({ label: typedName, kind: editing.kind, ...live }, setup.types, setup.catalog) : [];
+  const saveName = async () => {
+    if (!editing || !typedName) return;
+    const problem = await setup.addType({ name: typedName, kind: editing.kind });
+    showToast(problem || `${typedName} added to your measuring list.`);
+  };
 
   return createPortal(
     <div className="pm-tool" role="dialog" aria-modal="true" aria-label={`Measure ${address}`}>
@@ -620,9 +691,20 @@ function MeasureTool({
               Name
               <input value={editing.label} maxLength={60} onChange={(e) => setEditing({ ...editing, label: e.target.value })} placeholder="e.g. Back patio" />
             </label>
+            {isNewName && (
+              <button type="button" className="ds-btn ds-btn-sm pm-save-name" onClick={saveName}>
+                <Icon name="plus" size={13} /> Save &ldquo;{typedName}&rdquo; to my list
+              </button>
+            )}
             <p className="pm-result">
               <b>{liveText}</b>
               {editing.kind === "area" && live?.linear_feet ? <small>{Math.round(live.linear_feet).toLocaleString("en-US")} ft around the edge</small> : null}
+              {suggested.map((sg) => (
+                <small key={sg.service.id} className="pm-suggested">
+                  Suggested: {sg.service.name} <b>{cents(sg.cents)}</b>
+                  {sg.minimumApplied ? " (minimum charge)" : ""}
+                </small>
+              ))}
               <small>Drag a corner dot to adjust it. Drag a small middle dot to add a corner.</small>
             </p>
             <div className="pm-actions">
