@@ -561,6 +561,7 @@ export default function AdminPage() {
     ) : section === "Dashboard" ? (
       <AdminDashboard
         organizationId={brand.id}
+        features={features}
         navigate={go}
         programName={brand.program_name}
         companyName={brand.name}
@@ -568,6 +569,7 @@ export default function AdminPage() {
     ) : section === "CEO" ? (
       <CeoDashboard
         organizationId={brand.id}
+        features={features}
         showToast={showToast}
         navigate={go}
         programName={brand.program_name}
