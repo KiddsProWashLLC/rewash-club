@@ -22,10 +22,13 @@ export type BillingState = {
     recurring_starts_now: boolean;
     due_now_cents: number;
     period: string;
+    setup_paid?: boolean;
+    plan_setup_cents?: number;
   };
   payments: {
     id: string;
     kind: string;
+    method?: string | null;
     amount: number;
     status: string;
     description: string | null;
@@ -34,6 +37,8 @@ export type BillingState = {
     paid_at: string | null;
     created_at: string;
   }[];
+  customer_phone?: string | null;
+  customer_first_name?: string | null;
 };
 
 /** Call an edge function and turn any failure into a readable message. */

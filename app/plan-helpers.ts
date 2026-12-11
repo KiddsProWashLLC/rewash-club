@@ -113,6 +113,10 @@ const EVENT_LABELS: Record<string, [string, TimelineEntry["tone"]]> = {
   accepted: ["Signed", "ok"],
   declined: ["Declined", "bad"],
   admin_notified: ["Your team was emailed", "idle"],
+  payment_link: ["Card link created", "info"],
+  payment_recorded: ["First payment marked paid", "ok"],
+  payment_removed: ["First payment record removed", "idle"],
+  billing_canceled: ["Billing stopped", "bad"],
 };
 
 /**

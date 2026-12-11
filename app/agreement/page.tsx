@@ -168,9 +168,14 @@ export default function PublicAgreement() {
               <b>{cents(pay.plan.setup_cents)}</b> charged today for your first payment.
             </div>
           )}
+          {pay.plan.setup_paid && (
+            <div>
+              Your first payment of <b>{cents(pay.plan.plan_setup_cents || 0)}</b> is already paid. Nothing is charged today.
+            </div>
+          )}
           {pay.plan.recurring_cents > 0 && (
             <div>
-              {pay.plan.setup_cents > 0 ? "Then " : ""}
+              {pay.plan.setup_cents > 0 || pay.plan.setup_paid ? "Then " : ""}
               <b>{cents(pay.plan.recurring_cents)}</b> per {pay.plan.period}
               {pay.plan.recurring_starts_now ? ", starting today." : ` starting ${longDate(pay.plan.first_recurring_on)}.`}
             </div>

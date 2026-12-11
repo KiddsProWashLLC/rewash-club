@@ -19,7 +19,8 @@ export default function AgreementBilling({ agreementId, agreementStatus, mode, s
   const [state, setState] = useState<BillingState | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(""),
-    [link, setLink] = useState("");
+    [link, setLink] = useState(""),
+    [paidForm, setPaidForm] = useState<null | { method: string; paid_on: string; note: string }>(null);
 
   const load = async () => {
     const { data, error } = await billingCall<BillingState>({ action: "status", agreement_id: agreementId });
@@ -105,8 +106,46 @@ export default function AgreementBilling({ agreementId, agreementStatus, mode, s
     onChanged?.();
   };
 
+  const recordPaid = async () => {
+    if (!paidForm) return;
+    setBusy("paid");
+    const { error } = await billingCall({ action: "setup_paid", agreement_id: agreementId, ...paidForm });
+    setBusy("");
+    if (error) return show(error);
+    setPaidForm(null);
+    setLink("");
+    show("First payment marked paid. Send a new card link: it won't charge it again.");
+    await load();
+    onChanged?.();
+  };
+
+  const undoPaid = async () => {
+    if (!confirm("Remove the first payment record? Adding a card will then charge the first payment.")) return;
+    setBusy("undo");
+    const { error } = await billingCall({ action: "undo_setup_paid", agreement_id: agreementId });
+    setBusy("");
+    if (error) return show(error);
+    setLink("");
+    show("First payment record removed.");
+    await load();
+    onChanged?.();
+  };
+
+  const setupPaid = Boolean(plan.setup_paid),
+    canMarkPaid = mode === "admin" && status === "card_needed" && !setupPaid && (plan.plan_setup_cents ?? plan.setup_cents) > 0,
+    canUndoPaid =
+      mode === "admin" && status === "card_needed" && setupPaid && state.payments.some((p) => p.kind === "setup" && p.status === "paid" && p.method && p.method !== "card");
+
+  const smsHref = (url: string) => {
+    const phone = (state.customer_phone || "").replace(/[^\d+]/g, "");
+    const hi = state.customer_first_name ? `Hi ${state.customer_first_name}, ` : "";
+    const text = `${hi}here's the secure link to add your card for your plan${setupPaid ? ". Your first payment is already paid, so nothing is charged today" : ""}: ${url}`;
+    return `sms:${phone}${/iPhone|iPad|Mac/.test(navigator.userAgent) ? "&" : "?"}body=${encodeURIComponent(text)}`;
+  };
+
   const schedule = [
     plan.setup_cents ? `First payment ${cents(plan.setup_cents)}` : "",
+    setupPaid ? `First payment ${cents(plan.plan_setup_cents || 0)} already paid` : "",
     plan.recurring_cents
       ? `${cents(plan.recurring_cents)} per ${plan.period}${plan.first_recurring_on && !plan.recurring_starts_now ? ` from ${longDate(plan.first_recurring_on)}` : ""}`
       : "",
@@ -127,6 +166,7 @@ export default function AgreementBilling({ agreementId, agreementStatus, mode, s
           {mode === "member"
             ? `Add a card to start your plan: ${schedule}.`
             : `Signed, but no card on file yet. Plan: ${schedule}.`}
+          {mode === "admin" && setupPaid && " Adding a card won't charge the first payment again."}
         </p>
       )}
       <dl className="ds-kv">
@@ -176,6 +216,20 @@ export default function AgreementBilling({ agreementId, agreementStatus, mode, s
                     : "Copy card update link"}
           </button>
         )}
+        {canMarkPaid && !paidForm && (
+          <button
+            className="ds-btn"
+            disabled={Boolean(busy)}
+            onClick={() => setPaidForm({ method: "cash", paid_on: new Date().toLocaleDateString("en-CA"), note: "" })}
+          >
+            First payment already paid
+          </button>
+        )}
+        {canUndoPaid && (
+          <button className="ds-btn ds-btn-ghost" disabled={Boolean(busy)} onClick={undoPaid}>
+            {busy === "undo" ? "Removing…" : "Undo paid"}
+          </button>
+        )}
         {mode === "admin" && ["active", "past_due"].includes(status) && (
           <button className="ds-btn ds-btn-ghost" disabled={Boolean(busy)} onClick={cancel}>
             {busy === "cancel" ? "Stopping…" : "Stop billing"}
@@ -183,13 +237,60 @@ export default function AgreementBilling({ agreementId, agreementStatus, mode, s
         )}
         {busy === "confirm" && <span className="ds-note">Finishing card setup…</span>}
       </div>
+      {paidForm && (
+        <div className="pay-paid-form">
+          <p className="ds-note">
+            Record the {cents(plan.plan_setup_cents || plan.setup_cents)} first payment you already took. Adding a card then only starts the{" "}
+            {cents(plan.recurring_cents)} per {plan.period}
+            {plan.first_recurring_on && !plan.recurring_starts_now ? ` from ${longDate(plan.first_recurring_on)}` : ""}.
+          </p>
+          <div className="pay-paid-fields">
+            <label className="ds-field">
+              Paid by
+              <select value={paidForm.method} onChange={(e) => setPaidForm({ ...paidForm, method: e.target.value })}>
+                <option value="cash">Cash</option>
+                <option value="check">Check</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label className="ds-field">
+              Date paid
+              <input type="date" value={paidForm.paid_on} onChange={(e) => setPaidForm({ ...paidForm, paid_on: e.target.value })} />
+            </label>
+            <label className="ds-field ds-wide">
+              Note <small>(optional, e.g. check number)</small>
+              <input value={paidForm.note} maxLength={200} onChange={(e) => setPaidForm({ ...paidForm, note: e.target.value })} />
+            </label>
+          </div>
+          <div className="pay-actions">
+            <button className="ds-btn ds-btn-primary" disabled={Boolean(busy)} onClick={recordPaid}>
+              {busy === "paid" ? "Saving…" : "Mark paid"}
+            </button>
+            <button className="ds-btn ds-btn-ghost" disabled={Boolean(busy)} onClick={() => setPaidForm(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {link && (
         <div className="ad-link">
           <input readOnly aria-label="Secure card link" value={link} onFocus={(e) => e.currentTarget.select()} />
           <button className="ds-btn ds-btn-sm" onClick={() => navigator.clipboard?.writeText(link).then(() => show("Link copied."))}>
             Copy
           </button>
-          <small>Send this to the customer. It opens a secure Stripe page to add their card and works for 24 hours.</small>
+          <div className="pay-link-actions">
+            <a className="ds-btn ds-btn-sm" href={smsHref(link)}>
+              <Icon name="inbox" size={14} />
+              Text it
+            </a>
+            <a className="ds-btn ds-btn-sm" href={link} target="_blank" rel="noreferrer">
+              Enter card myself
+            </a>
+          </div>
+          <small>
+            Send this to the customer, or open it and type in the card they give you. It opens a secure Stripe page and works for 24 hours.
+            {setupPaid ? " Nothing is charged today because the first payment is already paid." : ""}
+          </small>
         </div>
       )}
       {state.payments.length > 0 && (
