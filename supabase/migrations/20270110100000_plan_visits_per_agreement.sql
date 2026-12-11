@@ -358,10 +358,19 @@ revoke all on public.service_agreement_notes from anon;
 create or replace function private.care_move_agreement_notes()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  -- A new agreement with no note: nothing to move. (Saving a blank note on an
+  -- existing agreement does clear the staff note.)
+  if tg_op = 'INSERT' and coalesce(new.internal_notes, '') = '' then return new; end if;
+  -- Only staff (or the server) change notes; a member's edit leaves them alone.
+  if coalesce((select auth.role()), '') = 'authenticated' and not public.can_manage_member(new.member_id) then
+    new.internal_notes := '';
+    return new;
+  end if;
   insert into public.service_agreement_notes(agreement_id, internal_notes, updated_at)
   values (new.id, coalesce(new.internal_notes, ''), now())
   on conflict (agreement_id) do update set internal_notes = excluded.internal_notes, updated_at = now();
-  new.internal_notes := null;
+  -- The column is not null in some databases, so blank it rather than null it.
+  new.internal_notes := '';
   return new;
 end $$;
 revoke all on function private.care_move_agreement_notes() from public, anon, authenticated;
@@ -389,7 +398,7 @@ begin
     names := names || t.tgname::text;
     execute format('alter table public.service_agreements disable trigger %I', t.tgname);
   end loop;
-  update public.service_agreements set internal_notes = null where internal_notes is not null;
+  update public.service_agreements set internal_notes = '' where internal_notes is not null and internal_notes <> '';
   foreach n in array names loop
     execute format('alter table public.service_agreements enable trigger %I', n);
   end loop;
