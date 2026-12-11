@@ -180,9 +180,12 @@ export function PreviewDialog({ kind, payload, onClose, onSend }: { kind: "estim
     watch.observe(frame);
     return () => watch.disconnect();
   }, [frame]);
-  const pageWidth = width === "phone" ? 390 : 1200;
+  // Phone: lay the page out at the room there is (up to a 390px phone), never
+  // scaled. A scaled iframe on iPhone kept its unscaled width and left a gap on
+  // the right, so the page looked off-center. Computer: 1200px, scaled to fit.
   const room = Math.max(0, box.w - (width === "phone" ? 24 : 0));
-  const scale = room ? Math.min(1, room / pageWidth) : 1;
+  const pageWidth = width === "phone" ? Math.min(390, room || 390) : 1200;
+  const scale = width === "phone" ? 1 : room ? Math.min(1, room / pageWidth) : 1;
   return (
     <div className="ds-modal-layer">
       <button className="ds-modal-backdrop" aria-label="Close preview" onClick={onClose} />
@@ -216,7 +219,12 @@ export function PreviewDialog({ kind, payload, onClose, onSend }: { kind: "estim
               <iframe
                 title="Customer preview"
                 src={src}
-                style={{ width: pageWidth, height: box.h ? (box.h - (width === "phone" ? 24 : 0)) / scale : "100%", transform: `scale(${scale})` }}
+                style={{
+                  width: pageWidth,
+                  minWidth: pageWidth,
+                  height: box.h ? (box.h - (width === "phone" ? 24 : 0)) / scale : "100%",
+                  transform: scale === 1 ? undefined : `scale(${scale})`,
+                }}
               />
             )}
           </div>

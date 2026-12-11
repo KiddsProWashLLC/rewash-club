@@ -284,7 +284,7 @@
 .ds-modal.sales-preview .sales-preview-sizes { display: flex; gap: 4px; }
 .ds-modal.sales-preview .sales-preview-close { position: absolute; top: 8px; right: 8px; margin: 0; }
 .ds-modal.sales-preview .sales-preview-frame { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; background: #e9eef0; overflow: hidden; }
-.ds-modal.sales-preview .sales-preview-device { flex: none; overflow: hidden; background: var(--ds-bg); }
+.ds-modal.sales-preview .sales-preview-device { flex: none; margin-left: auto; margin-right: auto; overflow: hidden; background: var(--ds-bg); }
 .ds-modal.sales-preview .sales-preview-device.is-phone { margin-top: 12px; border-radius: 18px; box-shadow: 0 0 0 1px var(--ds-line), 0 8px 24px rgba(15, 30, 42, .12); }
 .ds-modal.sales-preview .sales-preview-device iframe { display: block; max-width: none; border: 0; background: var(--ds-bg); transform-origin: 0 0; }
 @media (max-width: 560px) {
