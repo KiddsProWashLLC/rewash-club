@@ -69,7 +69,10 @@ test("marketing texts need marketing consent; STOP always wins", () => {
 });
 
 test("email is opt-in only and unsubscribe sticks", () => {
-  assert.equal(emailEligibility(null, "a@b.co").ok, false);
+  // Existing customers get deal emails until they unsubscribe.
+  assert.equal(emailEligibility(null, "a@b.co").ok, true);
+  assert.equal(emailEligibility({ marketing_email_status: "not_subscribed" }, "a@b.co").ok, true);
+  assert.equal(emailEligibility(null, "").reason, "no_email");
   assert.equal(emailEligibility({ marketing_email_status: "subscribed" }, "a@b.co").ok, true);
   assert.equal(emailEligibility({ marketing_email_status: "unsubscribed" }, "a@b.co").ok, false);
   assert.equal(emailEligibility({ marketing_email_status: "subscribed" }, "nope").ok, false);

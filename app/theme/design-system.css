@@ -356,6 +356,8 @@ html:has(.app-shell), body:has(.app-shell) { background: var(--ds-bg) !important
 .ds-task.done .ds-task-check b { color: var(--ds-faint); text-decoration: line-through; }
 .ds-photo-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
 .ds-modal-layer { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; }
+/* Keep dialogs clear of the phone's notch and the Duo's clock column. */
+.ds-modal-layer { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
 .app-shell .ds-modal-backdrop { all: unset; position: absolute; inset: 0; background: rgba(15, 30, 42, .45); cursor: default; }
 .ds-modal { position: relative; width: min(480px, 100%); max-height: calc(100vh - 40px); overflow: auto; background: #fff; border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-lg); padding: 22px; }
 .ds-modal h2 { margin: 0 0 6px; font: 650 18px var(--ds-font); color: var(--ds-ink); }

@@ -19,7 +19,7 @@ const when = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 const personName = (m: any) => `${m?.first_name || ""} ${m?.last_name || ""}`.trim() || "Customer";
 const AUDIENCES = [
-  ["everyone", "Everyone who opted in"],
+  ["everyone", "All customers who can get it"],
   ["members", "Plan members only"],
   ["customers", "Customers without a plan"],
 ] as const;
@@ -189,16 +189,16 @@ export default function CampaignsAdmin({
   if (!o.settings?.enabled)
     return (
       <section className="ds-page cm-page">
-        <PageHead title="Campaigns" subtitle="Text blasts and email deals for customers who said yes." />
+        <PageHead title="Campaigns" subtitle="Text blasts and email deals for your customers." />
         <section className="ds-card cm-intro">
           <div className="cm-intro-icon"><Icon name="megaphone" size={28} /></div>
           <h2>Bring customers back with deals and reminders</h2>
           <p>Send a spring special by text, a holiday email, or a yearly “time for your wash” reminder, to the customers already in {companyName}.</p>
           <ul>
-            <li>Only customers who said yes to deals get them. Texts need a “Reply Y” or a ticked box; anyone who replied STOP is never texted.</li>
+            <li>Texts only go to customers who said yes to deals by text (a “Reply Y” or a ticked box). Anyone who replied STOP is never texted.</li>
             <li>Every text starts with your company name and ends with “Reply STOP to opt out”.</li>
             <li>Texts only go out 8 AM to 9 PM, a few a minute, so carriers don&apos;t flag you.</li>
-            <li>Emails include an unsubscribe link and your business address.</li>
+            <li>Emails go to your customers with an email address until they unsubscribe. Each one has an unsubscribe link and your business address.</li>
             <li>You see how many people and the cost before anything sends.</li>
           </ul>
           <p className="cm-fine">
@@ -230,7 +230,7 @@ export default function CampaignsAdmin({
     <section className="ds-page cm-page">
       <PageHead
         title="Campaigns"
-        subtitle="Text blasts and email deals for customers who said yes."
+        subtitle="Text blasts and email deals for your customers."
         actions={
           <>
             <button className="ds-btn" onClick={() => setEditing({ channel: "email", audience: "everyone", repeat: "none" })}>
@@ -343,7 +343,7 @@ export default function CampaignsAdmin({
 
       <div className="ds-stats">
         <Stat label="Text subscribers" value={o.counts.sms_opted_in} sub={o.counts.sms_pending ? `${o.counts.sms_pending} invited, waiting for Y` : "Said yes to deals by text"} onClick={() => setTab("audience")} />
-        <Stat label="Email subscribers" value={o.counts.email_subscribed} sub="Said yes to deals by email" onClick={() => setTab("audience")} />
+        <Stat label="Get deal emails" value={o.counts.email_subscribed} sub="Customers with an email who haven't unsubscribed" onClick={() => setTab("audience")} />
         <Stat label="Can be invited" value={o.counts.sms_can_ask} sub="Get texts from you, never asked about deals" onClick={() => setTab("audience")} />
         <Stat label="Opted out" value={o.counts.sms_opted_out + o.counts.email_unsubscribed} sub="Never contacted for deals" />
       </div>
@@ -675,14 +675,19 @@ function Editor({
                 </span>
               )}
               {skipped.length > 0 && (
-                <details>
-                  <summary>Skipped: {skipped.reduce((s, [, n]) => s + n, 0)}</summary>
+                <div className="cm-skipped">
+                  <small>Left out: {skipped.reduce((s, [, n]) => s + n, 0)}</small>
                   <ul>
                     {skipped.map(([reason, n]) => (
-                      <li key={reason}>{skipLabel(reason)}: {n}</li>
+                      <li key={reason}>
+                        {skipLabel(reason)}: {n}
+                      </li>
                     ))}
                   </ul>
-                </details>
+                  {isText && skipped.some(([r]) => ["not_opted_in", "waiting_for_reply"].includes(r)) && (
+                    <small>Texts need a separate yes to deals. Invite customers from Who gets deals.</small>
+                  )}
+                </div>
               )}
               {isText && <span className="cm-fine">Sends 8 AM to 9 PM only, a few a minute.</span>}
             </div>
@@ -857,15 +862,16 @@ function Audience({ organizationId, overview, showToast, reload }: { organizatio
           : r.pref?.marketing_sms_status === "opted_out"
             ? ["No", "idle"]
             : ["Not asked", "idle"];
+  const hasEmail = (r: any) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email || "").trim());
   const emailStatus = (r: any) =>
-    r.pref?.marketing_email_status === "subscribed" ? ["Yes", "ok"] : r.pref?.marketing_email_status === "unsubscribed" ? ["Unsubscribed", "idle"] : ["Not asked", "idle"];
+    !hasEmail(r) ? ["No email", "idle"] : r.pref?.marketing_email_status === "unsubscribed" ? ["Unsubscribed", "idle"] : ["Yes", "ok"];
 
   const shown = (rows || []).filter((r) => {
     const q = search.trim().toLowerCase();
     if (q && !`${personName(r)} ${r.phone || ""} ${r.email || ""}`.toLowerCase().includes(q)) return false;
     if (filter === "text") return r.pref?.marketing_sms_status === "opted_in" && r.pref?.sms_consent_status !== "opted_out";
-    if (filter === "email") return r.pref?.marketing_email_status === "subscribed";
-    if (filter === "none") return r.pref?.marketing_sms_status !== "opted_in" && r.pref?.marketing_email_status !== "subscribed";
+    if (filter === "email") return emailStatus(r)[0] === "Yes";
+    if (filter === "none") return textStatus(r)[0] !== "Yes" && emailStatus(r)[0] !== "Yes";
     return true;
   });
 
@@ -933,13 +939,6 @@ function Audience({ organizationId, overview, showToast, reload }: { organizatio
               onClick={() => setAttest({ channel: "sms", ids: shown.map((r) => r.id), label: `${shown.length} shown customers` })}
             >
               Confirm text consent…
-            </button>
-            <button
-              className="ds-btn ds-btn-sm"
-              disabled={!shown.length}
-              onClick={() => setAttest({ channel: "email", ids: shown.map((r) => r.id), label: `${shown.length} shown customers` })}
-            >
-              Add to email list…
             </button>
           </div>
         </div>
