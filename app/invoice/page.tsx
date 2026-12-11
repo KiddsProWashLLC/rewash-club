@@ -14,6 +14,15 @@ import { applyBrandColors } from "../tenant-brand";
 import { callFunction, takeCheckoutReturn } from "../payments";
 import { balanceCents, formatMoney, invoiceShownStatus, lineCents, UNITS } from "../../supabase/functions/_shared/sales-math.mjs";
 
+/** The draft an admin is previewing, handed over by the editor (same browser tab). */
+const readPreview = (): { data?: any; error?: string } => {
+  try {
+    const raw = sessionStorage.getItem("rewash:preview:invoice");
+    return raw ? { data: JSON.parse(raw) } : { error: "Nothing to preview. Open the preview from the editor." };
+  } catch {
+    return { error: "Nothing to preview. Open the preview from the editor." };
+  }
+};
 const call = (body: Record<string, unknown>) => callFunction<any>("sales-public", body);
 const longDay = (iso?: string | null) =>
   iso ? new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "";
@@ -24,9 +33,13 @@ export default function PublicInvoice() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [loading, setLoading] = useState(true),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [preview, setPreview] = useState(false);
   const load = async (value: string) => {
-    const { data, error } = await call({ action: "invoice", token: value });
+    const isPreview = new URLSearchParams(window.location.search).get("preview") === "1";
+    setPreview(isPreview);
+    // Staff preview inside the app: the editor hands over the draft, nothing is fetched or marked viewed.
+    const { data, error } = isPreview ? readPreview() : await call({ action: "invoice", token: value });
     if (error) setError(error);
     else {
       setData(data);
@@ -49,6 +62,7 @@ export default function PublicInvoice() {
     })();
   }, []);
   const pay = async () => {
+    if (preview) return setError("This is a preview. Your customer pays from their own link.");
     setBusy(true);
     setError("");
     const { data: result, error } = await call({ action: "invoice_pay", token, origin: window.location.origin });
@@ -80,6 +94,9 @@ export default function PublicInvoice() {
     inv = data.invoice;
   const status = invoiceShownStatus(inv);
   const owed = balanceCents(inv);
+  // One-time customers paying by card add the company's card fee; plan members never do.
+  const feePercent = Number(data.card_fee_percent || 0);
+  const feeCents = feePercent ? Math.round(Number(data.card_fee || 0) * 100) : 0;
   const mark = String(o.name || "")
     .split(/\s+/)
     .map((w: string) => w[0])
@@ -111,6 +128,7 @@ export default function PublicInvoice() {
               Billed to {c.first_name} {c.last_name} · Issued {longDay(inv.issued_on)}
               {inv.due_date && inv.status !== "paid" ? ` · Due ${longDay(inv.due_date)}` : ""}
             </p>
+            {preview && <p className="pe-preview-note">Preview: this is exactly what your customer will see. Buttons don&apos;t do anything here.</p>}
             {notice && <p className="pe-message">{notice}</p>}
             {inv.message && <p className="pe-message">{inv.message}</p>}
             <div className="ds-table-wrap ds-bordered pi-table">
@@ -166,6 +184,12 @@ export default function PublicInvoice() {
                 <dd>{formatMoney(inv.status === "paid" ? Math.round(inv.total * 100) : owed)}</dd>
               </div>
             </dl>
+            {inv.terms && (
+              <section className="pe-terms">
+                <h2>Terms</h2>
+                <p className="sales-pre">{inv.terms}</p>
+              </section>
+            )}
           </div>
           {inv.status === "paid" ? (
             <div className="mp-signed ok">
@@ -181,11 +205,17 @@ export default function PublicInvoice() {
               {data.can_pay_by_card ? (
                 <>
                   <p className="ds-note">Pay securely by card through Stripe. Your card details never touch this site.</p>
+                  {feeCents > 0 && (
+                    <p className="pe-message pi-card-fee">
+                      Paying by card adds a {feePercent}% card processing fee ({formatMoney(feeCents)}), so the card total is{" "}
+                      <b>{formatMoney(owed + feeCents)}</b>. Pay {o.name} by cash or check to skip the fee.
+                    </p>
+                  )}
                   {error && <div className="ds-alert-bad">{error}</div>}
                   <div className="pa-sign-actions">
                     <button className="ds-btn ds-btn-primary" disabled={busy || owed <= 0} onClick={pay}>
                       <Icon name="check" size={16} />
-                      {busy ? "Opening secure page…" : `Pay ${formatMoney(owed)} by card`}
+                      {busy ? "Opening secure page…" : `Pay ${formatMoney(owed + feeCents)} by card`}
                     </button>
                   </div>
                 </>

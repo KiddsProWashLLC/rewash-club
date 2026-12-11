@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
-import { cleanTiers, DEFAULT_PLAN_SERVICES, DEFAULT_SIZE_TIERS, formatMoney, withDefaultValues, MAX_TIMES_PER_YEAR, servicePricing, servicePriceText, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
+import { cardFeeCents, cardFeePercent, cleanTiers, MAX_CARD_FEE_PERCENT, DEFAULT_PLAN_SERVICES, DEFAULT_SIZE_TIERS, formatMoney, withDefaultValues, MAX_TIMES_PER_YEAR, servicePricing, servicePriceText, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
 import { DEFAULT_MEASURE_TYPES, measuredRate, measureTypesFrom, namesMatch, type MeasureKind, type MeasureType } from "./measure-math";
 import "./sales.css";
 
@@ -349,6 +349,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
 function SalesDefaults({ organizationId, showToast }: { organizationId: string; showToast: (s: string) => void }) {
   const [form, setForm] = useState<any>(null),
     [missing, setMissing] = useState(false),
+    [feeMissing, setFeeMissing] = useState(false),
     [saving, setSaving] = useState(false);
   useEffect(() => {
     db.from("organization_sales_settings")
@@ -357,6 +358,8 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
       .maybeSingle()
       .then(({ data, error }) => {
         if (error) setMissing(true);
+        // A saved row without the column means the card fee database update hasn't run.
+        setFeeMissing(Boolean(data) && !("card_fee_percent" in data));
         setForm({
           plan_discount_percent: 20,
           plan_billing_frequency: "monthly",
@@ -366,6 +369,9 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
           auto_send_invoices: false,
           estimate_message: "",
           invoice_message: "",
+          card_fee_percent: 0,
+          estimate_terms: "",
+          invoice_terms: "",
           ...(data || {}),
         });
       });
@@ -374,8 +380,13 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
   const set = (k: string, v: unknown) => setForm((f: any) => ({ ...f, [k]: v }));
   const save = async () => {
     setSaving(true);
-    const { error } = await db.from("organization_sales_settings").upsert(
+    const terms = {
+      estimate_terms: String(form.estimate_terms || "").trim() || null,
+      invoice_terms: String(form.invoice_terms || "").trim() || null,
+    };
+    const upsert = (extra: Record<string, unknown>) => db.from("organization_sales_settings").upsert(
       {
+        ...extra,
         organization_id: organizationId,
         plan_discount_percent: Math.min(90, Math.max(0, Number(form.plan_discount_percent) || 0)),
         plan_billing_frequency: form.plan_billing_frequency,
@@ -385,13 +396,29 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
         auto_send_invoices: Boolean(form.auto_send_invoices),
         estimate_message: String(form.estimate_message || "").trim() || null,
         invoice_message: String(form.invoice_message || "").trim() || null,
+        ...(feeMissing ? {} : { card_fee_percent: cardFeePercent(form) }),
         updated_at: new Date().toISOString(),
       },
       { onConflict: "organization_id" },
     );
+    let { error } = await upsert(terms);
+    let termsMissing = false;
+    if (error && /terms/.test(error.message || "")) {
+      termsMissing = true;
+      ({ error } = await upsert({}));
+    }
     setSaving(false);
-    if (error) return showToast(`Settings could not be saved: ${error.message}`);
-    showToast("Estimate and invoice settings saved.");
+    if (error)
+      return showToast(
+        /card_fee_percent/.test(error.message || "")
+          ? "The card fee needs a quick database update first: run supabase/migrations/20261230100000_card_fee.sql in Supabase, then save again."
+          : `Settings could not be saved: ${error.message}`,
+      );
+    showToast(
+      termsMissing
+        ? "Saved, but default terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql)."
+        : "Estimate and invoice settings saved.",
+    );
   };
   const example = 1800 * (1 - (Number(form.plan_discount_percent) || 0) / 100);
   return (
@@ -433,6 +460,25 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
             <input type="number" min="0" value={form.invoice_due_days} onChange={(e) => set("invoice_due_days", e.target.value)} />
             <small>0 means due on receipt.</small>
           </label>
+          <label className="ds-field">
+            Card fee on one-time jobs (%)
+            <input
+              type="number"
+              min="0"
+              max={MAX_CARD_FEE_PERCENT}
+              step="0.1"
+              disabled={feeMissing}
+              value={form.card_fee_percent ?? 0}
+              onChange={(e) => set("card_fee_percent", e.target.value)}
+            />
+            <small>
+              {feeMissing
+                ? "Needs the card fee database update (supabase/migrations/20261230100000_card_fee.sql)."
+                : cardFeePercent(form)
+                  ? `One-time customers paying an invoice by card pay ${cardFeePercent(form)}% more (${formatMoney(cardFeeCents(37500, cardFeePercent(form)))} on a $375 job). Plan members never pay it, and cash or check has no fee. Max ${MAX_CARD_FEE_PERCENT}%.`
+                  : `0 = off. Plan members never pay a card fee. Max ${MAX_CARD_FEE_PERCENT}%.`}
+            </small>
+          </label>
           <label className="ds-check sales-check-cell">
             <input type="checkbox" checked={Boolean(form.auto_send_invoices)} onChange={(e) => set("auto_send_invoices", e.target.checked)} />
             Send the invoice automatically when a one-time job is marked done
@@ -444,6 +490,26 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
           <label className="ds-field wide">
             Note on every invoice
             <textarea rows={2} placeholder="e.g. Thank you for your business!" value={form.invoice_message || ""} onChange={(e) => set("invoice_message", e.target.value)} />
+          </label>
+          <label className="ds-field wide">
+            Terms on every estimate
+            <textarea
+              rows={5}
+              placeholder="e.g. Prices are good for 30 days. We are not responsible for pre-existing damage. Rust and red clay stains may not come off."
+              value={form.estimate_terms || ""}
+              onChange={(e) => set("estimate_terms", e.target.value)}
+            />
+            <small>Shown at the bottom of each estimate. You can change them on any one estimate.</small>
+          </label>
+          <label className="ds-field wide">
+            Terms on every invoice
+            <textarea
+              rows={5}
+              placeholder="e.g. Payment is due within 7 days. A $35 fee applies to returned checks."
+              value={form.invoice_terms || ""}
+              onChange={(e) => set("invoice_terms", e.target.value)}
+            />
+            <small>Shown at the bottom of each invoice. You can change them on any one invoice.</small>
           </label>
         </div>
         <div className="ds-form-actions">

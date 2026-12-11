@@ -95,3 +95,8 @@ export type ServicePricing = {
 };
 export function servicePricing(service: any): ServicePricing;
 export function servicePriceText(service: any, money?: (cents: number) => string): string;
+export declare const MAX_CARD_FEE_PERCENT: number;
+export declare function cardFeePercent(settings: any): number;
+export declare function isOneTimeCustomer(member: any): boolean;
+export declare function invoiceCardFeePercent(settings: any, invoice: any, member: any): number;
+export declare function cardFeeCents(owedCents: number, percent: number): number;
