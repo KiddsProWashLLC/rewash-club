@@ -64,6 +64,8 @@ export default function PublicEstimate() {
     [name, setName] = useState(""),
     [agree, setAgree] = useState(false),
     [smsOptIn, setSmsOptIn] = useState(false),
+    [dealsText, setDealsText] = useState(false),
+    [dealsEmail, setDealsEmail] = useState(false),
     [busy, setBusy] = useState(false),
     [done, setDone] = useState<"" | "approved" | "plan" | "declined">(""),
     [declining, setDeclining] = useState(false),
@@ -118,6 +120,8 @@ export default function PublicEstimate() {
       optional_ids: addOns[chosen.id] || [],
       signer_name: name.trim(),
       sms_opt_in: smsOptIn,
+      marketing_sms_opt_in: dealsText,
+      marketing_email_opt_in: dealsEmail,
       origin: window.location.origin,
     });
     setBusy(false);
@@ -464,6 +468,21 @@ export default function PublicEstimate() {
                     Optional: text me updates about this work at the number ending in {c.phone_last4} (on my way, job done, scheduling). Message
                     frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. Not required to approve.
                   </span>
+                </label>
+              )}
+              {c.phone_last4 && c.sms_status !== "opted_out" && c.marketing_sms_status !== "opted_in" && (
+                <label className="ds-check pe-sms-optin">
+                  <input type="checkbox" checked={dealsText} onChange={(e) => setDealsText(e.target.checked)} />
+                  <span>
+                    Optional: text me occasional deals and seasonal reminders at the number ending in {c.phone_last4}. Up to 4 msgs/mo. Message
+                    and data rates may apply. Reply STOP to opt out. Not required to approve.
+                  </span>
+                </label>
+              )}
+              {c.has_email && c.marketing_email_status !== "subscribed" && (
+                <label className="ds-check pe-sms-optin">
+                  <input type="checkbox" checked={dealsEmail} onChange={(e) => setDealsEmail(e.target.checked)} />
+                  <span>Optional: email me occasional deals and news. Unsubscribe any time.</span>
                 </label>
               )}
               {error && <div className="ds-alert-bad">{error}</div>}

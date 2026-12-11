@@ -9,6 +9,7 @@
 //   invoice_pay       { token, origin }                             -> { url } Stripe Checkout
 //   invoice_confirm   { token, session_id }                         -> records the payment on return
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { recordMarketingOptIn } from "../_shared/marketing-consent.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { fail, platformFeePercent, readyPaymentAccount, stripeClient, stripeConfigured } from "../_shared/stripe.ts";
 import { balanceCents, cardFeeCents, cardFeePercent, invoiceCardFeePercent, isOneTimeCustomer } from "../_shared/sales-math.mjs";
@@ -111,7 +112,7 @@ Deno.serve(async (req) => {
       if (action === "estimate") {
         const { data: pref } = await admin
           .from("customer_communication_preferences")
-          .select("sms_consent_status")
+          .select("*")
           .eq("member_id", member.id)
           .maybeSingle();
         const digits = String(member.phone || "").replace(/\D/g, "");
@@ -131,6 +132,10 @@ Deno.serve(async (req) => {
             // Only the last 4 digits, for the optional "text me job updates" box.
             phone_last4: digits.length >= 10 ? digits.slice(-4) : null,
             sms_status: pref?.sms_consent_status || "unknown",
+            // For the optional, unchecked "deals" boxes (hidden once they're in).
+            marketing_sms_status: pref?.marketing_sms_status || "not_asked",
+            marketing_email_status: pref?.marketing_email_status || "not_subscribed",
+            has_email: Boolean(member.email),
           },
           property: estimate.properties || null,
           estimate: {
@@ -182,6 +187,13 @@ Deno.serve(async (req) => {
             { onConflict: "member_id" },
           );
         }
+        // Optional, unchecked boxes: occasional deals by text and by email.
+        await recordMarketingOptIn(admin, member, org.id, {
+          sms: body.marketing_sms_opt_in === true,
+          email: body.marketing_email_opt_in === true,
+          source: "estimate_web_form",
+          note: `Ticked the optional deals box when ${signer} approved estimate #${estimate.number}.`,
+        });
         return json(result);
       }
 
