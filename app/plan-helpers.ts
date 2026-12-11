@@ -289,3 +289,12 @@ export function closedReason(member: { status?: string | null; memberships?: Mem
 export function likeExact(text: string): string {
   return text.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
 }
+
+/**
+ * Calendar quarter of each visit of a plan year, in visit order, for a plan
+ * that may skip quarters (a twice-a-year plan has 2). Visit n is list[n-1].
+ */
+export function visitOrderQuarters(schedule: unknown, start: string): number[] {
+  const used = usedQuarters(schedule);
+  return [...used].sort((a, b) => visitForQuarter(start, a) - visitForQuarter(start, b));
+}

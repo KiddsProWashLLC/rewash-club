@@ -7,6 +7,9 @@
 // file maps them onto calendar quarters for a given start date.
 
 import { tierFor } from "../supabase/functions/_shared/sales-math.mjs";
+import { agreementPlanColumns, clampVisits, serviceVisits, spacingMonths } from "../supabase/functions/_shared/plan-schedule.mjs";
+
+export { clampVisits, planSchedule, planSnapshot, serviceVisits, spacingMonths, visitQuarters } from "../supabase/functions/_shared/plan-schedule.mjs";
 
 export type PlanService = { name: string; visits: number[] };
 export type ServicePlan = {
@@ -39,8 +42,6 @@ export function defaultSeasons(visits: number): number[] {
   return ({ 1: [2], 2: [2, 4], 3: [1, 2, 3], 4: [1, 2, 3, 4] } as Record<number, number[]>)[clampVisits(visits)];
 }
 
-export const clampVisits = (n: unknown) => Math.min(4, Math.max(1, Math.round(Number(n) || 1)));
-
 export function blankPlan(): ServicePlan {
   return {
     name: "",
@@ -57,48 +58,6 @@ export function blankPlan(): ServicePlan {
     size_tiers: [],
     active: true,
   };
-}
-
-/** Months between visits when they're spread evenly: 1 a year = 12, 2 = 6, 3 = 4, 4 = 3. */
-export const spacingMonths = (visits: number) => 12 / clampVisits(visits);
-
-const quarterOfMonth = (month0: number) => Math.floor((((month0 % 12) + 12) % 12) / 3) + 1;
-
-/** Calendar quarter (1-4) of each visit, in the order the visits happen after the start date. */
-export function visitQuarters(plan: Pick<ServicePlan, "visits_per_year" | "timing" | "seasons">, startsOn: string): number[] {
-  const n = clampVisits(plan.visits_per_year);
-  const startMonth = /^\d{4}-\d{2}/.test(startsOn || "") ? Number(startsOn.slice(5, 7)) - 1 : new Date().getMonth();
-  if (plan.timing === "seasons") {
-    const seasons = [...new Set((plan.seasons || []).map(Number))].filter((q) => q >= 1 && q <= 4).sort();
-    const startQ = quarterOfMonth(startMonth);
-    // The first visit is the first chosen season from the start date on.
-    return [...seasons.filter((q) => q >= startQ), ...seasons.filter((q) => q < startQ)];
-  }
-  const gap = spacingMonths(n);
-  return Array.from({ length: n }, (_, i) => quarterOfMonth(startMonth + i * gap));
-}
-
-/** Which visits (1..N) include a service. An empty list means every visit. */
-export const serviceVisits = (service: PlanService, visits: number) =>
-  service.visits?.length ? service.visits.filter((v) => v >= 1 && v <= visits) : Array.from({ length: visits }, (_, i) => i + 1);
-
-/** The agreement's service_schedule for this plan and start date. */
-export function planSchedule(plan: ServicePlan, startsOn: string): Record<string, unknown> {
-  const quarters = visitQuarters(plan, startsOn);
-  const n = quarters.length;
-  const schedule: Record<string, unknown> = {};
-  for (const service of plan.services || []) {
-    const name = String(service.name || "").trim();
-    if (!name) continue;
-    const qs = serviceVisits(service, n).map((v) => quarters[v - 1]);
-    schedule[name] = [...new Set([...((schedule[name] as number[]) || []), ...qs])].sort();
-  }
-  // Column names by calendar quarter; quarters without a visit stay blank.
-  schedule._labels = [1, 2, 3, 4].map((q) => {
-    const i = quarters.indexOf(q);
-    return i < 0 ? "" : String(plan.visit_names?.[i] || "").trim() || `Visit ${i + 1}`;
-  });
-  return schedule;
 }
 
 /** The agreement price for a home, or null when the plan needs a quote for this size. */
@@ -164,9 +123,7 @@ export function howOften(plan: Pick<ServicePlan, "visits_per_year" | "timing" | 
 /** Agreement columns that come from a plan. */
 export function agreementFromPlan(plan: ServicePlan, startsOn: string) {
   return {
-    service_plan_id: plan.id || null,
-    visit_spacing_months: plan.timing === "spread" ? spacingMonths(plan.visits_per_year) : null,
-    service_schedule: planSchedule(plan, startsOn),
+    ...agreementPlanColumns(plan, startsOn),
     billing_frequency: plan.billing_frequency,
     setup_amount: Number(plan.setup_amount || 0),
   };

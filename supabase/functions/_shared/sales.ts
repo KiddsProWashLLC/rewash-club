@@ -11,6 +11,7 @@ import {
   planTotals,
   toCents,
 } from "./sales-math.mjs";
+import { agreementPlanColumns } from "./plan-schedule.mjs";
 
 export type Admin = ReturnType<typeof adminClient>;
 
@@ -306,11 +307,22 @@ export async function approveEstimate(
       terms_version: defaults.terms_version || "2026.1",
       visit_months: defaults.visit_months || { "1": "Jan–Mar", "2": "Apr–Jun", "3": "Jul–Sep", "4": "Oct–Dec" },
       service_schedule: { ...planSchedule(option), _labels: labels },
+      // A saved plan (Plans screen) brings its own visits and timing. The
+      // schedule is laid out from today; the customer signs right after.
+      ...(option.service_plan
+        ? agreementPlanColumns(option.service_plan, new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }))
+        : {}),
       internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment is ${t.prepayMonths} months of the plan price; monthly billing starts the next month.` : ""}`,
     };
     const insertAgreement = (r: Record<string, unknown>) =>
       admin.from("service_agreements").insert(r).select("id,title").single();
-    const { data: agreement, error } = await insertAgreement(row);
+    let { data: agreement, error } = await insertAgreement(row);
+    // Before the plans database update is run these columns don't exist yet.
+    if (error && /service_plan_id|visit_spacing_months/.test(error.message || "")) {
+      delete row.service_plan_id;
+      delete row.visit_spacing_months;
+      ({ data: agreement, error } = await insertAgreement(row));
+    }
     if (error || !agreement) throw new Error(`The plan could not be created: ${error?.message || "unknown error"}`);
     await admin.from("service_agreement_events").insert({
       agreement_id: agreement.id,

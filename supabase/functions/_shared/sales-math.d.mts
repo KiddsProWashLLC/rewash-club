@@ -27,6 +27,8 @@ export type EstimateOption = {
   setup_amount?: number | string | null;
   /** Months the first payment covers (monthly plans). */
   prepay_months?: number | string | null;
+  /** A saved plan (Plans screen) this option came from: its visits and timing. */
+  service_plan?: { id: string | null; name: string; visits_per_year: number; timing: string; seasons: number[]; services: { name: string; visits: number[] }[]; visit_names: string[] } | null;
   /** Home size the plan price came from. */
   square_feet?: number | string | null;
   /** What a home this size typically pays a year for all of it one time (dollars). */
