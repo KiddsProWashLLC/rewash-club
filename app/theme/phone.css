@@ -141,10 +141,15 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   .app-shell .ds-topbar { -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); transition: box-shadow .2s ease; }
   .app-shell .ds-topbar.is-scrolled { box-shadow: 0 1px 0 var(--ds-line) !important; }
   .app-shell .ds-topbar:not(.is-scrolled) { border-bottom-color: transparent !important; }
-  .app-shell .ds-phone-back {
-    display: grid; place-items: center; width: 40px; height: 44px; margin-left: -4px; flex: none;
+  html body .app-shell .ds-phone-back {
+    display: inline-flex; align-items: center; gap: 0; height: 44px; min-width: 44px; max-width: 46vw; margin-left: -8px; padding: 0 8px 0 2px; flex: none;
     border: 0; border-radius: var(--ds-radius-sm); background: transparent; color: var(--brand-700, var(--brand)); cursor: pointer;
+    font: 500 17px/1 var(--ds-font); -webkit-tap-highlight-color: transparent;
   }
+  html body .app-shell .ds-phone-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html body .app-shell .ds-phone-back:active { opacity: .5; }
+  /* With a back button the company badge steps aside; the page shows its own title. */
+  html body .app-shell .ds-topbar.has-back .mobile-brand :is(img, .ds-brand-mark) { display: none !important; }
   .app-shell .ds-topbar .mobile-brand strong { transition: opacity .18s ease, transform .18s ease; }
   /* The page shows its own big title, so the top bar's small one waits until it scrolls away. */
   .app-shell:has(.page .ds-view > .ds-page > .ds-page-head:first-child h1) .ds-topbar:not(.is-scrolled) .mobile-brand strong { opacity: 0; transform: translateY(4px); }
