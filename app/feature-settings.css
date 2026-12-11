@@ -1,0 +1,16 @@
+/* Settings > What you sell */
+.feature-settings .feature-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.feature-settings .feature-choice { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px 14px 14px 44px; border: 1.5px solid var(--ds-line, #dfe5ea); border-radius: var(--ds-radius-sm, 10px); background: #fff; cursor: pointer; font: inherit; color: var(--ds-ink); min-width: 0; }
+.feature-settings .feature-choice b { font-size: 15px; }
+.feature-settings .feature-choice small { color: var(--ds-ink-2); font-size: 13px; line-height: 1.35; }
+.feature-settings .feature-choice.active { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent); }
+.feature-settings .feature-choice-dot { position: absolute; left: 14px; top: 15px; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--ds-line, #c9d2da); display: grid; place-items: center; color: #fff; }
+.feature-settings .feature-choice.active .feature-choice-dot { background: var(--brand); border-color: var(--brand); }
+.feature-settings .feature-group { display: flex; flex-direction: column; gap: 10px; }
+.feature-settings .feature-group .nav-label { padding: 0; }
+.feature-settings .feature-screen { align-items: flex-start; }
+.feature-settings .feature-screen span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.feature-settings .feature-screen small { color: var(--ds-ink-2); font-size: 13px; }
+@media (max-width: 700px) {
+  .feature-settings .feature-choices { grid-template-columns: 1fr; }
+}

@@ -71,6 +71,11 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
+    // The top bar's "Add customer" button (one-time-only companies).
+    if (sessionStorage.getItem("rewash:add-customer")) {
+      sessionStorage.removeItem("rewash:add-customer");
+      setAdding(true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId]);
   useOpenTarget("Customers", !loading, (target) => {
