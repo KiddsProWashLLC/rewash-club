@@ -1,8 +1,10 @@
 "use client";
+import { companyTimeZone, companyToday, zoneLabel } from "./company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
 // One-time jobs: from approved estimates, or added by hand. Scheduled with
 // the same Reschedule panel as visits; technicians see them on My day. When a
 // job is marked done its invoice is drafted (or sent, if auto-send is on).
+import { fetchAll } from "./fetch-all";
 import { useEffect, useState } from "react";
 import DrawerBack from "./drawer-back";
 import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
@@ -49,7 +51,7 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null);
   const { customers, reload } = useCustomers(organizationId);
-  const { settings } = useSalesSettings(organizationId);
+  const { settings, loaded: settingsLoaded } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
   // A link from another screen opens that exact job.
   useOpenTarget("Jobs", !loading, (target) => {
@@ -58,11 +60,14 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
     if (row) setEditing(row);
   });
   const load = async () => {
-    const { data, error } = await db
-      .from("jobs")
-      .select("*,members(id,first_name,last_name,email,phone),properties(address_line1,city),estimates!jobs_estimate_id_fkey(number),invoices(id,number,status,total)")
-      .eq("organization_id", organizationId)
-      .order("created_at", { ascending: false });
+    const { data, error } = await fetchAll(() =>
+      db
+        .from("jobs")
+        .select("*,members(id,first_name,last_name,email,phone),properties(address_line1,city),estimates!jobs_estimate_id_fkey(number),invoices(id,number,status,total)")
+        .eq("organization_id", organizationId)
+        .order("created_at", { ascending: false })
+        .order("id"),
+    );
     if (missingTable(error)) setNeedsSql(true);
     else if (error) showToast(`Jobs could not be loaded: ${error.message}`);
     setRows(data || []);
@@ -99,8 +104,8 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
     .sort((a, b) => String(a.scheduled_start || "9999").localeCompare(String(b.scheduled_start || "9999")));
   const waiting = rows.filter((j) => j.status === "unscheduled");
   const upcoming = rows.filter((j) => ["scheduled", "on_the_way", "in_progress"].includes(j.status));
-  const monthStart = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }).slice(0, 7);
-  const doneMonth = rows.filter((j) => j.status === "completed" && String(j.completed_at || "").slice(0, 7) === monthStart);
+  const monthStart = new Date().toLocaleDateString("en-CA", { timeZone: companyTimeZone() }).slice(0, 7);
+  const doneMonth = rows.filter((j) => j.status === "completed" && (j.completed_at ? companyToday(new Date(j.completed_at)).slice(0, 7) : "") === monthStart);
   const toInvoice = rows.filter((j) => j.status === "completed" && !(j.invoices || []).some((i: any) => i.status !== "void"));
   if (needsSql)
     return (
@@ -199,7 +204,7 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
           </Empty>
         )}
       </section>
-      {editing && (
+      {editing && settingsLoaded && (
         <JobEditor
           organizationId={organizationId}
           initial={editing}
@@ -301,7 +306,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
     const id = await save({ status: "completed" }, true);
     if (!id) return;
     const { data } = await salesCall({ action: "job_status", job_id: id, status: "completed" });
-    showToast(`Job marked done. Its invoice is in Invoices.${data?.message ? ` ${data.message}` : ""}`);
+    showToast(`Job marked done.${totals.total > 0 ? " Its invoice is in Invoices." : ""}${data?.message ? ` ${data.message}` : ""}`);
   };
   const onMyWay = async () => {
     const id = await save({ status: "on_the_way" }, true);
@@ -341,7 +346,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
             <h2 id="job-title">{initial.id ? form.title : "New one-time job"}</h2>
             <p>
               {initial.scheduled_start
-                ? `${formatCareDateTime(initial.scheduled_start, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET`
+                ? `${formatCareDateTime(initial.scheduled_start, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${zoneLabel()}`
                 : initial.id
                   ? "No date yet."
                   : "For work agreed without an estimate."}
@@ -366,7 +371,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
               </button>
             </div>
           )}
-          {Number(initial.deposit_due) > 0 && initial.status !== "cancelled" && (
+          {Number(initial.deposit_due) > 0 && initial.status !== "cancelled" && !(invoice && !(Number(initial.deposit_paid) > 0)) && (
             <div className="ds-callout sales-callout">
               <Icon name="money" size={16} />
               <div>
@@ -384,7 +389,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
                     : invoice
                       ? "Credited on the invoice."
                       : "It will come off the invoice when the job is done."}
-                  {depositOwedCents(initial) > 0 && (
+                  {depositOwedCents(initial) > 0 && !invoice && (
                     <>
                       {" "}
                       <button className="ds-link" onClick={() => setRecordingDeposit(true)}>
@@ -465,6 +470,12 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
               <dt>Subtotal</dt>
               <dd>{formatMoney(totals.subtotal)}</dd>
             </div>
+            {totals.discount > 0 && (
+              <div>
+                <dt>Discount</dt>
+                <dd>−{formatMoney(totals.discount)}</dd>
+              </div>
+            )}
             {totals.tax > 0 && (
               <div>
                 <dt>Tax</dt>

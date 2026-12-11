@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone, setCompanyTimeZone } from "../company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- function results are untyped */
 // The customer's private invoice (/invoice?token=…), with a card payment
 // through Stripe Checkout on the company's own Stripe account.
@@ -43,7 +44,10 @@ export default function PublicInvoice() {
     if (error) setError(error);
     else {
       setData(data);
-      if (data.organization) applyBrandColors(data.organization);
+      if (data.organization) {
+        setCompanyTimeZone(data.organization.time_zone);
+        applyBrandColors(data.organization);
+      }
     }
     return data;
   };
@@ -92,7 +96,7 @@ export default function PublicInvoice() {
   const o = data.organization,
     c = data.customer,
     inv = data.invoice;
-  const status = invoiceShownStatus(inv);
+  const status = invoiceShownStatus(inv, new Date().toLocaleDateString("en-CA", { timeZone: companyTimeZone() }));
   const owed = balanceCents(inv);
   // One-time customers paying by card add the company's card fee; plan members never do.
   const feePercent = Number(data.card_fee_percent || 0);

@@ -1,4 +1,6 @@
 "use client";
+import { zoneLabel } from "./company-time.mjs";
+import { fetchAll } from "./fetch-all";
 import AddressInput from "./address-input";
 import { TechnicianSelect } from "./technicians";
 import "./rewards-polish.css";
@@ -80,9 +82,9 @@ export default function AdminWorkspace({
     email: "",
     phone: "",
     address: "",
-    city: "Dacula",
-    state: "Georgia",
-    zip: "30019",
+    city: "",
+    state: "",
+    zip: "",
     square_feet: "",
     extras: emptyNewExtras(),
   };
@@ -121,11 +123,14 @@ export default function AdminWorkspace({
       { count: msg },
       template,
     ] = await Promise.all([
-      db
-        .from("members")
-        .select("*,properties(*),memberships(*)")
-        .eq("organization_id", organizationId)
-        .order("created_at", { ascending: false }),
+      fetchAll(() =>
+        db
+          .from("members")
+          .select("*,properties(*),memberships(*)")
+          .eq("organization_id", organizationId)
+          .order("created_at", { ascending: false })
+          .order("id"),
+      ),
       db
         .from("touchup_requests")
         .select("id,members!inner(organization_id)", {
@@ -149,6 +154,7 @@ export default function AdminWorkspace({
           head: true,
         })
         .eq("members.organization_id", organizationId)
+        .eq("channel", "portal")
         .eq("sender_type", "member")
         .is("read_at", null),
       db
@@ -540,7 +546,8 @@ function MemberWorkspace({
     [referralForm, setReferralForm] = useState({ name: "", email: "" });
   const [pinKey, setPinKey] = useState(0);
   // "Don't notify" for the inline visit edits on the Visits tab.
-  const [quietVisits, setQuietVisits] = useState(false),
+  const [planPick, setPlanPick] = useState(""),
+    [quietVisits, setQuietVisits] = useState(false),
     quietVisitsRef = useRef(false);
   useEffect(() => {
     quietVisitsRef.current = quietVisits;
@@ -729,17 +736,29 @@ function MemberWorkspace({
     );
   };
   // A plan can have fewer than 4 visits a year (a twice-a-year plan has 2).
-  const signedPlan = memberAgreements.find((a: any) => a.status === "accepted");
+  // A customer can have more than one signed plan; each has its own visits.
+  const signedPlans = memberAgreements.filter((a: any) => a.status === "accepted");
+  const signedPlan = signedPlans.find((a: any) => a.id === planPick) || signedPlans[0];
+  // Visits made before plans were tracked on visits belong to the first plan.
+  const planVisitRows =
+    signedPlans.length > 1 && signedPlan
+      ? visits.filter((x: any) => (x.agreement_id || signedPlans[0].id) === signedPlan.id)
+      : visits;
+  // "This plan year": the newest service year that has visits.
+  const planYear = Math.max(1, ...planVisitRows.map((x: any) => Number(x.service_year) || 1));
+  const yearVisits = planVisitRows.filter((x: any) => (Number(x.service_year) || 1) === planYear);
   const planVisits = signedPlan ? visitOrderQuarters(signedPlan.service_schedule, signedPlan.starts_on || "").length : 4;
-  const visitSlots = Array.from({ length: Math.max(planVisits, ...visits.map((x: any) => Number(x.quarter) || 0)) }, (_, i) => i + 1);
+  const visitSlots = Array.from({ length: Math.max(planVisits, ...yearVisits.map((x: any) => Number(x.quarter) || 0)) }, (_, i) => i + 1);
   const addVisit = async (q: number) => {
     if (!property) return;
-    const plan = memberAgreements.find((a: any) => a.status === "accepted");
+    const plan = signedPlan;
     const visitQuarter = plan?.starts_on ? visitOrderQuarters(plan.service_schedule, plan.starts_on)[q - 1] : undefined;
     const { data: v } = await db
       .from("visits")
       .insert({
         member_id: member.id,
+        agreement_id: plan?.id || null,
+        service_year: planYear,
         // The plan's own address when the member has more than one.
         property_id: plan?.property_id || property.id,
         quarter: q,
@@ -1227,7 +1246,19 @@ function MemberWorkspace({
           </>
         ))}
       {tab === "Visits" && (
-        <Card title="Visits this plan year" meta="Dates, technician, status and checklist">
+        <Card title={`Visits this plan year (year ${planYear})`} meta="Dates, technician, status and checklist">
+          {signedPlans.length > 1 && (
+            <label className="ds-field">
+              Plan
+              <select value={signedPlan?.id || ""} onChange={(e) => setPlanPick(e.target.value)}>
+                {signedPlans.map((a: any) => (
+                  <option key={a.id} value={a.id}>
+                    {a.title || "Plan"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <DontNotify
             checked={quietVisits}
             onChange={setQuietVisits}
@@ -1236,7 +1267,7 @@ function MemberWorkspace({
           />
           <div className="ds-list">
             {visitSlots.map((q) => {
-              const v = visits.find((x) => x.quarter === q);
+              const v = yearVisits.find((x: any) => x.quarter === q);
               return (
                 <div className="ds-visit-edit" key={q}>
                   <div className="ds-visit-edit-head">
@@ -1439,7 +1470,7 @@ function MemberWorkspace({
                         {t.scheduled_start && (
                           <span className="ds-chip ds-chip-ok">
                             Scheduled {formatCareDateTime(t.scheduled_start, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                            {t.scheduled_end ? ` to ${formatCareDateTime(t.scheduled_end, { hour: "numeric", minute: "2-digit" })}` : ""} ET
+                            {t.scheduled_end ? ` to ${formatCareDateTime(t.scheduled_end, { hour: "numeric", minute: "2-digit" })}` : ""} {zoneLabel()}
                           </span>
                         )}
                         <span className="ds-chip">

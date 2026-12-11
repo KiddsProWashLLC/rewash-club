@@ -28,9 +28,15 @@ const MAX_SENDS_PER_TICK = 60;
 const smsStatus = (sms: any) => (!sms ? "not_used" : sms.sent ? "sent" : `skipped:${sms.reason || "unknown"}`);
 const emailStatus = (email: any) => (!email ? "not_used" : email.ok ? "sent" : email.skipped ? `skipped:${email.reason}` : `failed:${email.error || "unknown"}`);
 
-/** A fresh link for this follow-up. The link from the first send keeps working. */
+/**
+ * The follow-up link. The link from the first send keeps working, and every
+ * follow-up for the same estimate or invoice carries the same link, so an
+ * earlier follow-up's link still opens after the next one goes out. The token
+ * is derived from a server secret, so only this function can make it.
+ */
 async function reminderLink(admin: Admin, kind: Kind, record: any, org: any) {
-  const token = newToken();
+  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const token = secret ? (await hashToken(`${secret}:followup:${kind}:${record.id}`)).slice(0, 64) : newToken();
   const { error } = await admin
     .from(kind === "estimate" ? "estimates" : "invoices")
     .update({ reminder_token_hash: await hashToken(token) })

@@ -161,4 +161,8 @@ test("repeating campaigns book the next run", () => {
   assert.equal(nextRun("2027-03-15T14:00:00.000Z", "yearly"), "2028-03-15T14:00:00.000Z");
   assert.equal(nextRun("2027-03-15T14:00:00.000Z", "monthly"), "2027-04-15T14:00:00.000Z");
   assert.equal(nextRun("2027-03-15T14:00:00.000Z", "none"), null);
+  // Same clock time across daylight saving (10 AM Eastern stays 10 AM).
+  assert.equal(nextRun("2027-10-15T14:00:00.000Z", "monthly", "America/New_York"), "2027-11-15T15:00:00.000Z");
+  // The 31st moves to the end of a shorter month.
+  assert.equal(nextRun("2027-01-31T15:00:00.000Z", "monthly", "America/New_York"), "2027-02-28T15:00:00.000Z");
 });

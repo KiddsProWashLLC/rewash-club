@@ -4,6 +4,8 @@
 // of one-time services), plus a service plan option that shows the yearly
 // savings vs booking those services one time. Send it by email/text; the
 // customer approves one option from a private link.
+import { companyToday } from "./company-time.mjs";
+import { fetchAll } from "./fetch-all";
 import { useEffect, useRef, useState } from "react";
 import DrawerBack from "./drawer-back";
 import { FollowupPanel } from "./followup-settings";
@@ -86,14 +88,17 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     if (row) setEditing(row);
   });
   const { customers, reload } = useCustomers(organizationId);
-  const { settings } = useSalesSettings(organizationId);
+  const { settings, loaded: settingsLoaded } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
   const load = async () => {
-    const { data, error } = await db
-      .from("estimates")
-      .select("*,members(id,first_name,last_name,email,phone),properties(address_line1,city)")
-      .eq("organization_id", organizationId)
-      .order("created_at", { ascending: false });
+    const { data, error } = await fetchAll(() =>
+      db
+        .from("estimates")
+        .select("*,members(id,first_name,last_name,email,phone),properties(address_line1,city)")
+        .eq("organization_id", organizationId)
+        .order("created_at", { ascending: false })
+        .order("id"),
+    );
     if (missingTable(error)) setNeedsSql(true);
     else if (error) showToast(`Estimates could not be loaded: ${error.message}`);
     setRows(data || []);
@@ -135,7 +140,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
   const waiting = rows.filter((e) => ["sent", "viewed"].includes(estimateShownStatus(e, today)));
   const decided = rows.filter((e) => ["approved", "declined"].includes(e.status) && String(e.approved_at || e.declined_at || "").slice(0, 10) >= addDays(today, -90));
   const won = decided.filter((e) => e.status === "approved");
-  const approvedMonth = rows.filter((e) => e.status === "approved" && String(e.approved_at || "") >= monthStart);
+  const approvedMonth = rows.filter((e) => e.status === "approved" && (e.approved_at ? companyToday(new Date(e.approved_at)) : "") >= monthStart);
   if (needsSql)
     return (
       <section className="ds-page">
@@ -231,7 +236,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
           </Empty>
         )}
       </section>
-      {editing && (
+      {editing && settingsLoaded && (
         <EstimateEditor
           key={editorKey}
           organizationId={organizationId}
@@ -300,6 +305,7 @@ function EstimateEditor({
     [sending, setSending] = useState(false),
     [previewing, setPreviewing] = useState<any>(null),
     [approveFor, setApproveFor] = useState<string>(""),
+    [approveExtras, setApproveExtras] = useState<string[]>([]),
     [template, setTemplate] = useState<any>(null),
     [savedPlans, setSavedPlans] = useState<ServicePlan[]>([]),
     [homeSize, setHomeSize] = useState<string>(restored?.homeSize ?? "");
@@ -578,11 +584,14 @@ function EstimateEditor({
     const id = await save(true);
     if (!id) return;
     setBusy("approve");
-    const { data, error } = await salesCall({ action: "approve_estimate", estimate_id: id, option_id: option.id, optional_ids: [], origin: window.location.origin });
+    // Add-ons the customer said yes to (ticked below).
+    const extras = option.kind === "plan" ? [] : approveExtras.filter((x) => (option.items || []).some((i: any) => i.optional && i.id === x));
+    const { data, error } = await salesCall({ action: "approve_estimate", estimate_id: id, option_id: option.id, optional_ids: extras, origin: window.location.origin });
     setBusy("");
     if (error) return showToast(error);
     showToast(data.message);
     setApproveFor("");
+    setApproveExtras([]);
     await onSaved(id);
   };
   const duplicate = () =>
@@ -591,6 +600,8 @@ function EstimateEditor({
       property_id: form.property_id,
       title: form.title,
       message: form.message,
+      terms: form.terms,
+      internal_notes: form.internal_notes,
       tax_rate: form.tax_rate,
       deposit_type: form.deposit_type,
       deposit_value: form.deposit_value,
@@ -816,7 +827,14 @@ function EstimateEditor({
               {form.id && (
                 <div className="sales-approve-for">
                   <span>Customer said yes in person or by phone?</span>
-                  <select aria-label="Option they chose" value={approveFor} onChange={(e) => setApproveFor(e.target.value)}>
+                  <select
+                    aria-label="Option they chose"
+                    value={approveFor}
+                    onChange={(e) => {
+                      setApproveFor(e.target.value);
+                      setApproveExtras([]);
+                    }}
+                  >
                     <option value="">Pick the option…</option>
                     {form.options.map((o: EstimateOption) => (
                       <option key={o.id} value={o.id}>
@@ -824,6 +842,25 @@ function EstimateEditor({
                       </option>
                     ))}
                   </select>
+                  {(() => {
+                    const picked = form.options.find((o: EstimateOption) => o.id === approveFor);
+                    const addOns = picked && picked.kind !== "plan" ? (picked.items || []).filter((i: any) => i.optional) : [];
+                    return addOns.length ? (
+                      <div className="sales-approve-addons">
+                        <small>Add-ons they want:</small>
+                        {addOns.map((i: any) => (
+                          <label key={i.id} className="ds-check">
+                            <input
+                              type="checkbox"
+                              checked={approveExtras.includes(i.id)}
+                              onChange={(e) => setApproveExtras((xs) => (e.target.checked ? [...xs, i.id] : xs.filter((x) => x !== i.id)))}
+                            />
+                            {i.name || "Add-on"}
+                          </label>
+                        ))}
+                      </div>
+                    ) : null;
+                  })()}
                   <button className="ds-btn ds-btn-sm" disabled={!approveFor || Boolean(busy)} onClick={approve}>
                     {busy === "approve" ? "Approving…" : "Approve for them"}
                   </button>

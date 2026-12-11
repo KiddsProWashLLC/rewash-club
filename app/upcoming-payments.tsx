@@ -1,10 +1,12 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
 // Upcoming payments: when money is coming in. Plan charges Stripe will take
 // from saved cards, open invoices by due date, plus what needs a nudge:
 // failed payments, cards about to expire and signed plans with no card.
 // Reads only tables the app already has (agreement_billing, payments,
 // service_agreements, invoices); no new SQL.
+import { fetchAll } from "./fetch-all";
 import "./upcoming-payments.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
@@ -27,7 +29,7 @@ import {
 
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: Number(n) % 1 ? 2 : 0 }).format(n || 0);
-const todayEastern = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const todayEastern = () => new Date().toLocaleDateString("en-CA", { timeZone: companyTimeZone() });
 const dayHeading = (key: string) =>
   new Date(`${key}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const shortDay = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -68,18 +70,24 @@ export default function UpcomingPayments({
   const load = async () => {
     const since = new Date(Date.now() - 30 * 86400000).toISOString();
     const [b, ag, inv, pay, acct] = await Promise.all([
-      db
-        .from("agreement_billing")
-        .select(
-          "agreement_id,member_id,status,recurring_amount,billing_frequency,next_payment_on,card_brand,card_last4,card_exp,last_error,updated_at,members(first_name,last_name,phone),service_agreements(title)",
-        )
-        .eq("organization_id", organizationId),
+      fetchAll(() =>
+        db
+          .from("agreement_billing")
+          .select(
+            "agreement_id,member_id,status,recurring_amount,billing_frequency,next_payment_on,card_brand,card_last4,card_exp,last_error,updated_at,members(first_name,last_name,phone),service_agreements(title)",
+          )
+          .eq("organization_id", organizationId)
+          .order("agreement_id"),
+      ),
       features.plans
-        ? db
-            .from("service_agreements")
-            .select("id,title,status,recurring_amount,billing_frequency,member_id,members!inner(first_name,last_name,phone,organization_id)")
-            .eq("members.organization_id", organizationId)
-            .eq("status", "accepted")
+        ? fetchAll(() =>
+            db
+              .from("service_agreements")
+              .select("id,title,status,recurring_amount,billing_frequency,member_id,members!inner(first_name,last_name,phone,organization_id)")
+              .eq("members.organization_id", organizationId)
+              .eq("status", "accepted")
+              .order("id"),
+          )
         : Promise.resolve({ data: [], error: null } as any),
       features.oneTime
         ? db

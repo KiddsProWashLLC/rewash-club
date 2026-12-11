@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { useEffect, useMemo, useState } from "react";
@@ -12,7 +13,6 @@ import { openRecord } from "./admin-links";
 import { TouchupFieldActions } from "./touchup-field";
 import { RouteMove, RouteTools, routeKeyOf, UNASSIGNED, useRoutePlan } from "./route-plan";
 
-const EASTERN = "America/New_York";
 const TODAY_WORK_KEY = "rewash:today-work";
 const readTodayWork = () => {
   if (typeof window === "undefined") return {} as any;
@@ -38,7 +38,7 @@ const address = (visit: any) =>
 const dateKey = (date: Date) => {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
-      timeZone: EASTERN,
+      timeZone: companyTimeZone(),
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -85,6 +85,7 @@ export default function TodayOperations({
     [confirming, setConfirming] = useState(false),
     [checkAll, setCheckAll] = useState(true),
     [undoing, setUndoing] = useState(false),
+    [priorStatus, setPriorStatus] = useState<Record<string, string>>({}),
     [deferService, setDeferService] = useState<any>(null),
     [photoNote, setPhotoNote] = useState(() => readTodayWork().photoNote || ""),
     [photoStage, setPhotoStage] = useState(
@@ -203,6 +204,12 @@ export default function TodayOperations({
   }, [selected]);
   const setStatus = async (status: string) => {
     if (!selected) return;
+    // Remember where it came from, so Undo puts it back exactly there (a
+    // visit finished in one tap goes back to Scheduled, not In progress).
+    if (selected.status !== status) {
+      const from = selected.status;
+      setPriorStatus((all) => ({ ...all, [selected.id]: from }));
+    }
     setWorking(true);
     const completedAt =
         status === "completed" ? new Date().toISOString() : null,
@@ -364,14 +371,25 @@ export default function TodayOperations({
       `Service report published to the member. ${delivery || ""}`.trim(),
     );
   };
+  // The status before the last change made on this screen; otherwise one
+  // step back, with "Scheduled" before On the way (Confirmed may never have
+  // happened).
+  const undoTarget = (row: any) =>
+    priorStatus[row.id] ||
+    (row.status === "completed"
+      ? "in_progress"
+      : row.status === "in_progress"
+        ? "on_the_way"
+        : "scheduled");
   const undoStatus = async () => {
     if (!selected) return;
-    const previous =
-      selected.status === "completed"
-        ? "in_progress"
-        : selected.status === "in_progress"
-          ? "on_the_way"
-          : "confirmed";
+    const previous = undoTarget(selected);
+    const doneId = selected.id;
+    setPriorStatus((all) => {
+      const next = { ...all };
+      delete next[doneId];
+      return next;
+    });
     setWorking(true);
     const changes: any = {
       status: previous,
@@ -861,13 +879,7 @@ export default function TodayOperations({
           <button className="ds-modal-backdrop" aria-label="Keep current status" onClick={() => setUndoing(false)} />
           <section className="ds-modal" role="dialog" aria-modal="true" aria-labelledby="undo-title">
             <h2 id="undo-title">
-              Move back to{" "}
-              {selected.status === "completed"
-                ? "In progress"
-                : selected.status === "in_progress"
-                  ? "On the way"
-                  : "Confirmed"}
-              ?
+              Move back to {statusLabel(undoTarget(selected))}?
             </h2>
             <p>
               This corrects the job and the member portal. Emails already sent can&apos;t be recalled, and no new alert goes out.
@@ -896,7 +908,7 @@ export default function TodayOperations({
       {movingDay && (
         <MoveDayDialog
           fromDay={day}
-          visits={visits.filter((v) => !v.kind)}
+          visits={visits}
           organizationId={organizationId}
           showToast={showToast}
           close={() => setMovingDay(false)}

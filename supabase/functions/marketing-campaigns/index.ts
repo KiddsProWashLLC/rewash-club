@@ -72,7 +72,7 @@ async function audienceRows(admin: Admin, organizationId: string, audience: stri
   for (let from = 0; ; from += 1000) {
     const { data, error } = await admin
       .from("members")
-      .select("id,first_name,last_name,phone,email")
+      .select("id,first_name,last_name,phone,email,status")
       .eq("organization_id", organizationId)
       .range(from, from + 999);
     if (error) throw error;
@@ -87,7 +87,10 @@ async function audienceRows(admin: Admin, organizationId: string, audience: stri
       .eq("members.organization_id", organizationId)
       .eq("status", "accepted");
     const onPlan = new Set((plans || []).map((p: any) => p.member_id));
-    keep = members.filter((m) => (audience === "members" ? onPlan.has(m.id) : !onPlan.has(m.id)));
+    // "Members" means people on an active plan: not paused or cancelled ones.
+    keep = members.filter((m: any) =>
+      audience === "members" ? onPlan.has(m.id) && !["cancelled", "paused"].includes(m.status) : !onPlan.has(m.id),
+    );
   }
   const prefs = new Map<string, any>();
   const ids = keep.map((m) => m.id);
@@ -156,7 +159,7 @@ async function materialize(admin: Admin, campaign: any) {
     })
     .eq("id", campaign.id);
   // A repeating campaign books its next run as soon as this one starts.
-  const next = campaign.repeat !== "none" ? nextRun(campaign.scheduled_at || new Date().toISOString(), campaign.repeat) : null;
+  const next = campaign.repeat !== "none" ? nextRun(campaign.scheduled_at || new Date().toISOString(), campaign.repeat, ctx.settings.time_zone || DEFAULT_TIME_ZONE) : null;
   if (next) {
     const { id: _id, created_at: _c, started_at: _s, finished_at: _f, ...copy } = campaign;
     await admin.from("marketing_campaigns").insert({
@@ -352,7 +355,22 @@ async function processCampaign(admin: Admin, campaign: any) {
             { onConflict: "member_id" },
           );
       } else {
-        const token = pref?.email_unsubscribe_token;
+        let token = pref?.email_unsubscribe_token;
+        if (!token) {
+          // Email is opt-out, so people with no preferences row get deals
+          // emails too. Make their row so the unsubscribe link has a token.
+          await admin
+            .from("customer_communication_preferences")
+            .upsert({ member_id: member.id, organization_id: campaign.organization_id }, { onConflict: "member_id", ignoreDuplicates: true });
+          const { data: fresh } = await admin
+            .from("customer_communication_preferences")
+            .select("email_unsubscribe_token,marketing_email_status")
+            .eq("member_id", member.id)
+            .maybeSingle();
+          token = fresh?.email_unsubscribe_token;
+          if (fresh?.marketing_email_status === "unsubscribed") throw new Error("Unsubscribed before this email went out.");
+        }
+        if (!token) throw new Error("No unsubscribe link could be made for this person, so the email was not sent.");
         const unsubscribeUrl = `${appBase}/unsubscribe?t=${token}`;
         const slug = ctx.org?.slug || "";
         const email = buildMarketingEmail({
@@ -479,7 +497,8 @@ Deno.serve(async (req) => {
         counts: {
           customers: rows.length,
           sms_opted_in: count((r) => smsEligibility(r.pref, r.phone).ok),
-          sms_pending: count((r) => r.pref?.marketing_sms_status === "pending"),
+          // Each person is counted once: someone who texted STOP is only "opted out".
+          sms_pending: count((r) => r.pref?.marketing_sms_status === "pending" && r.pref?.sms_consent_status !== "opted_out"),
           sms_can_ask: count((r) => optInRequestEligibility(r.pref, r.phone).ok),
           sms_opted_out: count((r) => r.pref?.marketing_sms_status === "opted_out" || r.pref?.sms_consent_status === "opted_out"),
           email_subscribed: count((r) => emailEligibility(r.pref, r.email).ok),

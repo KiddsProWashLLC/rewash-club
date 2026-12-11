@@ -29,7 +29,7 @@ export function marketingRoute(
 ): { route: "main" | "marketing" | "none"; serviceSid: string; reason: string };
 export function routeLabel(reason: string): string;
 export function estimateSend(recipients: number, sampleText: string): { count: number; segments: number; cost: number };
-export function nextRun(iso: string, repeat: string): string | null;
+export function nextRun(iso: string, repeat: string, zone?: string): string | null;
 export function buildMarketingEmail(input: {
   company: string;
   address?: string | null;

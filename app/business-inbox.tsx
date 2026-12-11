@@ -1,26 +1,28 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
+import { fetchAll } from "./fetch-all";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, StatusPill } from "./theme/ui";
 import { useOpenTarget } from "./admin-links";
+import { useSubpage } from "./nav-stack";
 import "./theme/inbox.css";
 
-const TZ = "America/New_York";
-const time = (d: string) => new Date(d).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
-const dayKey = (d: string) => new Date(d).toLocaleDateString("en-CA", { timeZone: TZ });
+const time = (d: string) => new Date(d).toLocaleTimeString("en-US", { timeZone: companyTimeZone(), hour: "numeric", minute: "2-digit" });
+const dayKey = (d: string) => new Date(d).toLocaleDateString("en-CA", { timeZone: companyTimeZone() });
 const dayLabel = (d: string) => {
   const key = dayKey(d), today = dayKey(new Date().toISOString()), yesterday = dayKey(new Date(Date.now() - 86400000).toISOString());
   if (key === today) return "Today";
   if (key === yesterday) return "Yesterday";
-  return new Date(d).toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" });
+  return new Date(d).toLocaleDateString("en-US", { timeZone: companyTimeZone(), weekday: "short", month: "short", day: "numeric" });
 };
 // List time: 3:14 PM today, Tue this week, Dec 2 before that.
 const when = (d: string) => {
   const age = Date.now() - new Date(d).getTime();
   if (dayKey(d) === dayKey(new Date().toISOString())) return time(d);
-  if (age < 6 * 86400000) return new Date(d).toLocaleDateString("en-US", { timeZone: TZ, weekday: "short" });
-  return new Date(d).toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+  if (age < 6 * 86400000) return new Date(d).toLocaleDateString("en-US", { timeZone: companyTimeZone(), weekday: "short" });
+  return new Date(d).toLocaleDateString("en-US", { timeZone: companyTimeZone(), month: "short", day: "numeric" });
 };
 // +19195550123 -> (919) 555-0123
 export const prettyPhone = (value?: string | null) => {
@@ -54,8 +56,8 @@ export default function BusinessInbox({ organizationId, companyName: _companyNam
 
   const loadConversations = async () => {
     const [{ data: conversationRows, error }, { data: memberRows, error: memberError }] = await Promise.all([
-      supabase.from("conversations").select("*").eq("organization_id", organizationId).order("last_message_at", { ascending: false, nullsFirst: false }),
-      supabase.from("members").select("id,first_name,last_name,email,phone,properties(address_line1,city,state),memberships(status,plan_name)").eq("organization_id", organizationId).order("first_name"),
+      fetchAll(() => supabase.from("conversations").select("*").eq("organization_id", organizationId).order("last_message_at", { ascending: false, nullsFirst: false }).order("id")),
+      fetchAll(() => supabase.from("members").select("id,first_name,last_name,email,phone,properties(address_line1,city,state),memberships(status,plan_name)").eq("organization_id", organizationId).order("first_name").order("id")),
     ]);
     if (error || memberError) showToast(`Inbox could not be loaded: ${(error || memberError)?.message}`);
     const memberById = new Map((memberRows || []).map((member: any) => [member.id, member]));
@@ -102,6 +104,9 @@ export default function BusinessInbox({ organizationId, companyName: _companyNam
     void loadMessages(selectedId);
     setSendError(null);
   }, [selectedId]);
+  // An open conversation is a page of its own: back (or the iPhone edge
+  // swipe) returns to the list instead of leaving the Inbox.
+  useSubpage("Inbox", () => setSelectedId(""), { active: Boolean(selectedId) });
   const activeMemberId = conversations.find((x) => x.id === selectedId)?.member_id || "";
   useEffect(() => {
     setPreference(null);
@@ -179,6 +184,9 @@ export default function BusinessInbox({ organizationId, companyName: _companyNam
   };
 
   async function recordConsent() {
+    // A customer who texted STOP opts back in by texting START, never by staff.
+    if (preference?.sms_consent_status === "opted_out")
+      return showToast(`${firstName(active)} texted STOP. They can text START to your number to get texts again.`);
     if (!active?.member_id || !confirm(`Confirm ${firstName(active)} told you it's OK to text them about their service.`)) return;
     const row = { member_id: active.member_id, organization_id: organizationId, normalized_phone: active.normalized_phone, sms_consent_status: "opted_in", consent_source: "staff_documented", consent_note: "Customer consent confirmed by staff in ReWash inbox.", consent_captured_at: new Date().toISOString(), opted_out_at: null, updated_at: new Date().toISOString() };
     const { data, error } = await supabase.from("customer_communication_preferences").upsert(row).select().single();

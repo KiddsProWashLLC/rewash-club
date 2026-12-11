@@ -10,6 +10,7 @@
 //   invoice_confirm   { token, session_id }                         -> records the payment on return
 //   estimate_deposit_pay     { token, origin }                      -> { url } Stripe Checkout for the deposit
 //   estimate_deposit_confirm { token, session_id }                  -> records the deposit on return
+import { orgTimeZone } from "../_shared/time-zone.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { recordMarketingOptIn } from "../_shared/marketing-consent.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
@@ -98,6 +99,11 @@ async function depositState(admin: any, estimate: any) {
   // select("*") so a company without the deposits database update just has no deposit.
   const { data: job } = await admin.from("jobs").select("*").eq("id", estimate.job_id).maybeSingle();
   if (!job || !(Number(job.deposit_due) > 0) || job.status === "cancelled") return null;
+  // Once the job is invoiced, payment is taken on the invoice. A deposit paid
+  // after that would be charged on top of what the invoice already collected.
+  const { data: invoice } = await admin.from("invoices").select("id").eq("job_id", job.id).neq("status", "void").limit(1).maybeSingle();
+  if (invoice && !(Number(job.deposit_paid) > 0)) return null;
+  if (invoice) return { job, due: Number(job.deposit_due), paid: Number(job.deposit_paid || 0), owedCents: 0 };
   return { job, due: Number(job.deposit_due), paid: Number(job.deposit_paid || 0), owedCents: depositOwedCents(job) };
 }
 
@@ -152,7 +158,7 @@ Deno.serve(async (req) => {
         const deposit = await depositState(admin, estimate);
         const account = deposit?.owedCents && stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
         return json({
-          organization: publicOrg(org),
+          organization: { ...publicOrg(org), time_zone: await orgTimeZone(admin, org.id) },
           // The deposit due on the job this estimate booked (after approval).
           deposit: deposit
             ? { due: deposit.due, paid: deposit.paid, owed: deposit.owedCents / 100, can_pay_by_card: Boolean(account?.charges_enabled) }
@@ -335,7 +341,7 @@ Deno.serve(async (req) => {
           invoice.status = "viewed";
         }
         return json({
-          organization: publicOrg(org),
+          organization: { ...publicOrg(org), time_zone: await orgTimeZone(admin, org.id) },
           customer: { first_name: member.first_name, last_name: member.last_name },
           invoice: {
             number: invoice.number,
@@ -371,6 +377,23 @@ Deno.serve(async (req) => {
         const back = `${appOrigin(org, String(body.origin || ""))}/invoice?token=${encodeURIComponent(token)}`;
         const fee = platformFeePercent();
         const cardFee = cardFeeCents(owed, feePercent);
+        // Only one open card page per invoice: a page opened earlier (another
+        // tab, or the link opened twice) is closed, so the invoice can't be
+        // paid twice.
+        if (invoice.stripe_checkout_session_id) {
+          try {
+            const old = await stripeClient().checkout.sessions.retrieve(invoice.stripe_checkout_session_id, { stripeAccount: account.stripe_account_id });
+            if (old.status === "open") await stripeClient().checkout.sessions.expire(old.id, {}, { stripeAccount: account.stripe_account_id });
+            if (old.status === "complete") {
+              // Paid a moment ago and not recorded yet: don't open a second page.
+              const key = String(old.payment_intent || old.id);
+              const { data: seen } = await admin.from("payments").select("id").in("stripe_invoice_id", [key, old.id]).limit(1).maybeSingle();
+              if (!seen) return fail("A card payment for this invoice just went through. Refresh the page in a minute.", 409);
+            }
+          } catch (expireError) {
+            console.warn("Earlier checkout not closed", expireError instanceof Error ? expireError.message : expireError);
+          }
+        }
         const session = await stripeClient().checkout.sessions.create(
           {
             mode: "payment",
@@ -409,6 +432,7 @@ Deno.serve(async (req) => {
           },
           { stripeAccount: account.stripe_account_id },
         );
+        await admin.from("invoices").update({ stripe_checkout_session_id: session.id }).eq("id", invoice.id);
         return json({ url: session.url });
       }
 

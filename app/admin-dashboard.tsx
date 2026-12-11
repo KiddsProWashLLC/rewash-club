@@ -1,5 +1,7 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
+import { fetchAll } from "./fetch-all";
 import "./admin-dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
@@ -57,34 +59,47 @@ export default function AdminDashboard({
     // One-time work. Errors (e.g. tables not created yet) just mean no cards.
     const salesLoad = oneTime
       ? Promise.all([
-          db.from("estimates").select("id,number,title,status,options,tax_rate,chosen_total,valid_until,sent_at,members(first_name,last_name)").eq("organization_id", organizationId),
-          db
-            .from("jobs")
-            .select("id,number,title,status,scheduled_start,completed_at,total,member_id,members(first_name,last_name),properties(address_line1,city),invoices(id,status)")
-            .eq("organization_id", organizationId)
-            .order("scheduled_start"),
-          db.from("invoices").select("id,number,status,total,amount_paid,due_date,paid_at,member_id,members(first_name,last_name)").eq("organization_id", organizationId),
+          fetchAll(() => db.from("estimates").select("id,number,title,status,options,tax_rate,chosen_total,valid_until,sent_at,members(first_name,last_name)").eq("organization_id", organizationId).order("id")),
+          // Jobs have no number column (asking for one failed the whole query).
+          fetchAll(() =>
+            db
+              .from("jobs")
+              .select("id,title,status,scheduled_start,completed_at,total,member_id,members(first_name,last_name),properties(address_line1,city),invoices(id,status)")
+              .eq("organization_id", organizationId)
+              .order("scheduled_start")
+              .order("id"),
+          ),
+          fetchAll(() => db.from("invoices").select("id,number,status,total,amount_paid,due_date,paid_at,member_id,members(first_name,last_name)").eq("organization_id", organizationId).order("id")),
         ])
       : Promise.resolve(null);
     const [m, v, t, msg, ag] = await Promise.all([
-      db
-        .from("members")
-        .select("*,properties(*),memberships(*)")
-        .eq("organization_id", organizationId),
-      db
-        .from("visits")
-        .select(
-          "*,members!inner(first_name,last_name,organization_id),properties(address_line1,city),visit_services!visit_services_visit_id_fkey(service_name,sort_order)",
-        )
-        .eq("members.organization_id", organizationId)
-        .order("scheduled_start"),
-      db
-        .from("touchup_requests")
-        .select(
-          "*,members!inner(first_name,last_name,organization_id),properties(address_line1)",
-        )
-        .eq("members.organization_id", organizationId)
-        .order("created_at", { ascending: false }),
+      fetchAll(() =>
+        db
+          .from("members")
+          .select("*,properties(*),memberships(*)")
+          .eq("organization_id", organizationId)
+          .order("id"),
+      ),
+      fetchAll(() =>
+        db
+          .from("visits")
+          .select(
+            "*,members!inner(first_name,last_name,organization_id),properties(address_line1,city),visit_services!visit_services_visit_id_fkey(service_name,sort_order)",
+          )
+          .eq("members.organization_id", organizationId)
+          .order("scheduled_start")
+          .order("id"),
+      ),
+      fetchAll(() =>
+        db
+          .from("touchup_requests")
+          .select(
+            "*,members!inner(first_name,last_name,organization_id),properties(address_line1)",
+          )
+          .eq("members.organization_id", organizationId)
+          .order("created_at", { ascending: false })
+          .order("id"),
+      ),
       db
         .from("messages")
         .select("*,members!inner(first_name,last_name,organization_id)")
@@ -96,7 +111,7 @@ export default function AdminDashboard({
       db
         .from("service_agreements")
         .select(
-          "id,member_id,status,recurring_amount,billing_frequency,sent_at,accepted_at,service_schedule,members!inner(organization_id)",
+          "id,member_id,status,recurring_amount,billing_frequency,sent_at,accepted_at,service_schedule,members!inner(organization_id,status)",
         )
         .eq("members.organization_id", organizationId),
     ]);
@@ -136,17 +151,17 @@ export default function AdminDashboard({
   }, [organizationId, oneTime]);
   const now = new Date(),
     todayKey = now.toLocaleDateString("en-CA", {
-      timeZone: "America/New_York",
+      timeZone: companyTimeZone(),
     }),
     visitDay = (v: any) =>
       v.scheduled_start
         ? new Date(v.scheduled_start).toLocaleDateString("en-CA", {
-            timeZone: "America/New_York",
+            timeZone: companyTimeZone(),
           })
         : "",
     hour = Number(
       new Intl.DateTimeFormat("en-US", {
-        timeZone: "America/New_York",
+        timeZone: companyTimeZone(),
         hour: "numeric",
         hourCycle: "h23",
       }).format(now),
@@ -185,7 +200,8 @@ export default function AdminDashboard({
     acceptedThisMonth = accepted.filter((a) =>
       String(a.accepted_at || "").startsWith(monthStart),
     ).length,
-    mrr = accepted.reduce(
+    // Same rule as the CEO dashboard: paused or cancelled members don't pay.
+    mrr = accepted.filter((a: any) => !["cancelled", "paused"].includes(a.members?.status)).reduce(
       (sum, a) =>
         sum +
         Number(a.recurring_amount || 0) *
@@ -277,7 +293,7 @@ export default function AdminDashboard({
           <h1>{greeting}</h1>
           <p>
             {now.toLocaleDateString("en-US", {
-              timeZone: "America/New_York",
+              timeZone: companyTimeZone(),
               weekday: "long",
               month: "long",
               day: "numeric",
@@ -332,7 +348,8 @@ export default function AdminDashboard({
           label="Unread messages"
           value={messages.length}
           copy={messages.length ? "Portal messages to answer" : "Inbox clear"}
-          click={() => navigate("Inbox")}
+          // Portal messages are answered in Touch-ups > Messages (the Inbox is texts).
+          click={() => openRecord(navigate, { section: "Operations", tab: "Messages", memberId: messages[0]?.member_id || null })}
         />
         {plans && (
           <>
@@ -573,13 +590,20 @@ export default function AdminDashboard({
             </Panel>
           )}
           <Panel
-            title="Inbox"
+            title="Portal messages"
             action="View all"
-            click={() => navigate("Inbox")}
+            click={() => openRecord(navigate, { section: "Operations", tab: "Messages", memberId: null })}
             empty="No unread messages."
           >
             {messages.slice(0, 4).map((m) => (
-              <div className="ds-msg-row" key={m.id}>
+              <div
+                className="ds-msg-row ds-clickable"
+                key={m.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => openRecord(navigate, { section: "Operations", tab: "Messages", memberId: m.member_id })}
+                onKeyDown={(e) => e.key === "Enter" && openRecord(navigate, { section: "Operations", tab: "Messages", memberId: m.member_id })}
+              >
                 <div className="ds-avatar">
                   {(m.members?.first_name?.[0] || "") +
                     (m.members?.last_name?.[0] || "") || "?"}

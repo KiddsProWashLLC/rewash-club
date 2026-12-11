@@ -26,7 +26,7 @@ const ALL_STEPS:Step[]=[
 export default function OnboardingGuide({brand,features=DEFAULT_FEATURES,navigate,showToast,onBrandChange}:{brand:TenantBrand;features?:BusinessFeatures;navigate:(name:string)=>void;showToast:(message:string)=>void;onBrandChange:(brand:TenantBrand)=>void}){
  const STEPS=ALL_STEPS.filter(step=>!step.kind||(step.kind==="plans"?features.plans:features.oneTime));
  const[steps,setSteps]=useState<Record<string,boolean>>(brand.onboarding_steps||{}),[memberCount,setMemberCount]=useState(0),[saving,setSaving]=useState(false),[error,setError]=useState("");
- useEffect(()=>{let alive=true;supabase.from("members").select("id",{count:"exact",head:true}).eq("organization_id",brand.id).then(({count,error})=>{if(!alive)return;if(error)setError("We could not check your member progress. Try refreshing this page.");else setMemberCount(count||0)});return()=>{alive=false}},[brand.id]);
+ useEffect(()=>{let alive=true;supabase.from("members").select("id",{count:"exact",head:true}).eq("organization_id",brand.id).or("customer_type.is.null,customer_type.neq.one_time").then(({count,error})=>{if(!alive)return;if(error)setError("We could not check your member progress. Try refreshing this page.");else setMemberCount(count||0)});return()=>{alive=false}},[brand.id]);
  const automatic=useMemo(()=>({branding:Boolean(brand.logo_url),program:Boolean(brand.program_name&&brand.program_name!=="Service Plan"),first_member:memberCount>0}),[brand.logo_url,brand.program_name,memberCount]);
  const complete=(key:StepKey)=>Boolean(steps[key]||automatic[key as keyof typeof automatic]);
  const completed=STEPS.filter(step=>complete(step.key)).length,percent=Math.round(completed/STEPS.length*100),allDone=completed===STEPS.length;

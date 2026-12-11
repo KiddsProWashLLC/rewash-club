@@ -240,13 +240,44 @@ export function estimateSend(recipients, sampleText) {
   return { count, segments, cost: Math.round(count * segments * SMS_SEGMENT_COST * 100) / 100 };
 }
 
-/** The next run of a repeating campaign. */
-export function nextRun(iso, repeat) {
-  const date = new Date(iso);
-  if (repeat === "monthly") date.setUTCMonth(date.getUTCMonth() + 1);
-  else if (repeat === "yearly") date.setUTCFullYear(date.getUTCFullYear() + 1);
-  else return null;
-  return date.toISOString();
+const wallClock = (date, zone) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+      .formatToParts(date)
+      .filter((x) => x.type !== "literal")
+      .map((x) => [x.type, Number(x.value)]),
+  );
+  return parts;
+};
+
+/**
+ * The next run of a repeating campaign: same time of day on the company's
+ * clock (10 AM stays 10 AM across daylight saving time), and a run on the
+ * 31st moves to the last day of a shorter month instead of spilling over.
+ */
+export function nextRun(iso, repeat, zone = "UTC") {
+  if (repeat !== "monthly" && repeat !== "yearly") return null;
+  const start = new Date(iso);
+  const w = wallClock(start, zone);
+  let year = w.year,
+    month = w.month; // 1-12
+  if (repeat === "monthly") {
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  } else year += 1;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const day = Math.min(w.day, lastDay);
+  // Wall-clock time in the zone -> the real moment.
+  const desired = Date.UTC(year, month - 1, day, w.hour, w.minute, w.second);
+  let guess = desired;
+  for (let i = 0; i < 3; i++) {
+    const shown = wallClock(new Date(guess), zone);
+    guess += desired - Date.UTC(shown.year, shown.month - 1, shown.day, shown.hour, shown.minute, shown.second);
+  }
+  return new Date(guess - (guess % 1000) + start.getUTCMilliseconds()).toISOString();
 }
 
 const escapeHtml = (value) =>

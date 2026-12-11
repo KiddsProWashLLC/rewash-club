@@ -170,7 +170,7 @@ export default function TechnicianApp() {
     }
     setWorking(false);
     const what = status === "on_the_way" ? "On my way" : status === "in_progress" ? "Started" : "Completed";
-    showToast(delivery ? `${what} saved. The customer text/email didn't send, so the office will follow up.` : status === "completed" ? "Job completed. The office has been told." : `${what}. ${nameOf(job).split(" ")[0]} has been told.`);
+    showToast(delivery ? `${what} saved. The customer text/email didn't send, so the office will follow up.` : status === "completed" ? "Job completed. The office has been told." : job.kind === "touchup" ? `${what} saved. ${nameOf(job).split(" ")[0]} sees it in their portal.` : `${what}. ${nameOf(job).split(" ")[0]} has been told.`);
   };
 
   // Finish from an earlier step (forgot On my way / Start work). The skipped

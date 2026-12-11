@@ -1,14 +1,14 @@
+import { companyTimeZone } from "./company-time.mjs";
 // Pure date helpers for scheduling and rescheduling. Every "day key" is a
 // YYYY-MM-DD string for the company's day in Eastern time, the same zone the
-// rest of the app uses. No imports, so tests can load this file directly.
+// rest of the app uses. Only plain .mjs imports, so tests can load this file directly.
 
-const TZ = "America/New_York";
 const CLOSED = ["completed", "cancelled", "declined", "skipped"];
 
 function zoned(date: Date) {
   return Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
-      timeZone: TZ,
+      timeZone: companyTimeZone(),
       year: "numeric",
       month: "2-digit",
       day: "2-digit",

@@ -316,10 +316,12 @@ export function PlanRequestDrawer({
   close,
   show,
   onSent,
+  memberId,
 }: {
   kind: RequestKind;
   visit?: Row | null;
   upcoming?: Row | null;
+  memberId?: string;
   close: () => void;
   show: (s: string) => void;
   onSent: () => void;
@@ -337,7 +339,7 @@ export function PlanRequestDrawer({
     ? `${target.title} · ${when(target.scheduled_start, { weekday: "short", month: "short", day: "numeric" })}`
     : target?.title || "";
 
-  const send = async (as: RequestKind = kind) => {
+  const send = async (as: RequestKind = kind, noteText: string = note) => {
     setBusy(true);
     setError("");
     const { error: failed } = await db.rpc("care_member_plan_request", {
@@ -345,8 +347,9 @@ export function PlanRequestDrawer({
       p_visit_id: as === "reschedule" || as === "skip" ? target?.id || null : null,
       p_pause_months: as === "pause" ? months : null,
       p_reason: as === "cancel" || as === "pause" || as === "skip" ? reason || null : null,
-      p_note: note || null,
+      p_note: noteText || null,
       p_preferred_dates: as === "reschedule" ? preferred || null : null,
+      p_member_id: memberId || null,
     });
     setBusy(false);
     if (failed) {
@@ -408,7 +411,7 @@ export function PlanRequestDrawer({
                   <span className="ds-item-body"><b>Just skip the next visit</b><small>{targetText}</small></span>
                 </button>
               )}
-              <button type="button" className="mp-offer-pick" disabled={busy} onClick={() => { setNote(`${note ? `${note}\n` : ""}Please call me before I cancel.`); setKind("cancel"); void send("cancel"); }}>
+              <button type="button" className="mp-offer-pick" disabled={busy} onClick={() => { const callMe = `${note ? `${note}\n` : ""}Please call me before I cancel.`; setNote(callMe); setKind("cancel"); void send("cancel", callMe); }}>
                 <span className="ds-icon-tile"><Icon name="inbox" size={18} /></span>
                 <span className="ds-item-body"><b>Talk to someone first</b><small>Your team will call you. Nothing changes until you decide.</small></span>
               </button>

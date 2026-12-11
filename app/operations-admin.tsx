@@ -1,4 +1,5 @@
 "use client";
+import { zoneLabel } from "./company-time.mjs";
 import {useEffect,useMemo,useState} from "react";
 import {supabase as db} from "./supabase";
 import {Icon} from "./theme/icons";
@@ -17,7 +18,7 @@ export default function OperationsAdmin({organizationId,showToast,programName="S
  useScheduleChanged(()=>void load());
  // Links land on one touch-up (or that member's newest open one), or on that member's messages.
  const[focusId,setFocusId]=useState("");
- useOpenTarget("Operations",!loading,target=>{if(target.tab==="Messages"&&target.memberId){setTab("Messages");void openConversation(target.memberId);return}const mine=touches.filter(t=>t.member_id===target.memberId),pick=touches.find(t=>t.id===target.touchupId)||mine.find(t=>!["completed","declined"].includes(t.status))||mine[0];setTab("Touch-Ups");if(pick)setFocusId(pick.id);else if(target.memberId)showToast("That member has no touch-up requests.")});
+ useOpenTarget("Operations",!loading,target=>{if(target.tab==="Messages"){setTab("Messages");if(target.memberId)void openConversation(target.memberId);return}const mine=touches.filter(t=>t.member_id===target.memberId),pick=touches.find(t=>t.id===target.touchupId)||mine.find(t=>!["completed","declined"].includes(t.status))||mine[0];setTab("Touch-Ups");if(pick)setFocusId(pick.id);else if(target.memberId)showToast("That member has no touch-up requests.")});
  useEffect(()=>{if(!focusId)return;const el=document.getElementById(`touchup-${focusId}`);el?.scrollIntoView({behavior:"smooth",block:"start"});const timer=setTimeout(()=>setFocusId(""),4000);return()=>clearTimeout(timer)},[focusId]);
  useEffect(()=>{void load();const channel=db.channel("admin-operations").on("postgres_changes",{event:"*",schema:"public",table:"touchup_requests"},()=>void load()).on("postgres_changes",{event:"*",schema:"public",table:"messages"},()=>void load()).subscribe();return()=>{void db.removeChannel(channel)}},[]);
  const conversations=useMemo(()=>{const map=new Map<string,any>();messages.forEach(m=>{const c=map.get(m.member_id)||{member_id:m.member_id,member:m.members,items:[],unread:0,last:m};c.items.push(m);c.last=m;if(m.sender_type==="member"&&!m.read_at)c.unread++;map.set(m.member_id,c)});return [...map.values()].sort((a,b)=>String(b.last.created_at).localeCompare(String(a.last.created_at)))},[messages]);
@@ -25,7 +26,7 @@ export default function OperationsAdmin({organizationId,showToast,programName="S
  const openConversation=async(id:string)=>{setSelectedMember(id);await db.from("messages").update({read_at:new Date().toISOString()}).eq("member_id",id).eq("sender_type","member").is("read_at",null);void load()};
  const send=async(e:React.FormEvent)=>{e.preventDefault();if(!active||!reply.trim())return;const body=reply.trim(),{error}=await db.from("messages").insert({member_id:active.member_id,organization_id:organizationId,sender_type:"staff",body});if(error)return showToast("Reply could not be sent.");await db.from("notifications").insert({member_id:active.member_id,title:`New message from your ${programName} team`,body,kind:"message",target_type:"message"});setReply("");showToast("Reply sent to the member portal.");void load()};
  const technicians=useMemo(()=>[...new Set([...visitTechs,...touches.map(t=>String(t.assigned_staff_name||"").trim()).filter(Boolean)])].sort(),[visitTechs,touches]);
- const when=(t:any)=>`${formatCareDateTime(t.scheduled_start,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${t.scheduled_end?` to ${formatCareDateTime(t.scheduled_end,{hour:"numeric",minute:"2-digit"})}`:""} ET`;
+ const when=(t:any)=>`${formatCareDateTime(t.scheduled_start,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}${t.scheduled_end?` to ${formatCareDateTime(t.scheduled_end,{hour:"numeric",minute:"2-digit"})}`:""} ${zoneLabel()}`;
  const needsScheduling=touches.filter(t=>["received","reviewing","approved"].includes(t.status)&&!t.scheduled_start).length;
  const openTouches=touches.filter(t=>!["completed","declined"].includes(t.status));
  const unread=messages.filter(m=>m.sender_type==="member"&&!m.read_at).length;

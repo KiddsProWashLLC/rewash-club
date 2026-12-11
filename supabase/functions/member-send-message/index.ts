@@ -11,7 +11,10 @@ Deno.serve(async (req) => {
     const input = await req.json();
     const body = String(input.body || "").trim();
     if (!body || body.length > 1600) return json({ error: "Message must contain 1–1600 characters." }, 400);
-    const { data: member } = await admin.from("members").select("id,organization_id,first_name,last_name,phone").eq("auth_user_id", user.id).maybeSingle();
+    // One email can be a customer of two companies: the portal says which one.
+    let memberQuery = admin.from("members").select("id,organization_id,first_name,last_name,phone").eq("auth_user_id", user.id);
+    if (input.member_id) memberQuery = memberQuery.eq("id", String(input.member_id));
+    const { data: member } = await memberQuery.order("created_at").limit(1).maybeSingle();
     if (!member) return json({ error: "Member account not found." }, 404);
     const phone = normalizePhone(member.phone || "");
     if (!phone) return json({ error: "Add a valid mobile number in Settings before texting your service team." }, 409);

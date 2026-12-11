@@ -1,6 +1,7 @@
 "use client";
+import { setCompanyTimeZone } from "./company-time.mjs";
 import { useEffect, useState } from "react";
-import { supabase } from "./supabase";
+import { initialAuthCallbackType, supabase } from "./supabase";
 import { primaryFirst } from "./primary-home";
 import "./theme/auth.css";
 import { useAuthSession } from "./use-auth-session";
@@ -39,6 +40,7 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
     [error, setError] = useState(""),
     [brand, setBrand] = useState<TenantBrand>(FALLBACK_BRAND),
     [brandChecked, setBrandChecked] = useState(false),
+    [choices, setChoices] = useState<{ name: string; slug: string }[]>([]),
     [hostChecked, setHostChecked] = useState(false),
     [marketingHost, setMarketingHost] = useState(false);
   useEffect(() => {
@@ -51,6 +53,16 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
   useEffect(() => {
     if (callbackError) setError(callbackError);
   }, [callbackError]);
+  // A password reset link that landed here (instead of /set-password) must
+  // still ask for the new password, not just sign the member in.
+  useEffect(() => {
+    if (initialAuthCallbackType !== "recovery") return;
+    // Keep token_hash/type (if the link carried them) so the page can verify it.
+    const params = new URLSearchParams(window.location.search);
+    if (tenantSlug) params.set("portal", tenantSlug);
+    const query = params.toString();
+    window.location.replace(`/set-password${query ? `?${query}` : ""}${window.location.hash}`);
+  }, [tenantSlug]);
   useEffect(() => {
     const host = window.location.hostname.toLowerCase(),
       isDefault =
@@ -65,8 +77,17 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
     supabase
       .rpc("get_tenant_brand", { tenant_slug: tenantKey })
       .maybeSingle()
-      .then(({ data, error }) => {
-        if (data) setBrand(data as TenantBrand);
+      .then(async ({ data, error }) => {
+        if (data) {
+          // Dates in the portal use the company's time zone.
+          await supabase
+            .rpc("get_company_time_zone", { p_organization_id: (data as TenantBrand).id })
+            .then(
+              ({ data: zone }) => setCompanyTimeZone(typeof zone === "string" ? zone : null),
+              () => undefined,
+            );
+          setBrand(data as TenantBrand);
+        }
         else
           setError(error?.message || "This company portal could not be found.");
         setBrandChecked(true);
@@ -83,13 +104,31 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
       setChecked(true);
       return;
     }
-    if (tenantSlug && !brand.id) return;
+    if (tenantSlug && !brand.id) {
+      // Unknown or old portal link: stop the spinner and show "not found".
+      if (brandChecked) {
+        setMember(null);
+        setChecked(true);
+      }
+      return;
+    }
     let query = supabase
       .from("members")
       .select("*,properties(*),memberships(*)")
       .ilike("email", likeExact(session.user.email || ""));
     if (brand.id) query = query.eq("organization_id", brand.id);
-    query.maybeSingle().then(async ({ data }) => {
+    // Without a company link, one email can be a customer of two companies.
+    query.order("created_at").limit(10).then(async ({ data: rows }) => {
+      const list = (rows || []) as any[];
+      if (!brand.id && new Set(list.map((r) => r.organization_id)).size > 1) {
+        const { data: portals } = await supabase.rpc("care_my_portals");
+        if (Array.isArray(portals) && portals.length > 1) {
+          setChoices(portals as { name: string; slug: string }[]);
+          setChecked(true);
+          return;
+        }
+      }
+      const data = list.find((r) => r.auth_user_id === session.user.id) || list[0] || null;
       if (data && !data.auth_user_id) {
         const { data: claimed } = await supabase
           .from("members")
@@ -105,7 +144,7 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
       } else setMember(data ? (primaryFirst([data as any])[0] as MemberRecord) : null);
       setChecked(true);
     });
-  }, [session, tenantSlug, brand.id]);
+  }, [session, tenantSlug, brand.id, brandChecked]);
   useEffect(() => {
     if (tenantSlug || !member?.organization_id) return;
     supabase.rpc("get_my_tenant_slug").then(({ data }) => {
@@ -143,6 +182,22 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
       />
     );
   if (["admin", "technician"].includes(session.user.app_metadata?.role)) return <RedirectAdmin />;
+  if (!member && choices.length > 1)
+    return (
+      <main className="ds-auth-state">
+        <div className="ds-auth-card">
+          <span className="ds-auth-tag">Pick a company</span>
+          <h2>You&apos;re a customer of more than one company.</h2>
+          <p className="ds-auth-sub">Choose which portal to open.</p>
+          {choices.map((c) => (
+            <a key={c.slug} className="ds-auth-submit" style={{ display: "block", textAlign: "center", marginTop: 10 }} href={`/portal/${encodeURIComponent(c.slug)}`}>
+              {c.name}
+            </a>
+          ))}
+          <button className="ds-auth-secondary" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        </div>
+      </main>
+    );
   if (!member)
     return (
       <NotInvited

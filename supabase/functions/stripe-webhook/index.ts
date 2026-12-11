@@ -153,29 +153,41 @@ async function recordRefund(admin: Admin, accountId: string, charge: any) {
     .eq("id", row.id);
   if (error) throw new Error(`refund not saved: ${error.message}`);
 
-  // A deposit not yet on an invoice: take the refund off what the job has paid.
-  if (row.job_id && !row.invoice_id) {
+  // The card fee was never credited to the invoice or the deposit, so only the
+  // invoice share of the refund comes off what they've paid.
+  const feeMatch = baseDescription.match(/includes \$([0-9,]+(?:\.[0-9]{1,2})?) card fee/);
+  const feeCents = feeMatch ? Math.round(Number(feeMatch[1].replace(/,/g, "")) * 100) : 0;
+  const netRefunded =
+    feeCents > 0 && chargedCents > feeCents ? Math.round((newlyRefunded * (chargedCents - feeCents)) / chargedCents) : newlyRefunded;
+
+  // A deposit: take the refund off what the job has paid (also once it was
+  // credited on the job's invoice, so the estimate page stops saying "paid").
+  let depositRefunded = 0;
+  if (row.job_id) {
     const { data: job } = await admin.from("jobs").select("id,deposit_paid").eq("id", row.job_id).maybeSingle();
-    if (job)
-      await admin
-        .from("jobs")
-        .update({ deposit_paid: Math.max(0, Math.round(Number(job.deposit_paid || 0) * 100) - newlyRefunded) / 100 })
-        .eq("id", job.id);
+    if (job) {
+      const before = Math.round(Number(job.deposit_paid || 0) * 100);
+      const after = Math.max(0, before - netRefunded);
+      depositRefunded = before - after;
+      await admin.from("jobs").update({ deposit_paid: after / 100 }).eq("id", job.id);
+    }
   }
 
   if (row.invoice_id) {
     const { data: invoice } = await admin
       .from("invoices")
-      .select("id,status,total,amount_paid")
+      .select("id,status,total,amount_paid,deposit_applied")
       .eq("id", row.invoice_id)
       .maybeSingle();
     if (invoice) {
-      const paidCents = Math.max(0, Math.round(Number(invoice.amount_paid || 0) * 100) - newlyRefunded);
+      const paidCents = Math.max(0, Math.round(Number(invoice.amount_paid || 0) * 100) - netRefunded);
       const stillPaid = paidCents >= Math.round(Number(invoice.total || 0) * 100);
+      const applied = Math.round(Number(invoice.deposit_applied || 0) * 100);
       await admin
         .from("invoices")
         .update({
           amount_paid: paidCents / 100,
+          ...(depositRefunded && applied ? { deposit_applied: Math.max(0, applied - depositRefunded) / 100 } : {}),
           ...(invoice.status === "paid" && !stillPaid ? { status: "sent", paid_at: null, paid_method: null } : {}),
         })
         .eq("id", invoice.id);
@@ -193,6 +205,7 @@ async function recordRefund(admin: Admin, accountId: string, charge: any) {
     keptCents === 0 ? "The whole payment was refunded." : `${dollarsText(keptCents)} of the payment is kept.`,
     row.member_id,
     `payment_refunded:${charge.id}:${refundedCents}`,
+    row.invoice_id || row.job_id ? "Invoices" : "Agreements",
   );
   return { refunded_cents: newlyRefunded, kept_cents: keptCents };
 }

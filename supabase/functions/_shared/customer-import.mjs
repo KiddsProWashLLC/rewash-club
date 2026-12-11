@@ -184,6 +184,8 @@ const STATES = {
   vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY",
 };
 
+const STATE_CODES = new Set(Object.values(STATES));
+
 /** Two-letter state code when the cell is a US state name; otherwise the cell as typed. */
 export function cleanState(v) {
   const s = String(v || "").trim();
@@ -265,6 +267,19 @@ export function splitAddress(v) {
   if (parts.length >= 3 && stateMatch && cleanState(stateMatch[1]).length === 2) {
     state = cleanState(stateMatch[1]);
     last = last.slice(0, stateMatch.index).trim();
+  } else if (zip && parts.length === 2) {
+    // "Street, City ST ZIP": the state is the last word (or two words, like
+    // "New York"), when it is a real state and a city is left before it.
+    const words = last.split(" ");
+    for (const take of [2, 1]) {
+      if (words.length <= take) continue;
+      const code = cleanState(words.slice(-take).join(" "));
+      if (STATE_CODES.has(code)) {
+        state = code;
+        last = words.slice(0, -take).join(" ");
+        break;
+      }
+    }
   }
   const rest = [...parts.slice(0, -1), last].filter(Boolean);
   if (rest.length === 1) return { line1: rest[0], city: "", state, zip };

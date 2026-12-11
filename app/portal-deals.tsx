@@ -33,6 +33,7 @@ export default function PortalDeals({ memberId, companyName, show }: { memberId:
     const { data, error } = await db.rpc("care_member_set_marketing", {
       p_sms: channel === "sms" ? on : null,
       p_email: channel === "email" ? on : null,
+      p_member_id: memberId,
     });
     setBusy(false);
     if (error) return show(error.message.replace(/^.*?: /, "") || "Couldn't save that.");

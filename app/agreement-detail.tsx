@@ -38,12 +38,14 @@ type Props = {
   onChanged: () => Promise<void> | void;
   onDelete: (agreement: any) => void;
   onClose: () => void;
+  /** A link just made in New plan, shown with its Copy button. */
+  initialLink?: string;
 };
 
-export default function AgreementDetail({ agreement: a, shownStatus, programName, visitLabels, showToast, onChanged, onDelete, onClose }: Props) {
+export default function AgreementDetail({ agreement: a, shownStatus, programName, visitLabels, showToast, onChanged, onDelete, onClose, initialLink = "" }: Props) {
   const [events, setEvents] = useState<any[]>([]),
     [busy, setBusy] = useState(""),
-    [link, setLink] = useState(""),
+    [link, setLink] = useState(initialLink),
     [editing, setEditing] = useState(false),
     [form, setForm] = useState<any>(null),
     [member, setMember] = useState<any>(null);
@@ -56,6 +58,24 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
     setEvents(data || []);
   };
   // The parent keys this drawer by agreement id, so state starts fresh for each agreement.
+  // Internal notes live in a staff-only table (members can't read them).
+  // Older agreements may still carry them on the agreement row.
+  const [notes, setNotes] = useState<string>(a.internal_notes || "");
+  useEffect(() => {
+    let live = true;
+    setNotes(a.internal_notes || "");
+    void db
+      .from("service_agreement_notes")
+      .select("internal_notes")
+      .eq("agreement_id", a.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (live && data) setNotes(data.internal_notes || "");
+      });
+    return () => {
+      live = false;
+    };
+  }, [a.id, a.internal_notes]);
   useEffect(() => {
     let alive = true;
     Promise.all([
@@ -101,7 +121,7 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
       setup_amount: String(a.setup_amount ?? ""),
       billing_starts_on: a.billing_starts_on || "",
       terms: termsParagraphs(a.terms).join("\n\n"),
-      internal_notes: a.internal_notes || "",
+      internal_notes: notes,
     });
     setEditing(true);
   };
@@ -125,7 +145,8 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
         billing_starts_on: form.billing_starts_on || null,
         annual_recurring_value: recurring * (PER_YEAR[form.billing_frequency] || 12),
         terms: form.terms,
-        internal_notes: form.internal_notes || null,
+        // "" (not null) so clearing the notes also clears the saved copy.
+        internal_notes: form.internal_notes || "",
         updated_at: new Date().toISOString(),
       })
       .eq("id", a.id)
@@ -323,10 +344,10 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
                   })}
                 </ol>
               </section>
-              {a.internal_notes && (
+              {notes && (
                 <section className="ad-section">
                   <h3 className="ds-section-title">Internal notes</h3>
-                  <p className="ds-note ad-pre">{a.internal_notes}</p>
+                  <p className="ds-note ad-pre">{notes}</p>
                 </section>
               )}
               <details className="ad-section ad-terms">

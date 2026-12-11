@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 // New plan: create (or pick) the customer and their property, set the plan
 // price, and send the agreement, all from one screen.
 import AddressInput from "./address-input";
@@ -26,7 +27,8 @@ type Props = {
   lastPrice?: { billing_frequency: string; recurring_amount: number; setup_amount: number } | null;
   initialMemberId?: string;
   showToast: (message: string) => void;
-  onCreated: (agreementId: string) => Promise<void> | void;
+  /** link: the new secure link, so it stays on screen (iPhone can block the automatic copy). */
+  onCreated: (agreementId: string, link?: string) => Promise<void> | void;
   onCustomize: (memberId: string) => void;
   onClose: () => void;
 };
@@ -127,6 +129,11 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
       setup_amount: c.setup ? String(c.setup) : "",
     });
   };
+  // A plan priced by home size: re-price it when the customer changes.
+  useEffect(() => {
+    if (form.plan_id && form.mode === "existing" && !busy) pickPlan(form.plan_id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.member_id]);
   const filtered = members
     .filter((m) =>
       `${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1 || ""}`.toLowerCase().includes(search.toLowerCase()),
@@ -190,7 +197,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
       setup = Number(form.setup_amount || 0);
     // A plan from the Plans screen brings its own services and visit timing,
     // worked out from the start date (today when none is picked).
-    const startsOn = form.starts_on || (plan ? new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }) : "");
+    const startsOn = form.starts_on || (plan ? new Date().toLocaleDateString("en-CA", { timeZone: companyTimeZone() }) : "");
     const fromPlan = plan ? agreementFromPlan(plan, startsOn) : null;
     const { data: agreement, error: agreementError } = await db
       .from("service_agreements")
@@ -199,7 +206,9 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
         member_id: memberId,
         property_id: propertyId,
         title: String(form.title).trim(),
-        starts_on: startsOn || null,
+        // Left blank unless picked: the plan then starts the day the customer
+        // signs, so visit 1 is never dated before they signed.
+        starts_on: form.starts_on || null,
         expires_on: null,
         visit_months: cycleMonths(startsOn),
         billing_frequency: form.billing_frequency,
@@ -229,7 +238,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
     setBusy("");
     showToast(result.message);
     draft.discard();
-    await onCreated(agreement.id);
+    await onCreated(agreement.id, "url" in result ? result.url : undefined);
   };
 
   return (

@@ -78,7 +78,10 @@ Deno.serve(async (req) => {
         .neq("id", n.id)
         .gte("created_at", since)
         .lt("created_at", n.created_at)
-        .not("delivered_at", "is", null);
+        .not("delivered_at", "is", null)
+        // Only alerts that actually went out start the 10 quiet minutes, so a
+        // steady back-and-forth still alerts every 10 minutes.
+        .or("email_status.is.null,email_status.neq.throttled");
       if ((count || 0) > 0)
         return finish({ email_status: "throttled", sms_status: "throttled", push_status: "throttled" });
     }

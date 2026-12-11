@@ -1,4 +1,5 @@
 "use client";
+import { fetchAll } from "./fetch-all";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -112,19 +113,23 @@ export default function AgreementsAdmin({
     [memberSearch, setMemberSearch] = useState(""),
     [search, setSearch] = useState(""),
     [detailId, setDetailId] = useState(""),
+    [createdLink, setCreatedLink] = useState(""),
     [loaded, setLoaded] = useState(false),
     [planFor, setPlanFor] = useState<string | null>(null);
   const CARE_SERVICES = serviceDefinitions;
   const builderRef = useRef<HTMLFormElement>(null),
     customerRef = useRef<HTMLSelectElement>(null);
   const load = async () => {
-    const m = await db
-        .from("members")
-        .select(
-          "id,first_name,last_name,email,properties(id,address_line1,is_primary,created_at),memberships(plan_name)",
-        )
-        .eq("organization_id", organizationId)
-        .order("last_name"),
+    const m = await fetchAll(() =>
+        db
+          .from("members")
+          .select(
+            "id,first_name,last_name,email,properties(id,address_line1,is_primary,created_at,square_feet),memberships(plan_name)",
+          )
+          .eq("organization_id", organizationId)
+          .order("last_name")
+          .order("id"),
+      ),
       memberRows = primaryFirst(m.data || []),
       ids = memberRows.map((x) => x.id);
     // Load in batches: passing hundreds of member ids in one request overflows the URL.
@@ -806,7 +811,11 @@ export default function AgreementsAdmin({
           showToast={showToast}
           onChanged={load}
           onDelete={removeAgreement}
-          onClose={() => setDetailId("")}
+          onClose={() => {
+            setDetailId("");
+            setCreatedLink("");
+          }}
+          initialLink={detail.id === detailId ? createdLink : ""}
         />
       )}
       {planFor !== null && (
@@ -819,9 +828,10 @@ export default function AgreementsAdmin({
           visitLabels={visitLabels}
           lastPrice={agreements[0] || null}
           showToast={showToast}
-          onCreated={async (id) => {
+          onCreated={async (id, link) => {
             setPlanFor(null);
             await load();
+            setCreatedLink(link || "");
             setDetailId(id);
           }}
           onCustomize={(memberId) => {

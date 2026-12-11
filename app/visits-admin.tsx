@@ -1,4 +1,5 @@
 "use client";
+import { fetchAll } from "./fetch-all";
 import { TechnicianSelect } from "./technicians";
 import { useEffect, useMemo, useState } from "react";
 import { publishVisitReport, unfinishedServices } from "./visit-report";
@@ -123,14 +124,17 @@ export default function VisitsAdmin({
     if (visit) selectVisit(visit.id);
   };
   const load = async (preferredId?: string) => {
-    const { data, error } = await db
-      .from("visits")
-      .select(
-        "*,members!inner(first_name,last_name,email,organization_id),properties(address_line1),visit_services!visit_services_visit_id_fkey(*)",
-      )
-      .eq("members.organization_id", organizationId)
-      .order("service_year")
-      .order("quarter");
+    const { data, error } = await fetchAll<any>(() =>
+      db
+        .from("visits")
+        .select(
+          "*,members!inner(first_name,last_name,email,organization_id),properties(address_line1),visit_services!visit_services_visit_id_fkey(*)",
+        )
+        .eq("members.organization_id", organizationId)
+        .order("service_year")
+        .order("quarter")
+        .order("id"),
+    );
     if (error) {
       showToast("Visits could not be loaded.");
       return;
@@ -189,12 +193,14 @@ export default function VisitsAdmin({
       .from("visit_services")
       .update({ completed: false })
       .eq("visit_id", draft.id);
-    const delivery = await alertMember({
-      event: "visit_changes",
-      memberId: draft.member_id,
-      change: visitChangeCopy(draft, { ...draft, status: "unscheduled", scheduled_start: null, scheduled_end: null })!,
-      portal: { kind: "visit", target_type: "visit", target_id: draft.id },
-    });
+    const delivery = quiet
+      ? QUIET_DELIVERY
+      : await alertMember({
+          event: "visit_changes",
+          memberId: draft.member_id,
+          change: visitChangeCopy(draft, { ...draft, status: "unscheduled", scheduled_start: null, scheduled_end: null })!,
+          portal: { kind: "visit", target_type: "visit", target_id: draft.id },
+        });
     showToast(`Visit moved back to Needs scheduling. ${delivery}`);
     await load(draft.id);
   };
@@ -211,7 +217,9 @@ export default function VisitsAdmin({
     const delivery =
       draft.status === "completed"
         ? ""
-        : await alertMember({
+        : quiet
+          ? QUIET_DELIVERY
+          : await alertMember({
             event: "visit_changes",
             memberId: draft.member_id,
             change: visitRemovedCopy({ visitTitle: draft.title, start: draft.scheduled_start }),

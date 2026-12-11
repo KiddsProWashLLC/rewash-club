@@ -275,18 +275,20 @@
 .pe-terms h2 { margin: 0 0 6px; font: 600 12px var(--ds-font); letter-spacing: .06em; text-transform: uppercase; color: var(--ds-faint); }
 .pe-terms p { margin: 0; font: 400 13px/1.55 var(--ds-font); color: var(--ds-muted); }
 .pe-preview-note { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--ds-radius-sm); background: var(--ds-warn-bg); color: var(--ds-warn); font: 600 13px/1.4 var(--ds-font); }
-.sales-preview { width: min(980px, calc(100vw - 16px)); height: min(92vh, 1100px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.sales-preview .ds-modal-head { padding: 12px 16px; border-bottom: 1px solid var(--ds-line-soft); margin: 0; }
-.sales-preview iframe { flex: 1; width: 100%; border: 0; background: var(--ds-bg); }
-.sales-preview-sizes { display: flex; gap: 6px; margin-left: auto; margin-right: 8px; }
-.sales-preview-frame { flex: 1; display: flex; justify-content: center; background: #e9eef0; overflow: hidden; }
-.sales-preview-device { height: 100%; width: 100%; display: flex; }
-.sales-preview-device.is-phone { width: 390px; max-width: 100%; box-shadow: 0 0 0 1px var(--ds-line); }
-.sales-preview-device iframe { flex: 1; height: 100%; }
-.sales-preview .ds-modal-head { flex-wrap: wrap; gap: 8px; }
+/* Customer preview. ".ds-modal.sales-preview" so the base dialog styles,
+   which can load after this file, don't shrink it back to 480px. */
+.ds-modal.sales-preview { width: min(1100px, 100%); height: min(92vh, 1100px); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.ds-modal.sales-preview .sales-preview-head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 60px 12px 16px; border-bottom: 1px solid var(--ds-line-soft); margin: 0; }
+.ds-modal.sales-preview #sales-preview-title { margin: 0; font-size: 16px; flex: 1 1 auto; min-width: 0; }
+.ds-modal.sales-preview .sales-preview-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ds-modal.sales-preview .sales-preview-sizes { display: flex; gap: 4px; }
+.ds-modal.sales-preview .sales-preview-close { position: absolute; top: 8px; right: 8px; margin: 0; }
+.ds-modal.sales-preview .sales-preview-frame { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; background: #e9eef0; overflow: hidden; }
+.ds-modal.sales-preview .sales-preview-device { flex: none; overflow: hidden; background: var(--ds-bg); }
+.ds-modal.sales-preview .sales-preview-device.is-phone { margin-top: 12px; border-radius: 18px; box-shadow: 0 0 0 1px var(--ds-line), 0 8px 24px rgba(15, 30, 42, .12); }
+.ds-modal.sales-preview .sales-preview-device iframe { display: block; max-width: none; border: 0; background: var(--ds-bg); transform-origin: 0 0; }
 @media (max-width: 560px) {
-  .sales-preview #sales-preview-title { width: 100%; font-size: 15px; }
-  .sales-preview-sizes { margin-left: 0; }
+  .ds-modal.sales-preview #sales-preview-title { flex-basis: 100%; font-size: 15px; }
 }
 
 /* Deposit to book (estimate editor) */

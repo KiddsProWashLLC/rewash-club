@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 // Member page card: requests a member sent from the portal (change a visit
 // date, skip a visit, pause or cancel the plan). They also ring the bell
 // (event member_plan_request). Staff make the actual change as usual
@@ -30,7 +31,7 @@ const LABEL: Record<Req["kind"], string> = {
   pause: "Pause plan",
   cancel: "Cancel plan",
 };
-const day = (d: string) => new Date(d).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+const day = (d: string) => new Date(d).toLocaleDateString("en-US", { timeZone: companyTimeZone(), month: "short", day: "numeric" });
 
 export default function PlanRequestsAdmin({
   memberId,

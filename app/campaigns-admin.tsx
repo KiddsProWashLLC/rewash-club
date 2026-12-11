@@ -1,8 +1,10 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- function results and Supabase rows are untyped across this app */
 // Campaigns add-on: text blasts and email campaigns to the company's own
 // customers who said yes to deals. All sending and consent rules run in the
 // marketing-campaigns edge function; this screen writes, previews and asks.
+import { fetchAll } from "./fetch-all";
 import "./campaigns.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
@@ -838,12 +840,14 @@ function Audience({ organizationId, overview, showToast, reload }: { organizatio
     [busy, setBusy] = useState("");
   const load = async () => {
     const [{ data: members }, { data: prefs }] = await Promise.all([
-      db.from("members").select("id,first_name,last_name,phone,email").eq("organization_id", organizationId).order("first_name").limit(2000),
-      db
-        .from("customer_communication_preferences")
-        .select("member_id,sms_consent_status,marketing_sms_status,marketing_sms_source,marketing_email_status")
-        .eq("organization_id", organizationId)
-        .limit(5000),
+      fetchAll(() => db.from("members").select("id,first_name,last_name,phone,email").eq("organization_id", organizationId).order("first_name").order("id")),
+      fetchAll(() =>
+        db
+          .from("customer_communication_preferences")
+          .select("member_id,sms_consent_status,marketing_sms_status,marketing_sms_source,marketing_email_status")
+          .eq("organization_id", organizationId)
+          .order("member_id"),
+      ),
     ]);
     const byId = new Map((prefs || []).map((p: any) => [p.member_id, p]));
     setRows((members || []).map((m: any) => ({ ...m, pref: byId.get(m.id) || null })));
@@ -1062,7 +1066,7 @@ function Audience({ organizationId, overview, showToast, reload }: { organizatio
 
 function CampaignSettings({ overview, showToast, reload, onTurnOff }: { overview: Overview; showToast: (m: string) => void; reload: () => void; onTurnOff: () => void }) {
   const [address, setAddress] = useState(overview.settings?.business_address || overview.address || ""),
-    [zone, setZone] = useState(overview.settings?.time_zone || "America/New_York"),
+    [zone, setZone] = useState(overview.settings?.time_zone || companyTimeZone()),
     [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);

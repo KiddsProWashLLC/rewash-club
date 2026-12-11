@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { orgTwilio } from "./twilio-accounts.ts";
+import { crmLocked, LOCKED_MESSAGE } from "./crm-guard.ts";
 export const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -138,6 +139,10 @@ export const authenticateAdmin = async (req: Request, manage = false) => {
         },
         403,
       ),
+    };
+  if (await crmLocked(admin, organizationId, user))
+    return {
+      error: json({ ok: false, error: { code: "crm_locked", message: LOCKED_MESSAGE } }, 402),
     };
   return { admin, user, organizationId, role };
 };

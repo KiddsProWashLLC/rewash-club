@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone, zoneLabel } from "./company-time.mjs";
 import PortalDeals from "./portal-deals";
 import MemberAgreements from "./member-agreements";
 import DrawerBack from "./drawer-back";
@@ -18,6 +19,7 @@ import { Stat, StatusPill } from "./theme/ui";
 import type { Session } from "@supabase/supabase-js";
 import { primaryFirst } from "./primary-home";
 import { supabase as db } from "./supabase";
+import { callFunction } from "./payments";
 import { currentMembership, visitOrderQuarters } from "./plan-helpers";
 import { usePortalCheckIn } from "./portal-usage";
 import {
@@ -60,7 +62,7 @@ const fmt = (d?: string | null, options?: Intl.DateTimeFormatOptions) =>
       )
     : "Not scheduled";
 const careDay = (value: string | Date) =>
-  new Date(value).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  new Date(value).toLocaleDateString("en-CA", { timeZone: companyTimeZone() });
 const visitStatus = (visit: any) =>
   visit?.scheduled_start &&
   careDay(visit.scheduled_start) < careDay(new Date()) &&
@@ -77,7 +79,7 @@ const visitStatus = (visit: any) =>
 const greeting = () => {
   const hour = Number(
     new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
+      timeZone: companyTimeZone(),
       hour: "numeric",
       hourCycle: "h23",
     }).format(new Date()),
@@ -191,11 +193,11 @@ export default function LiveMemberPortal({
           .select("*")
           .eq("member_id", member.id)
           .order("created_at", { ascending: false }),
-        db
-          .from("home_health_items")
-          .select("*")
-          .eq("property_id", property?.id || "")
-          .order("sort_order"),
+        // No property yet (e.g. imported): skip it rather than send an empty
+        // id, which fails and blanks the whole portal.
+        property?.id
+          ? db.from("home_health_items").select("*").eq("property_id", property.id).order("sort_order")
+          : Promise.resolve({ data: [] as any[], error: null }),
         db
           .from("organization_templates")
           .select("rewards")
@@ -454,7 +456,7 @@ export default function LiveMemberPortal({
     completed = realVisits.filter((v) => v.status === "completed").length,
     unread = notifications.filter((n) => !n.read_at).length,
     openTouches = realTouches.filter(
-      (t) => !["completed", "declined"].includes(t.status),
+      (t) => !["completed", "declined", "cancelled", "paid_service_recommended"].includes(t.status),
     ).length;
   if (loading) return <Loading brand={brand} />;
   const pageLabel = NAV.find(([p]) => p === page)?.[1] || page;
@@ -645,6 +647,7 @@ export default function LiveMemberPortal({
               kind={request.kind}
               visit={request.visit}
               upcoming={upcoming || null}
+              memberId={member.id}
               close={() => setRequest(null)}
               show={show}
               onSent={() => setRequestBump((n) => n + 1)}
@@ -850,7 +853,8 @@ function Dashboard({
           <div className="ds-card-head"><h2>This year&apos;s visits</h2><span className="ds-card-meta">Year {displayedYear}</span><div className="ds-card-actions"><button className="ds-link" onClick={() => go("Visits")}>All visits <Icon name="chevron" size={14} /></button></div></div>
           <div className="mp-quarters">
             {Array.from({ length: planVisits }, (_, i) => i + 1).map((q) => {
-              const v = visits.find((x: any) => (x.service_year || 1) === displayedYear && x.quarter === q);
+              // A customer with two plans: this grid follows the plan shown on Home.
+              const v = visits.find((x: any) => (x.service_year || 1) === displayedYear && x.quarter === q && (!x.agreement_id || !agreement?.id || x.agreement_id === agreement.id));
               const st = v ? visitStatus(v) : "";
               return (
                 <button key={q} className={`mp-quarter ${st === "completed" ? "done" : ""} ${v && v.id === upcoming?.id ? "next" : ""}`} onClick={() => (v ? openVisit(v) : go("Visits"))}>
@@ -1039,6 +1043,7 @@ function MemberPhoto({ photo }: any) {
   );
 }
 function TouchUps({ member, requests, reload, show }: any) {
+  const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false),
     [form, setForm] = useState({
       issue_type: "Green algae",
@@ -1048,7 +1053,7 @@ function TouchUps({ member, requests, reload, show }: any) {
     });
   const nowParts = Object.fromEntries(
       new Intl.DateTimeFormat("en-US", {
-        timeZone: "America/New_York",
+        timeZone: companyTimeZone(),
         year: "numeric",
         month: "2-digit",
       })
@@ -1076,9 +1081,12 @@ function TouchUps({ member, requests, reload, show }: any) {
       return show("Your included touch-up for this month is already in use.");
     const property = member.properties?.[0];
     if (!property) return show("Property record missing.");
+    if (busy) return;
+    setBusy(true);
     const { error } = await db
       .from("touchup_requests")
       .insert({ ...form, member_id: member.id, property_id: property.id });
+    setBusy(false);
     if (error)
       return show(
         error.code === "23505"
@@ -1132,7 +1140,7 @@ function TouchUps({ member, requests, reload, show }: any) {
             </div>
             <div className="ds-form-actions">
               <button type="button" className="ds-btn ds-btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
-              <button className="ds-btn ds-btn-primary">Send request</button>
+              <button className="ds-btn ds-btn-primary" disabled={busy}>{busy ? "Sending…" : "Send request"}</button>
             </div>
           </form>
         </section>
@@ -1149,8 +1157,8 @@ function TouchUps({ member, requests, reload, show }: any) {
                   {r.description && <small>{r.description}</small>}
                   {r.scheduled_start && !["completed", "declined", "cancelled"].includes(r.status) && (
                     <small className="mp-update">
-                      Scheduled {new Date(r.scheduled_start).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                      {r.scheduled_end ? ` to ${new Date(r.scheduled_end).toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}` : ""} ET
+                      Scheduled {new Date(r.scheduled_start).toLocaleString("en-US", { timeZone: companyTimeZone(), weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      {r.scheduled_end ? ` to ${new Date(r.scheduled_end).toLocaleString("en-US", { timeZone: companyTimeZone(), hour: "numeric", minute: "2-digit" })}` : ""} {zoneLabel()}
                     </small>
                   )}
                   {r.member_note && <small className="mp-update">Update from your team: {r.member_note}</small>}
@@ -1228,7 +1236,7 @@ function Home({ member, visits, touches, go }: any) {
             <div className="mp-property"><span className="ds-icon-tile"><Icon name="home" size={18} /></span><span className="ds-item-body"><b>{p?.address_line1 || "Property not added yet"}</b><small>{p ? `${p.city}, ${p.state} ${p.postal_code}` : "Contact your service team to add it."}</small></span></div>
             <dl className="ds-kv" style={{ marginTop: 16 }}>
               <div><dt>Plan</dt><dd>{m?.plan_name || "Service plan"}</dd></div>
-              <div><dt>Member since</dt><dd>{m?.started_on ? fmt(m.started_on, { month: "long", year: "numeric" }) : "—"}</dd></div>
+              <div><dt>Member since</dt><dd>{m?.started_on ? fmt(String(m.started_on).length === 10 ? `${m.started_on}T12:00:00` : m.started_on, { month: "long", year: "numeric" }) : "—"}</dd></div>
               <div><dt>Size</dt><dd>{p?.square_feet ? p.square_feet.toLocaleString() + " sq ft" : "Not recorded"}</dd></div>
               <div><dt>Access notes</dt><dd>{p?.access_notes || "None"}</dd></div>
             </dl>
@@ -1471,17 +1479,17 @@ function Notices({ items, close, reload }: any) {
   );
 }
 function MemberInbox({ member, items, reload, show }: any) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(""),
+    [sending, setSending] = useState(false);
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!text.trim()) return;
-    const { data, error } = await db.functions.invoke("member-send-message", {
-      body: { body: text.trim() },
-    });
-    if (error || data?.error)
-      return show(
-        data?.error || error?.message || "Message could not be sent.",
-      );
+    if (!text.trim() || sending) return;
+    setSending(true);
+    // callFunction reads the real reason (e.g. "Add a valid mobile number…")
+    // instead of "Edge Function returned a non-2xx status code".
+    const { error } = await callFunction("member-send-message", { body: text.trim(), member_id: member.id });
+    setSending(false);
+    if (error) return show(error || "Message could not be sent.");
     setText("");
     show("Message sent to your service team.");
     void reload();
@@ -1504,24 +1512,24 @@ function MemberInbox({ member, items, reload, show }: any) {
         </div>
         <form className="ds-composer ds-composer-sms" onSubmit={send}>
           <textarea aria-label="Message your service team" rows={2} maxLength={1600} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a message…" />
-          <div className="ds-composer-foot"><span className="ds-note">{text.length}/1600</span><button className="ds-btn ds-btn-primary" disabled={!text.trim()}>Send</button></div>
+          <div className="ds-composer-foot"><span className="ds-note">{text.length}/1600</span><button className="ds-btn ds-btn-primary" disabled={!text.trim() || sending}>{sending ? "Sending…" : "Send"}</button></div>
         </form>
       </section>
     </div>
   );
 }
 function Messages({ member, session, items, close, reload, show }: any) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(""),
+    [sending, setSending] = useState(false);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) return;
-    const { data, error } = await db.functions.invoke("member-send-message", {
-      body: { body: text.trim() },
-    });
-    if (error || data?.error)
-      return show(
-        data?.error || error?.message || "Message could not be sent.",
-      );
+    if (!text.trim() || sending) return;
+    setSending(true);
+    // callFunction reads the real reason (e.g. "Add a valid mobile number…")
+    // instead of "Edge Function returned a non-2xx status code".
+    const { error } = await callFunction("member-send-message", { body: text.trim(), member_id: member.id });
+    setSending(false);
+    if (error) return show(error || "Message could not be sent.");
     setText("");
     show("Message sent.");
     void reload();
@@ -1545,8 +1553,8 @@ function Messages({ member, session, items, close, reload, show }: any) {
           )}
         </div>
         <form className="ds-composer" onSubmit={send}>
-          <textarea aria-label="Message to the service team" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a message…" />
-          <button className="ds-btn ds-btn-primary" disabled={!text.trim()}>Send</button>
+          <textarea aria-label="Message to the service team" rows={2} maxLength={1600} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a message…" />
+          <button className="ds-btn ds-btn-primary" disabled={!text.trim() || sending}>{sending ? "Sending…" : "Send"}</button>
         </form>
       </aside>
     </div>

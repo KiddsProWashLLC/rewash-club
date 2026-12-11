@@ -52,6 +52,21 @@ const generated = (company: string, slug: string) => ({
   ],
   optIn: `Customers opt in while completing a ${company} service agreement online or by using the public SMS opt-in form. The customer enters their mobile number and checks a separate, optional, unchecked box agreeing to receive service-related SMS messages from ${company}. Consent is not a condition of purchase. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Public SMS opt-in form: https://rewashclub.com/legal/${slug}/sms-opt-in. Privacy Policy: https://rewashclub.com/legal/${slug}/privacy. Terms and Conditions: https://rewashclub.com/legal/${slug}/sms-terms.`,
 });
+// Columns only the server writes (see supabase/functions/messaging-admin).
+const SERVER_OWNED = [
+  "status",
+  "outbound_enabled",
+  "inbound_enabled",
+  "messaging_service_sid",
+  "provider_campaign_sid",
+  "provider_last_error",
+  "replaced_campaign_sid",
+  "replaced_messaging_service_sid",
+  "marketing_included",
+  "marketing_switched_at",
+  "created_at",
+];
+
 export default function CommunicationsSettings({
   organizationId,
   companyName,
@@ -168,11 +183,16 @@ export default function CommunicationsSettings({
     }));
   const save = async (next = step) => {
     setSaving(true);
+    // Only the answers typed on this screen. The number, carrier review and
+    // on/off columns are written by the server (buying a number, approval);
+    // sending the copy loaded with the page would wipe them.
+    const profile: Record<string, unknown> = { ...form };
+    for (const key of SERVER_OWNED) delete profile[key];
     const payload = {
-        ...form,
+        ...profile,
         organization_id: organizationId,
         onboarding_step: next,
-        status: form.status === "not_configured" ? "draft" : form.status,
+        ...(!form.status || form.status === "not_configured" ? { status: "draft" } : {}),
         updated_at: new Date().toISOString(),
       },
       { error } = await supabase
@@ -183,7 +203,7 @@ export default function CommunicationsSettings({
       showToast(`Communications setup could not be saved: ${error.message}`);
       return false;
     }
-    setForm(payload);
+    setForm((f: any) => ({ ...f, ...payload }));
     showToast("Communications setup saved.");
     return true;
   };

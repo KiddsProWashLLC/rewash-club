@@ -10,6 +10,10 @@ type Entry = { id: number; label: string; overlay: boolean; close: () => void; p
 let nextId = 1;
 let skipPops = 0;
 let stack: Entry[] = [];
+// History entries of pages that closed while another entry was on top of
+// them (so their entry couldn't be taken back). Landing on one is skipped,
+// otherwise that back step would do nothing.
+const dead = new Set<number>();
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
 
@@ -49,6 +53,12 @@ function install() {
     "popstate",
     (event) => {
       if (handleSubpagePop()) event.stopImmediatePropagation();
+      const landed = window.history.state?.rwSub;
+      if (landed && dead.has(landed) && !stack.some((e) => e.id === landed)) {
+        dead.delete(landed);
+        skipPops += 1;
+        setTimeout(() => window.history.back(), 0);
+      }
     },
     true,
   );
@@ -107,7 +117,7 @@ export function useSubpage(label: string, close: () => void, { overlay = false, 
         if (!mine.popped && window.history.state?.rwSub === mine.id) {
           skipPops += 1;
           window.history.back();
-        }
+        } else if (!mine.popped) dead.add(mine.id);
       }, 0);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -10,7 +10,7 @@ export const REMINDER_DAY_OPTIONS: number[];
 export const DEFAULT_REMINDER_DAYS: number[];
 export const DEFAULT_REMINDER_HOUR: number;
 export function reminderDayLabel(days: number): string;
-export function hourLabel(hour: number): string;
+export function hourLabel(hour: number, zone?: string): string;
 export type CustomerSettings = {
   channels: Record<string, { sms: boolean; email: boolean }>;
   reminderDays: number[];

@@ -1,6 +1,9 @@
 "use client";
+import { companyTimeZone } from "./company-time.mjs";
 // Settings > Payments: connect the company's Stripe account and see money coming in.
 import "./payments.css";
+import { fetchAll } from "./fetch-all";
+import { careInputToIso } from "./local-date-time-input";
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
@@ -27,13 +30,17 @@ export default function PaymentSettings({ organizationId, showToast }: { organiz
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [payments, setPayments] = useState<any[]>([]),
+    [monthPaid, setMonthPaid] = useState<number | null>(null),
     [billing, setBilling] = useState<any[]>([]),
     [unbilled, setUnbilled] = useState<any[]>([]);
 
   useEffect(() => {
     if (!organizationId) return;
     void (async () => {
-      const [state, pay, bill, signed] = await Promise.all([
+      // Month start in Eastern time. The total reads every paid payment of
+      // the month, not just the 40 shown in the list.
+      const monthStartIso = careInputToIso(`${new Date().toLocaleDateString("en-CA", { timeZone: companyTimeZone() }).slice(0, 7)}-01T00:00`);
+      const [state, pay, bill, signed, month] = await Promise.all([
         connectCall<ConnectState>({ action: "status", organization_id: organizationId }),
         db
           .from("payments")
@@ -52,7 +59,17 @@ export default function PaymentSettings({ organizationId, showToast }: { organiz
           .eq("members.organization_id", organizationId)
           .order("accepted_at", { ascending: false })
           .limit(200),
+        fetchAll(() =>
+          db
+            .from("payments")
+            .select("id,amount")
+            .eq("organization_id", organizationId)
+            .eq("status", "paid")
+            .gte("paid_at", monthStartIso)
+            .order("id"),
+        ),
       ]);
+      setMonthPaid(month.error ? null : month.data.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0));
       if (state.error) setError(state.error);
       else setConnect(state.data!);
       setPayments(pay.data || []);
@@ -81,9 +98,11 @@ export default function PaymentSettings({ organizationId, showToast }: { organiz
   const account = connect?.account,
     ready = Boolean(account?.charges_enabled),
     monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime(),
-    collected = payments
-      .filter((p) => p.status === "paid" && new Date(p.paid_at || p.created_at).getTime() >= monthStart)
-      .reduce((sum, p) => sum + Number(p.amount || 0), 0),
+    collected =
+      monthPaid ??
+      payments
+        .filter((p) => p.status === "paid" && new Date(p.paid_at || p.created_at).getTime() >= monthStart)
+        .reduce((sum, p) => sum + Number(p.amount || 0), 0),
     active = billing.filter((b) => b.status === "active"),
     pastDue = billing.filter((b) => b.status === "past_due"),
     mrr = [...active, ...pastDue].reduce(

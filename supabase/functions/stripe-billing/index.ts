@@ -19,6 +19,7 @@
 //                      price (owners/admins)
 //   undo_setup_paid -> removes that record while no card is on file yet
 //   retry           -> charges a failed plan payment again now (owners/admins)
+import { orgTimeZone } from "../_shared/time-zone.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { billingPlan } from "../_shared/billing-schedule.mjs";
@@ -94,7 +95,8 @@ Deno.serve(async (req) => {
     const account = stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
     const enabled = Boolean(account?.charges_enabled);
     const setupPaid = await setupAlreadyPaid(admin, agreement.id);
-    const plan = billingPlan(agreement, today(), { setupPaid });
+    const zone = await orgTimeZone(admin, org.id);
+    const plan = billingPlan(agreement, today(zone), { setupPaid });
     const loadBilling = async () => {
       const { data } = await admin
         .from("agreement_billing")
@@ -199,7 +201,7 @@ Deno.serve(async (req) => {
       if (setupPaid) return fail("The first payment is already recorded as paid.", 409);
       if (started) return fail("Billing has already started for this plan.", 409);
       const method = ["cash", "check", "other"].includes(String(body.method)) ? String(body.method) : "other";
-      const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(body.paid_on || "")) ? String(body.paid_on) : today();
+      const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(body.paid_on || "")) ? String(body.paid_on) : today(zone);
       const note = String(body.note || "").trim().slice(0, 200);
       const methodLabel = method === "cash" ? "cash" : method === "check" ? "check" : "outside the app";
       const { error } = await admin.from("payments").insert({
@@ -235,14 +237,22 @@ Deno.serve(async (req) => {
         return fail("Only the company owner or an admin can retry payments.", 403);
       const { data: billing } = await admin
         .from("agreement_billing")
-        .select("status,stripe_account_id,stripe_subscription_id")
+        .select("status,stripe_account_id,stripe_subscription_id,stripe_customer_id")
         .eq("agreement_id", agreement.id)
         .maybeSingle();
-      if (!billing?.stripe_subscription_id) return fail("This plan has no card billing to retry.", 409);
+      if (!billing?.stripe_customer_id) return fail("This plan has no card billing to retry.", 409);
       const stripe = stripeClient();
       const opts = { stripeAccount: billing.stripe_account_id };
-      const open: any = await stripe.invoices.list({ subscription: billing.stripe_subscription_id, status: "open", limit: 5 }, opts);
-      const invoice = open.data?.[0];
+      // The declined charge may be the first payment, which isn't on the
+      // subscription (and plans with only a first payment have none).
+      const open: any = await stripe.invoices.list({ customer: billing.stripe_customer_id, status: "open", limit: 20 }, opts);
+      const invoice = (open.data || []).find(
+        (inv: any) =>
+          inv.metadata?.agreement_id === agreement.id ||
+          inv.parent?.subscription_details?.metadata?.agreement_id === agreement.id ||
+          (billing.stripe_subscription_id &&
+            (inv.parent?.subscription_details?.subscription === billing.stripe_subscription_id || inv.subscription === billing.stripe_subscription_id)),
+      );
       if (!invoice) return fail("There's no unpaid payment to retry. It may have already gone through.", 409);
       try {
         const paid: any = await stripe.invoices.pay(invoice.id, {}, opts);

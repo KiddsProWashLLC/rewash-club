@@ -1,4 +1,5 @@
 "use client";
+import { companyTimeZone, setCompanyTimeZone } from "../company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- function results are untyped */
 // The customer's private estimate (/estimate?token=…). They compare the
 // options, tick any add-ons, and approve one. Picking the service plan sends
@@ -46,7 +47,8 @@ const longDay = (iso?: string | null) =>
         { month: "long", day: "numeric", year: "numeric" },
       )
     : "";
-const today = () => new Date().toLocaleDateString("en-CA");
+// The company's day (Eastern), the same day the server checks "Good until" against.
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: companyTimeZone() });
 const qtyText = (i: any) => {
   const unit = i.unit || "flat";
   if (unit === "flat") return "";
@@ -98,7 +100,10 @@ export default function PublicEstimate() {
       if (error) setError(error);
       else {
         setData(data);
-        if (data.organization) applyBrandColors(data.organization);
+        if (data.organization) {
+        setCompanyTimeZone(data.organization.time_zone);
+        applyBrandColors(data.organization);
+      }
         setName(
           `${data.customer.first_name || ""} ${data.customer.last_name || ""}`.trim(),
         );

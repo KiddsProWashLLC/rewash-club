@@ -89,17 +89,22 @@ export default function TemplateSettings({
     }
     // Members on one of the company's other plans (Plans screen) follow that
     // plan, not this template. Before the plans update is run there are none.
-    const { data: onOtherPlan } = await db.from("service_agreements").select("member_id").not("service_plan_id", "is", null).in("status", ["draft", "sent", "viewed", "accepted"]);
-    const skip = new Set((onOtherPlan || []).map((row: { member_id: string }) => row.member_id));
+    const { data: openAgreements } = await db.from("service_agreements").select("id,member_id,service_plan_id").in("status", ["draft", "sent", "viewed", "accepted"]);
+    // A customer can have the default plan and a saved plan: only the saved
+    // plan's visits are left alone.
+    const savedPlanAgreements = new Set((openAgreements || []).filter((row: any) => row.service_plan_id).map((row: any) => row.id));
+    const onDefault = new Set((openAgreements || []).filter((row: any) => !row.service_plan_id).map((row: any) => row.member_id));
+    const skip = new Set((openAgreements || []).filter((row: any) => row.service_plan_id && !onDefault.has(row.member_id)).map((row: any) => row.member_id));
     const memberIds = (memberRows || []).map((member: any) => member.id).filter((id: string) => !skip.has(id));
     const problems: string[] = [];
     for (const ids of chunk(memberIds)) {
       // Only unsent drafts follow the template. Sent or accepted agreements keep the terms the customer saw.
       const { error: agreementError } = await db.from("service_agreements").update({terms:cleanForm.agreement_terms,included_benefits:cleanForm.included_benefits,updated_at:new Date().toISOString()}).in("member_id",ids).eq("status","draft");
       if (agreementError) problems.push(`draft agreements: ${agreementError.message}`);
-      const { data: visitRows, error: visitError } = await db.from("visits").select("id,quarter,status,title,visit_services!visit_services_visit_id_fkey(id)").in("member_id", ids);
+      const { data: visitRows, error: visitError } = await db.from("visits").select("id,agreement_id,quarter,calendar_quarter,status,title,visit_services!visit_services_visit_id_fkey(id)").in("member_id", ids);
       if (visitError) { problems.push(`visits: ${visitError.message}`); continue; }
       for (const visit of visitRows || []) {
+        if (visit.agreement_id && savedPlanAgreements.has(visit.agreement_id)) continue;
         if (!templateMayRename(visit)) continue;
         const title = form.visit_titles?.[visit.quarter - 1] || `Visit ${visit.quarter}`;
         if (visit.title !== title) {
@@ -107,7 +112,9 @@ export default function TemplateSettings({
           if (titleError) problems.push(`visit title: ${titleError.message}`);
         }
         // Never replace an existing checklist: it may hold priced add-ons, moved services or field checkmarks.
-        const services = form.visit_services?.[String(visit.quarter)] || [];
+        // Plans follow calendar quarters: visit N's services are those of the
+        // quarter it falls in (same rule the database uses), not column N.
+        const services = form.visit_services?.[String(visit.calendar_quarter ?? visit.quarter)] || [];
         if (services.length && templateMayFillServices(visit, (visit.visit_services || []).length)) {
           const { error: serviceError } = await db.from("visit_services").insert(services.map((service_name: string, sort_order: number) => ({ visit_id: visit.id, service_name, sort_order, completed: false })));
           if (serviceError) problems.push(`visit services: ${serviceError.message}`);

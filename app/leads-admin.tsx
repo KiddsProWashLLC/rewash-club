@@ -285,7 +285,7 @@ const formFrom = (l: any) => ({
 
 function LeadDrawer({ lead, organizationId, features, customers, reloadCustomers, showToast, navigate, onClose, onSaved }: any) {
   const [form, setForm] = useState(() => formFrom(lead));
-  const [startForm] = useState(() => JSON.stringify(formFrom(lead)));
+  const [startForm, setStartForm] = useState(() => JSON.stringify(formFrom(lead)));
   const [busy, setBusy] = useState(""),
     [lostAsk, setLostAsk] = useState(false),
     [lostReason, setLostReason] = useState(lead?.lost_reason || ""),
@@ -343,6 +343,7 @@ function LeadDrawer({ lead, organizationId, features, customers, reloadCustomers
       showToast(missingLeads(error?.message) ? `Leads need a database update: run ${LEADS_SQL}.` : `The lead could not be saved: ${error?.message || "unknown error"}`);
       return null;
     }
+    setStartForm(JSON.stringify(form));
     if (!quiet) {
       showToast(lead ? "Lead saved." : "Lead added.");
       await onSaved(String(data.id));

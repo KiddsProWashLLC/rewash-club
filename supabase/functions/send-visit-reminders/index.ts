@@ -1,7 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { sendTransactionalSms } from "../_shared/messaging.ts";
-import { customerSettings, easternHour } from "../_shared/customer-notifications.mjs";
+import { customerSettings } from "../_shared/customer-notifications.mjs";
+import { dateKeyIn, hourIn, orgTimeZone, zoneLabel } from "../_shared/time-zone.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -18,18 +19,14 @@ const escape = (value: unknown) =>
       "'": "&#039;",
     })[character]!,
   );
-const etDateKey = (value: string | Date) =>
-  new Date(value).toLocaleDateString("en-CA", {
-    timeZone: "America/New_York",
-  });
 const dayDifference = (from: string, to: string) =>
   Math.round(
     (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
       86400000,
   );
-const formatVisit = (value: string) =>
+const formatVisit = (value: string, zone: string) =>
   new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
+    timeZone: zone,
     weekday: "long",
     month: "long",
     day: "numeric",
@@ -68,18 +65,26 @@ Deno.serve(async (req) => {
     if (!secretRow?.secret || suppliedSecret !== secretRow.secret)
       return json({ error: "Unauthorized." }, 401);
 
-    const today = etDateKey(new Date());
     const upperBound = new Date(Date.now() + 61 * 86400000).toISOString();
-    const { data: visits, error: visitError } = await admin
-      .from("visits")
-      .select(
-        "id,title,quarter,scheduled_start,member_id,members!inner(id,organization_id,first_name,last_name,email,phone,notification_email,organizations!inner(name,slug,program_name,logo_url,primary_color,support_email)),properties(address_line1)",
-      )
-      .in("status", ["scheduled", "confirmed"])
-      .not("scheduled_start", "is", null)
-      .gte("scheduled_start", new Date().toISOString())
-      .lte("scheduled_start", upperBound);
-    if (visitError) return json({ error: visitError.message }, 500);
+    // Read page by page: one request returns at most 1,000 visits.
+    const visits: any[] = [];
+    for (let from = 0; from < 50000; from += 1000) {
+      const { data: page, error: visitError } = await admin
+        .from("visits")
+        .select(
+          "id,title,quarter,scheduled_start,member_id,members!inner(id,organization_id,first_name,last_name,email,phone,notification_email,organizations!inner(name,slug,program_name,logo_url,primary_color,support_email)),properties(address_line1)",
+        )
+        .in("status", ["scheduled", "confirmed"])
+        .not("scheduled_start", "is", null)
+        .gte("scheduled_start", new Date().toISOString())
+        .lte("scheduled_start", upperBound)
+        .order("scheduled_start")
+        .order("id")
+        .range(from, from + 999);
+      if (visitError) return json({ error: visitError.message }, 500);
+      visits.push(...(page || []));
+      if (!page || page.length < 1000) break;
+    }
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
     const configuredFrom =
@@ -104,11 +109,14 @@ Deno.serve(async (req) => {
       }
       return settingsByOrg.get(organizationId)!;
     };
-    const hourNow = easternHour();
 
     for (const visit of visits || []) {
-      const days = dayDifference(today, etDateKey(visit.scheduled_start));
       const member: any = visit.members;
+      // Days, dates and the send hour are in the company's time zone.
+      const zone = await orgTimeZone(admin, member.organization_id);
+      const zoneName = zoneLabel(zone, new Date(visit.scheduled_start));
+      const hourNow = hourIn(zone);
+      const days = dayDifference(dateKeyIn(zone), dateKeyIn(zone, visit.scheduled_start));
       const organization: any = member.organizations;
       const settings = await settingsFor(member.organization_id);
       if (!settings.reminderDays.includes(days)) continue;
@@ -121,7 +129,36 @@ Deno.serve(async (req) => {
         .eq("visit_id", visit.id)
         .eq("reminder_days", days)
         .maybeSingle();
-      if (existing && ["sent", "skipped"].includes(existing.status)) continue;
+      const visitDay = dateKeyIn(zone, visit.scheduled_start);
+      // A reminder sent for an earlier date doesn't count once the visit is
+      // moved: the member gets a fresh reminder for the new date.
+      const forOldDate = Boolean(existing?.scheduled_for && existing.scheduled_for !== visitDay);
+      if (existing && !forOldDate && ["sent", "skipped"].includes(existing.status)) continue;
+      if (existing && forOldDate) {
+        const { data: reset, error: resetError } = await admin
+          .from("visit_reminder_deliveries")
+          .update({
+            scheduled_for: visitDay,
+            status: "processing",
+            notification_id: null,
+            email_id: null,
+            error: null,
+            sent_at: null,
+            sms_status: null,
+            sms_error: null,
+            email_status: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", existing.id)
+          // Two runs at once: only one resets it.
+          .eq("scheduled_for", existing.scheduled_for)
+          .select("*")
+          .maybeSingle();
+        if (resetError || !reset) continue;
+        existing.status = reset.status;
+        existing.notification_id = null;
+        existing.sms_status = null;
+      }
 
       let delivery = existing;
       if (!delivery) {
@@ -139,20 +176,21 @@ Deno.serve(async (req) => {
             .single();
         let { data: created, error: reserveError } = await reserve({
           organization_id: member.organization_id,
+          scheduled_for: visitDay,
         });
-        // Before the organization_id column exists, reserve without it.
+        // Before the newer columns exist, reserve without them.
         if (reserveError && reserveError.code !== "23505")
           ({ data: created, error: reserveError } = await reserve({}));
         if (reserveError) continue;
         delivery = created;
-      } else {
+      } else if (!forOldDate) {
         await admin
           .from("visit_reminder_deliveries")
           .update({ status: "processing", error: null, updated_at: new Date().toISOString() })
           .eq("id", delivery.id);
       }
 
-      const visitDate = formatVisit(visit.scheduled_start);
+      const visitDate = formatVisit(visit.scheduled_start, zone);
       const timing =
         days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
       let notificationId = delivery.notification_id;
@@ -162,7 +200,7 @@ Deno.serve(async (req) => {
           .insert({
             member_id: member.id,
             title: `${organization.program_name} visit ${timing}`,
-            body: `${visit.title} is scheduled for ${visitDate} ET.`,
+            body: `${visit.title} is scheduled for ${visitDate} ${zoneName}.`,
             kind: "visit_reminder",
             target_type: "visit",
             target_id: visit.id,
@@ -189,7 +227,7 @@ Deno.serve(async (req) => {
       // The job runs hourly; a retry after an email failure must not text again.
       if (delivery.sms_status === "sent") sms = { sent: true, reason: "already_sent" };
       else if (settings.reminderSms) try {
-        sms = await sendTransactionalSms(admin, member.organization_id, member, `${organization.name}: Hi ${member.first_name}, your ${visit.title} visit is ${timing} on ${visitDate} ET. View details: ${portalUrl} Reply STOP to opt out.`, `visit_reminder:${visit.id}:${days}`);
+        sms = await sendTransactionalSms(admin, member.organization_id, member, `${organization.name}: Hi ${member.first_name}, your ${visit.title} visit is ${timing} on ${visitDate} ${zoneName}. View details: ${portalUrl} Reply STOP to opt out.`, `visit_reminder:${visit.id}:${days}:${visitDay}`);
       } catch (smsError) {
         sms = { sent: false, error: smsError instanceof Error ? smsError.message : "SMS failed." };
       }

@@ -30,6 +30,8 @@ export const ADMIN_EVENTS: { key: string; label: string; hint: string }[] = [
   { key: "payment_failed", label: "Payment failed", hint: "A charge is declined. Stripe retries the card." },
   { key: "payment_refunded", label: "Payment refunded", hint: "A charge is refunded in Stripe." },
   { key: "billing_canceled", label: "Billing stopped", hint: "A plan's Stripe billing is canceled." },
+  { key: "crm_trial_ending", label: "ReWash Club trial ending", hint: "Your ReWash Club free trial ends in 3 days." },
+  { key: "crm_payment_failed", label: "ReWash Club payment failed", hint: "Your ReWash Club subscription payment didn't go through." },
 ];
 
 // Owners and admins get every alert by email and text until they change it.
