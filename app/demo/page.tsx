@@ -23,7 +23,7 @@ export default function DemoPage() {
     last = index === pages.length - 1;
   const go = (next: number) => setIndex((next + pages.length) % pages.length);
   return (
-    <main className="mk demo">
+    <main className="mk demo rw-platform">
       <header className="mk-nav">
         <div className="mk-wrap mk-nav-row">
           <a className="mk-logo" href="/" aria-label="ReWash Club home">

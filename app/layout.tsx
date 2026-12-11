@@ -11,6 +11,7 @@ import "./onboarding-guide.css";
 import "./template-settings.css";
 import "./admin-consistency-fixes.css";
 import "./theme/native-app.css";
+import "./theme/rewash-brand.css";
 import NativeAppBridge from "./native-app-bridge";
 
 export const metadata: Metadata = {
