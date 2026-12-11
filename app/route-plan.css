@@ -1,0 +1,24 @@
+/* Route order tools on Today and My day (route-plan.tsx). */
+.app-shell .route-picker { display: flex; flex-wrap: wrap; margin: 10px 14px 0; max-width: calc(100% - 28px); }
+.app-shell .route-picker button { flex: 0 1 auto; }
+.app-shell .route-picker small { margin-left: 4px; font: 600 11px var(--ds-font); color: var(--ds-faint); }
+.app-shell .route-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 14px; border-bottom: 1px solid var(--ds-line-soft); background: var(--ds-surface-2); }
+.app-shell .route-tools-hint { flex: 1 1 140px; min-width: 0; font: 500 12.5px/1.35 var(--ds-font); color: var(--ds-muted); }
+.app-shell .route-tools-pick { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--ds-line-soft); }
+.app-shell .route-tools-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.app-shell .route-tools-actions .ds-btn { white-space: nowrap; }
+.app-shell .route-tools-note { flex-basis: 100%; margin: 0; font: 400 12.5px/1.4 var(--ds-font); color: var(--ds-ink-2); overflow-wrap: anywhere; }
+.app-shell .route-legs { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.app-shell .route-legs small { flex-basis: 100%; font: 400 12px/1.35 var(--ds-font); color: var(--ds-muted); }
+.app-shell .route-tools.is-reordering { background: var(--brand-50); }
+.app-shell .route-row { display: flex; align-items: center; min-width: 0; }
+.app-shell .route-row > .ds-route-pick { flex: 1 1 auto; min-width: 0; }
+.app-shell .route-row .ds-item-body { min-width: 0; }
+.app-shell .route-row.is-reordering .ds-pill { display: none; }
+.app-shell .route-move { flex: none; display: flex; gap: 4px; padding-right: 10px; }
+.app-shell .route-move .ds-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+@media (max-width: 600px) {
+  .app-shell .route-tools-actions { width: 100%; }
+  .app-shell .route-tools-actions .ds-btn { flex: 1 1 auto; justify-content: center; }
+}
+.app-shell .route-row.is-reordering:has(.ds-route-pick.active) { background: var(--brand-50); }

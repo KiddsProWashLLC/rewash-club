@@ -13,6 +13,7 @@ import CustomersAdmin from "../customers-admin";
 import InvoicesAdmin from "../invoices-admin";
 import UpcomingPayments from "../upcoming-payments";
 import CampaignsAdmin from "../campaigns-admin";
+import LeadsAdmin from "../leads-admin";
 import VisitsAdmin from "../visits-admin";
 import PlansAdmin from "../plans-admin";
 import OperationsAdmin from "../operations-admin";
@@ -642,6 +643,8 @@ export default function AdminPage() {
       <JobsAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
     ) : section === "Invoices" ? (
       <InvoicesAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
+    ) : section === "Leads" ? (
+      <LeadsAdmin organizationId={brand.id} portalSlug={brand.slug} companyName={brand.name} features={features} showToast={showToast} navigate={go} />
     ) : section === "Campaigns" ? (
       <CampaignsAdmin organizationId={brand.id} companyName={brand.name} showToast={showToast} navigate={go} />
     ) : section === "Upcoming Payments" ? (

@@ -526,10 +526,16 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
               <dt>Total</dt>
               <dd>{formatMoney(totals.total)}</dd>
             </div>
-            {Number(initial.amount_paid) > 0 && (
+            {Number(initial.deposit_applied) > 0 && (
+              <div>
+                <dt>Deposit paid</dt>
+                <dd>{money(initial.deposit_applied)}</dd>
+              </div>
+            )}
+            {Number(initial.amount_paid) - Number(initial.deposit_applied || 0) > 0.004 && (
               <div>
                 <dt>Paid</dt>
-                <dd>{money(initial.amount_paid)}</dd>
+                <dd>{money(Number(initial.amount_paid) - Number(initial.deposit_applied || 0))}</dd>
               </div>
             )}
           </dl>
@@ -540,7 +546,7 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
                 {initial.payments.map((p: any) => (
                   <li key={p.id}>
                     <span>
-                      {shortDate(p.paid_at)} · {p.method === "card" ? "Card" : p.description}
+                      {shortDate(p.paid_at)} · {p.method === "card" ? (String(p.description || "").startsWith("Deposit") ? "Card deposit" : "Card") : p.description}
                     </span>
                     <b>{money(p.amount)}</b>
                   </li>
@@ -611,7 +617,21 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
 }
 
 function MarkPaid({ invoice, close, done }: any) {
-  const owed = balanceCents(invoice) / 100;
+  return (
+    <RecordPaymentDialog
+      title="Record a payment"
+      intro={`Invoice #${invoice.number} · ${formatMoney(balanceCents(invoice))} owed. Card payments made from the customer's link are recorded automatically.`}
+      owedCents={balanceCents(invoice)}
+      close={close}
+      done={done}
+      submit={(body: any) => salesCall({ action: "mark_paid", invoice_id: invoice.id, ...body })}
+    />
+  );
+}
+
+/** Cash, check or another payment taken by hand (an invoice, or a job's deposit). */
+export function RecordPaymentDialog({ title, intro, owedCents, submit, close, done, button = "Record payment" }: any) {
+  const owed = owedCents / 100;
   const [method, setMethod] = useState("cash"),
     [amount, setAmount] = useState(String(owed.toFixed(2))),
     [note, setNote] = useState(""),
@@ -620,7 +640,7 @@ function MarkPaid({ invoice, close, done }: any) {
   const go = async () => {
     setBusy(true);
     setError("");
-    const { data, error } = await salesCall({ action: "mark_paid", invoice_id: invoice.id, method, amount: Number(amount), note: note.trim() || undefined });
+    const { data, error } = await submit({ method, amount: Number(amount), note: note.trim() || undefined });
     setBusy(false);
     if (error) return setError(error);
     await done(data.message);
@@ -630,14 +650,12 @@ function MarkPaid({ invoice, close, done }: any) {
       <button className="ds-modal-backdrop" aria-label="Close" onClick={() => !busy && close()} />
       <div className="ds-modal sales-send" role="dialog" aria-modal="true" aria-labelledby="mark-paid-title">
         <div className="ds-modal-head">
-          <h2 id="mark-paid-title">Record a payment</h2>
+          <h2 id="mark-paid-title">{title}</h2>
           <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Close" onClick={() => !busy && close()}>
             <Icon name="close" size={18} />
           </button>
         </div>
-        <p className="ds-note">
-          Invoice #{invoice.number} · {formatMoney(balanceCents(invoice))} owed. Card payments made from the customer&apos;s link are recorded automatically.
-        </p>
+        <p className="ds-note">{intro}</p>
         <div className="ds-form-grid">
           <label className="ds-field">
             Paid by
@@ -662,7 +680,7 @@ function MarkPaid({ invoice, close, done }: any) {
             Cancel
           </button>
           <button className="ds-btn ds-btn-primary" onClick={go} disabled={busy || !(Number(amount) > 0)}>
-            {busy ? "Saving…" : "Record payment"}
+            {busy ? "Saving…" : button}
           </button>
         </div>
       </div>

@@ -58,10 +58,10 @@ test("hidden screens leave the menu and tab bar, but fixed screens can't be hidd
 
 test("quick-create (+) lists only what the company sells", () => {
   const keys = (f) => quickItemsFor(f).map((i) => i.key);
-  assert.deepEqual(keys(featuresFrom({})), ["touchup", "agreement", "invoice", "job", "estimate", "customer", "member"]);
-  assert.deepEqual(keys(featuresFrom({ offers_plans: false })), ["invoice", "job", "estimate", "customer"]);
-  assert.deepEqual(keys(featuresFrom({ offers_one_time: false })), ["touchup", "agreement", "member"]);
-  assert.deepEqual(keys(featuresFrom({ hidden_screens: ["Invoices", "Operations"] })), ["agreement", "job", "estimate", "customer", "member"]);
+  assert.deepEqual(keys(featuresFrom({})), ["touchup", "agreement", "invoice", "job", "estimate", "lead", "customer", "member"]);
+  assert.deepEqual(keys(featuresFrom({ offers_plans: false })), ["invoice", "job", "estimate", "lead", "customer"]);
+  assert.deepEqual(keys(featuresFrom({ offers_one_time: false })), ["touchup", "agreement", "lead", "member"]);
+  assert.deepEqual(keys(featuresFrom({ hidden_screens: ["Invoices", "Operations"] })), ["agreement", "job", "estimate", "lead", "customer", "member"]);
   const touchup = quickItemsFor(featuresFrom({}))[0];
   assert.equal(touchup.pickMember, true);
   assert.equal(touchup.section, "Members");

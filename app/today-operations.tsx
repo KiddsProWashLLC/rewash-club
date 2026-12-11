@@ -10,6 +10,7 @@ import { describeDelivery } from "./member-alert";
 import { MoveDayDialog, openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord } from "./admin-links";
 import { TouchupFieldActions } from "./touchup-field";
+import { RouteMove, RouteTools, routeKeyOf, UNASSIGNED, useRoutePlan } from "./route-plan";
 
 const EASTERN = "America/New_York";
 const TODAY_WORK_KEY = "rewash:today-work";
@@ -90,7 +91,8 @@ export default function TodayOperations({
       () => readTodayWork().photoStage || "before",
     ),
     [uploading, setUploading] = useState(false),
-    [movingDay, setMovingDay] = useState(false);
+    [movingDay, setMovingDay] = useState(false),
+    [routePick, setRoutePick] = useState<string>(() => readTodayWork().route || "");
   const load = async (preferred?: string) => {
     setLoading(true);
     // Midnight to midnight Eastern, with the right offset in both summer and winter.
@@ -126,11 +128,26 @@ export default function TodayOperations({
       visit_services: [],
       photos: t.photos || [],
     }));
+    // One-time jobs are stops on the same route too.
+    const jobs = await db
+      .from("jobs")
+      .select("*,members(first_name,last_name,email,phone),properties(*)")
+      .eq("organization_id", organizationId)
+      .gte("scheduled_start", start)
+      .lt("scheduled_start", end)
+      .neq("status", "cancelled");
+    const jobRows = ((jobs.data || []) as any[]).map((j) => ({
+      ...j,
+      kind: "job",
+      title: `One-time: ${j.title || "job"}`,
+      visit_services: [],
+      photos: [],
+    }));
     if (error) {
       showToast("Today’s jobs could not be loaded.");
-      setVisits(touchRows);
+      setVisits([...touchRows, ...jobRows]);
     } else {
-      const rows = [...(data || []), ...touchRows].sort((a: any, b: any) =>
+      const rows = [...(data || []), ...touchRows, ...jobRows].sort((a: any, b: any) =>
         String(a.scheduled_start).localeCompare(String(b.scheduled_start)),
       );
       setVisits(rows);
@@ -146,9 +163,30 @@ export default function TodayOperations({
   useEffect(() => {
     sessionStorage.setItem(
       TODAY_WORK_KEY,
-      JSON.stringify({ day, selectedId, photoNote, photoStage }),
+      JSON.stringify({ day, selectedId, photoNote, photoStage, route: routePick }),
     );
-  }, [day, selectedId, photoNote, photoStage]);
+  }, [day, selectedId, photoNote, photoStage, routePick]);
+  // Each technician drives their own route. With one route on the day it is
+  // picked for you; with several, pick one to put it in order.
+  const routes = useMemo(() => {
+    const found = new Map<string, { key: string; name: string; count: number }>();
+    for (const v of visits) {
+      const key = routeKeyOf(v.technician_name);
+      const row = found.get(key) || { key, name: key === UNASSIGNED ? "No technician" : String(v.technician_name).trim(), count: 0 };
+      row.count++;
+      found.set(key, row);
+    }
+    return [...found.values()].sort((a, b) => (a.key === UNASSIGNED ? 1 : b.key === UNASSIGNED ? -1 : a.name.localeCompare(b.name)));
+  }, [visits]);
+  const routeKey = routes.length === 1 ? routes[0].key : routes.some((r) => r.key === routePick) ? routePick : null;
+  const routeStops = useMemo(
+    () =>
+      visits
+        .filter((v) => !routeKey || routeKeyOf(v.technician_name) === routeKey)
+        .map((v) => ({ ...v, address: address(v) })),
+    [visits, routeKey],
+  );
+  const plan = useRoutePlan({ day, routeKey, stops: routeStops, organizationId });
   const selected = visits.find((v) => v.id === selectedId),
     completed = visits.filter((v) => v.status === "completed").length,
     inProgress = visits.filter((v) =>
@@ -414,7 +452,7 @@ export default function TodayOperations({
         subtitle={isToday ? dateLabel(day) : "Work day"}
         actions={
           <div className="ds-day-picker">
-            {visits.some((v) => v.kind !== "touchup" && !["completed", "cancelled", "in_progress"].includes(v.status)) && (
+            {visits.some((v) => !v.kind && !["completed", "cancelled", "in_progress"].includes(v.status)) && (
               <button className="ds-btn ds-btn-sm" onClick={() => setMovingDay(true)}>
                 Rain day? Move this day
               </button>
@@ -455,7 +493,7 @@ export default function TodayOperations({
             <div className="ds-card-head">
               <h2>Route</h2>
               <span className="ds-card-meta">
-                {visits.length} job{visits.length === 1 ? "" : "s"}
+                {plan.ordered.length} stop{plan.ordered.length === 1 ? "" : "s"}
               </span>
               <div className="ds-card-actions">
                 <button className="ds-link" onClick={() => navigate("Schedule")}>
@@ -463,26 +501,59 @@ export default function TodayOperations({
                 </button>
               </div>
             </div>
-            <div className="ds-list">
-              {visits.map((visit, index) => (
+            {routes.length > 1 && (
+              <div className="ds-seg route-picker" role="group" aria-label="Whose route">
                 <button
-                  key={visit.id}
-                  className={`ds-route-pick ${selectedId === visit.id ? "active" : ""}`}
-                  aria-current={selectedId === visit.id ? "true" : undefined}
-                  onClick={() => setSelectedId(visit.id)}
+                  className={!routeKey ? "active" : ""}
+                  aria-pressed={!routeKey}
+                  disabled={plan.reordering}
+                  onClick={() => setRoutePick("")}
                 >
-                  <span className={`ds-step ${visit.status === "completed" ? "done" : ""}`}>
-                    {visit.status === "completed" ? <Icon name="check" size={14} /> : index + 1}
-                  </span>
-                  <span className="ds-item-body">
-                    <small className="ds-time">{time(visit.scheduled_start)}</small>
-                    <b>{memberName(visit)}</b>
-                    <small>
-                      {visit.title} · {visit.properties?.address_line1 || "Property pending"}
-                    </small>
-                  </span>
-                  <StatusPill status={visit.status} />
+                  Everyone <small>{visits.length}</small>
                 </button>
+                {routes.map((r) => (
+                  <button
+                    key={r.key}
+                    className={routeKey === r.key ? "active" : ""}
+                    aria-pressed={routeKey === r.key}
+                    disabled={plan.reordering}
+                    onClick={() => setRoutePick(r.key)}
+                  >
+                    {r.name} <small>{r.count}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+            {routeKey ? (
+              <RouteTools plan={plan} label={routes.length > 1 ? routes.find((r) => r.key === routeKey)?.name : undefined} />
+            ) : (
+              <p className="route-tools-hint route-tools-pick">Pick a technician above to put their stops in route order.</p>
+            )}
+            <div className="ds-list">
+              {plan.ordered.map((visit: any, index: number) => (
+                <div key={visit.id} className={`route-row ${plan.reordering ? "is-reordering" : ""}`}>
+                  <button
+                    className={`ds-route-pick ${selectedId === visit.id ? "active" : ""}`}
+                    aria-current={selectedId === visit.id ? "true" : undefined}
+                    onClick={() => setSelectedId(visit.id)}
+                  >
+                    <span className={`ds-step ${visit.status === "completed" ? "done" : ""}`}>
+                      {visit.status === "completed" ? <Icon name="check" size={14} /> : index + 1}
+                    </span>
+                    <span className="ds-item-body">
+                      <small className="ds-time">
+                        {time(visit.scheduled_start)}
+                        {!routeKey && routes.length > 1 && ` · ${visit.technician_name || "No technician"}`}
+                      </small>
+                      <b>{memberName(visit)}</b>
+                      <small>
+                        {visit.title} · {visit.properties?.address_line1 || "Property pending"}
+                      </small>
+                    </span>
+                    {!plan.reordering && <StatusPill status={visit.status} />}
+                  </button>
+                  {plan.reordering && <RouteMove plan={plan} stop={visit} index={index} count={plan.ordered.length} />}
+                </div>
               ))}
             </div>
           </section>
@@ -501,7 +572,23 @@ export default function TodayOperations({
                 </div>
                 <StatusPill status={selected.status} />
               </div>
-              {selected.kind === "touchup" ? (
+              {selected.kind === "job" ? (
+                <div className="ds-job-actions">
+                  <a
+                    className="ds-btn"
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address(selected))}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Directions
+                  </a>
+                  {selected.members?.phone && (
+                    <a className="ds-btn" href={`tel:${selected.members.phone}`}>
+                      Call customer
+                    </a>
+                  )}
+                </div>
+              ) : selected.kind === "touchup" ? (
                 <TouchupFieldActions
                   touchup={selected}
                   showToast={showToast}
@@ -619,7 +706,7 @@ export default function TodayOperations({
                   )}
                 </div>
               )}
-              {selected.kind !== "touchup" && (
+              {!selected.kind && (
               <div className="ds-job-section">
                 <div className="ds-job-section-head">
                   <h3>Checklist</h3>
@@ -654,6 +741,7 @@ export default function TodayOperations({
                 </div>
               </div>
               )}
+              {selected.kind !== "job" && (
               <div className="ds-job-section">
                 <div className="ds-job-section-head">
                   <h3>Photos</h3>
@@ -697,7 +785,15 @@ export default function TodayOperations({
                   </div>
                 )}
               </div>
-              {selected.kind === "touchup" ? (
+              )}
+              {selected.kind === "job" ? (
+                <div className="ds-card-foot">
+                  <span className="ds-card-meta">Status, line items, notes and photos live in the one-time job.</span>
+                  <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Jobs", recordId: selected.id })}>
+                    Open job
+                  </button>
+                </div>
+              ) : selected.kind === "touchup" ? (
                 <div className="ds-card-foot">
                   <span className="ds-card-meta">Status, technician and notes for the member live in the touch-up.</span>
                   <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Operations", touchupId: selected.id, memberId: selected.member_id, tab: "Touch-Ups" })}>
@@ -800,7 +896,7 @@ export default function TodayOperations({
       {movingDay && (
         <MoveDayDialog
           fromDay={day}
-          visits={visits.filter((v) => v.kind !== "touchup")}
+          visits={visits.filter((v) => !v.kind)}
           organizationId={organizationId}
           showToast={showToast}
           close={() => setMovingDay(false)}

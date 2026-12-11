@@ -34,6 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "Today", label: "Today", icon: "today", group: "Workspace", kind: "shared", help: "Today's visits and jobs." },
   { route: "Schedule", label: "Schedule", icon: "calendar", group: "Workspace", kind: "shared", help: "Calendar of visits and jobs." },
   { route: "Inbox", label: "Inbox", icon: "inbox", group: "Workspace", kind: "shared", help: "Texts with customers." },
+  { route: "Leads", label: "Leads", icon: "funnel", group: "Workspace", kind: "shared", help: "Quote requests from your website or Facebook, and people to follow up with." },
   { route: "Campaigns", label: "Campaigns", icon: "megaphone", group: "Workspace", kind: "shared", help: "Text blasts and email deals to customers who opted in." },
   { route: "Upcoming Payments", label: "Upcoming payments", icon: "money", group: "Workspace", kind: "shared", help: "When money is coming in from saved cards and invoices." },
   { route: "Members", label: "Members", icon: "members", group: "Service plans", kind: "plans", help: "People on a service plan." },
@@ -119,6 +120,7 @@ export function quickItemsFor(features: BusinessFeatures): QuickItem[] {
     { key: "invoice", label: "Invoice", icon: "receipt", section: "Invoices", when: features.oneTime && screenAvailable("Invoices", features) },
     { key: "job", label: "Job", icon: "briefcase", section: "Jobs", when: features.oneTime && screenAvailable("Jobs", features) },
     { key: "estimate", label: "Estimate", icon: "clipboard", section: "Estimates", when: features.oneTime && screenAvailable("Estimates", features) },
+    { key: "lead", label: "Lead", icon: "funnel", section: "Leads", when: screenAvailable("Leads", features) },
     { key: "customer", label: "Customer", icon: "user", section: "Customers", when: features.oneTime && screenAvailable("Customers", features) },
     { key: "member", label: "Member", icon: "members", section: "Members", when: features.plans && screenAvailable("Members", features) },
   ];

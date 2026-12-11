@@ -2,6 +2,8 @@
 // customer's private links) and stripe-webhook (card payments).
 import { type adminClient, sendTransactionalSms } from "./messaging.ts";
 import {
+  depositCents,
+  depositLabel,
   estimateProblem,
   formatMoney,
   fromCents,
@@ -129,7 +131,7 @@ ${savings ? `<div style="margin-top:14px;padding:11px 13px;border-radius:10px;ba
 <tr><td style="background:${color};padding:24px 26px">${brand}<div style="font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.8);margin-top:18px">Estimate #${escape(estimate.number)}</div><div style="font-size:26px;font-weight:800;line-height:1.2;color:#fff;margin-top:4px">${escape(estimate.title)}</div></td></tr>
 <tr><td style="padding:24px 26px">
 <p style="font-size:16px;line-height:1.6;color:#3f5a61;margin:0 0 20px">Hi ${escape(member.first_name || "there")}, thanks for having us out. Here's your estimate from ${escape(org.name)}. Pick the option you want and approve it online. No account needed.</p>
-${planBlock}${oneTimeBlock}
+${planBlock}${oneTimeBlock}${oneTime.length && depositLabel(estimate) ? `<p style="font-size:14px;line-height:1.5;color:#3f5a61;margin:0 0 18px">${plan ? "One-time work needs" : "To book, we ask for"} a ${escape(depositLabel(estimate))} deposit when you approve. It comes off your final invoice.</p>` : ""}
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><a href="${escape(url)}" style="display:block;background:${color};color:#fff;text-decoration:none;border-radius:12px;padding:16px 20px;font-size:16px;font-weight:800;text-align:center">View and approve your estimate</a></td></tr></table>
 <p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:22px 0 0;text-align:center">${estimate.valid_until ? `Prices are good until ${escape(longDay(estimate.valid_until))}. ` : ""}Questions? Just reply to this email.</p>
 </td></tr></table></td></tr></table></body></html>`;
@@ -362,6 +364,8 @@ export async function approveEstimate(
 
   const t = oneTimeTotals(option, Number(estimate.tax_rate || 0), optional);
   const items = t.lines.map(({ cents: _c, optional: _o, ...rest }: any) => rest);
+  // A deposit to book (percent or fixed), on what they actually picked.
+  const deposit = depositCents(estimate, t.total);
   const { data: job, error } = await admin
     .from("jobs")
     .insert({
@@ -375,6 +379,8 @@ export async function approveEstimate(
       tax_rate: Number(estimate.tax_rate || 0),
       total: fromCents(t.total),
       office_notes: option.description || null,
+      // Only sent when there is one, so companies without the deposits update still work.
+      ...(deposit ? { deposit_due: fromCents(deposit) } : {}),
     })
     .select("id")
     .single();
@@ -395,10 +401,10 @@ export async function approveEstimate(
   await notify(
     admin, org.id, "estimate_approved",
     `${personName(member)} approved estimate #${estimate.number} (${formatMoney(t.total)})`,
-    `${option.name}. Pick a day for it in Schedule > Needs attention.`,
+    `${option.name}.${deposit ? ` A ${formatMoney(deposit)} deposit (${depositLabel(estimate)}) is due to book; you'll get an alert when it's paid.` : ""} Pick a day for it in Schedule > Needs attention.`,
     "Schedule", member.id, `estimate_approved:${estimate.id}`,
   );
-  return { kind: "one_time", job_id: job.id };
+  return { kind: "one_time", job_id: job.id, deposit_due_cents: deposit };
 }
 
 // ---------------------------------------------------------------------------
@@ -452,7 +458,7 @@ export async function deliverInvoice(admin: Admin, invoice: any, org: any, membe
 export async function recordInvoicePayment(
   admin: Admin,
   invoice: any,
-  p: { cents: number; feeCents?: number; method: "card" | "cash" | "check" | "other"; stripeAccountId?: string | null; checkoutSessionId?: string | null; paymentIntentId?: string | null; note?: string | null; receiptUrl?: string | null },
+  p: { cents: number; feeCents?: number; method: "card" | "cash" | "check" | "other"; stripeAccountId?: string | null; checkoutSessionId?: string | null; paymentIntentId?: string | null; note?: string | null; receiptUrl?: string | null; jobId?: string | null; label?: string },
 ) {
   const key = p.paymentIntentId || p.checkoutSessionId || null;
   if (key) {
@@ -465,6 +471,7 @@ export async function recordInvoicePayment(
     member_id: invoice.member_id,
     agreement_id: invoice.agreement_id || null,
     invoice_id: invoice.id,
+    ...(p.jobId ? { job_id: p.jobId } : {}),
     stripe_account_id: p.stripeAccountId || null,
     // Card payments: the Stripe payment id, so a repeat webhook is ignored.
     stripe_invoice_id: key,
@@ -473,7 +480,7 @@ export async function recordInvoicePayment(
     amount: p.cents / 100,
     status: "paid",
     // amount is everything collected; a card fee is on top of the invoice.
-    description: `Invoice #${invoice.number}${p.feeCents ? ` · includes ${formatMoney(p.feeCents)} card fee` : ""}${p.note ? ` · ${p.note}` : ""}`,
+    description: `${p.label || `Invoice #${invoice.number}`}${p.feeCents ? ` · includes ${formatMoney(p.feeCents)} card fee` : ""}${p.note ? ` · ${p.note}` : ""}`,
     hosted_invoice_url: p.receiptUrl || null,
     paid_at: now,
   });
@@ -528,3 +535,90 @@ export async function completeInvoiceCheckout(admin: Admin, accountId: string, s
   return result;
 }
 
+
+// ---------------------------------------------------------------------------
+// Deposits (one-time jobs booked from an estimate)
+
+/**
+ * Record a deposit paid on a job (card through Stripe, or cash/check by
+ * hand). Before the job is invoiced it is kept on the job and credited when
+ * the invoice is drafted; if the invoice already exists it is paid onto it.
+ * Safe to call twice for the same Stripe payment.
+ */
+export async function recordJobDeposit(
+  admin: Admin,
+  job: any,
+  p: { cents: number; feeCents?: number; method: "card" | "cash" | "check" | "other"; stripeAccountId?: string | null; checkoutSessionId?: string | null; paymentIntentId?: string | null; note?: string | null },
+) {
+  const key = p.paymentIntentId || p.checkoutSessionId || null;
+  if (key) {
+    const { data: seen } = await admin.from("payments").select("id").eq("stripe_invoice_id", key).maybeSingle();
+    if (seen) return { duplicate: true };
+  }
+  const now = new Date().toISOString();
+  const netCents = Math.max(0, p.cents - (p.feeCents || 0));
+  const label = `Deposit for ${job.title || "one-time job"}`;
+  const { data: invoice } = await admin.from("invoices").select("*").eq("job_id", job.id).neq("status", "void").maybeSingle();
+  if (invoice) {
+    // Already invoiced: the deposit is simply a payment on that invoice.
+    const result: any = await recordInvoicePayment(admin, invoice, { ...p, jobId: job.id, label: `${label} (invoice #${invoice.number})` });
+    if (result.duplicate) return result;
+  } else {
+    const { error } = await admin.from("payments").insert({
+      organization_id: job.organization_id,
+      member_id: job.member_id,
+      job_id: job.id,
+      stripe_account_id: p.stripeAccountId || null,
+      stripe_invoice_id: key,
+      kind: "other",
+      method: p.method,
+      amount: p.cents / 100,
+      status: "paid",
+      description: `${label}${p.feeCents ? ` · includes ${formatMoney(p.feeCents)} card fee` : ""}${p.note ? ` · ${p.note}` : ""}`,
+      paid_at: now,
+    });
+    if (error) {
+      if (error.code === "23505") return { duplicate: true };
+      throw new Error(`The deposit could not be saved: ${error.message}`);
+    }
+  }
+  const paid = toCents(job.deposit_paid) + netCents;
+  const { error } = await admin
+    .from("jobs")
+    .update({ deposit_paid: paid / 100, deposit_paid_at: now, updated_at: now })
+    .eq("id", job.id);
+  if (error) throw new Error(`The job could not be updated: ${error.message}`);
+  return { recorded: true, deposit_paid: paid / 100, fully_paid: paid >= toCents(job.deposit_due) };
+}
+
+/** Record a paid deposit Checkout. Also used by stripe-webhook. */
+export async function completeDepositCheckout(admin: Admin, accountId: string, session: any) {
+  const jobId = String(session.metadata?.rewash_job_deposit_id || "");
+  if (!jobId || session.payment_status !== "paid") return { skipped: "not_paid" };
+  const { data: job } = await admin.from("jobs").select("*,members(first_name,last_name)").eq("id", jobId).maybeSingle();
+  if (!job) return { skipped: "unknown_job" };
+  const { data: account } = await admin
+    .from("payment_accounts")
+    .select("organization_id")
+    .eq("stripe_account_id", accountId)
+    .maybeSingle();
+  if (account?.organization_id !== job.organization_id) return { skipped: "other_company" };
+  const cents = Number(session.amount_total || 0);
+  const feeCents = Math.min(cents, Math.max(0, Math.round(Number(session.metadata?.rewash_card_fee_cents || 0))));
+  const result: any = await recordJobDeposit(admin, job, {
+    cents,
+    feeCents,
+    method: "card",
+    stripeAccountId: accountId,
+    checkoutSessionId: session.id,
+    paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id,
+  });
+  if (result.recorded)
+    await notify(
+      admin, job.organization_id, "payment_received",
+      `${personName(job.members)} paid a ${formatMoney(cents - feeCents)} deposit for ${job.title}`,
+      job.scheduled_start ? "It will be credited on the invoice." : "It will be credited on the invoice. Pick a day for the job in Schedule > Needs attention.",
+      "Jobs", job.member_id, `deposit_paid:${session.id}`,
+    );
+  return result;
+}
