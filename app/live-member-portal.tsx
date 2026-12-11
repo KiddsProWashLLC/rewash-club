@@ -16,6 +16,7 @@ import "./theme/portal-engage.css";
 import { Icon, type IconName } from "./theme/icons";
 import { Stat, StatusPill } from "./theme/ui";
 import type { Session } from "@supabase/supabase-js";
+import { primaryFirst } from "./primary-home";
 import { supabase as db } from "./supabase";
 import { currentMembership, visitOrderQuarters } from "./plan-helpers";
 import { usePortalCheckIn } from "./portal-usage";
@@ -240,7 +241,7 @@ export default function LiveMemberPortal({
           .filter((x) => x.report_published_at || x.status === "completed")
           .map((x) => x.id),
       );
-    if (current.data) onMemberChange(current.data);
+    if (current.data) onMemberChange(primaryFirst([current.data as any])[0]);
     setPlanActive(hasAcceptedAgreement);
     // A plan can have fewer than 4 visits a year (a twice-a-year plan has 2).
     const signed = (agreements.data || []).find((a: any) => a.status === "accepted");
@@ -1383,7 +1384,7 @@ function Profile({ member, onChange, show, signOut, companyName, managePlan }: a
     }
     setSaving(false);
     if (error) return show("Profile could not be saved.");
-    onChange(data);
+    onChange(primaryFirst([data as any])[0]);
     show("Profile saved.");
   };
   return (

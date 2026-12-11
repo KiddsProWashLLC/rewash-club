@@ -99,7 +99,7 @@ export default function TodayOperations({
     const { data, error } = await db
       .from("visits")
       .select(
-        "*,members!inner(first_name,last_name,email,phone,organization_id),properties(address_line1,city,state,access_notes),visit_services!visit_services_visit_id_fkey(id,service_name,completed,sort_order),photos(id,stage,caption,category)",
+        "*,members!inner(first_name,last_name,email,phone,organization_id),properties(*),visit_services!visit_services_visit_id_fkey(id,service_name,completed,sort_order),photos(id,stage,caption,category)",
       )
       .eq("members.organization_id", organizationId)
       .gte("scheduled_start", start)
@@ -107,7 +107,7 @@ export default function TodayOperations({
       .neq("status", "cancelled")
       .order("scheduled_start");
     // Scheduled touch-ups run on the same route as visits.
-    const touchSelect = "*,members!inner(first_name,last_name,email,phone,organization_id),properties(address_line1,city,state,access_notes)";
+    const touchSelect = "*,members!inner(first_name,last_name,email,phone,organization_id),properties(*)";
     const touchQuery = (select: string) =>
       db
         .from("touchup_requests")
@@ -592,14 +592,19 @@ export default function TodayOperations({
                   )}
                 </div>
               )}
-              {(selected.properties?.access_notes || selected.preparation_instructions) && (
+              {(selected.properties?.access_notes || selected.properties?.gate_code || selected.preparation_instructions) && (
                 <div className="ds-callouts">
-                  {selected.properties?.access_notes && (
+                  {(selected.properties?.access_notes || selected.properties?.gate_code) && (
                     <div className="ds-callout">
                       <Icon name="home" size={16} />
                       <div>
                         <b>Access notes</b>
-                        <p>{selected.properties.access_notes}</p>
+                        {selected.properties.gate_code && (
+                          <p>
+                            Gate code: <span className="cp-gate">{selected.properties.gate_code}</span>
+                          </p>
+                        )}
+                        {selected.properties.access_notes && <p>{selected.properties.access_notes}</p>}
                       </div>
                     </div>
                   )}

@@ -611,6 +611,7 @@ function EstimateEditor({
                 organizationId={organizationId}
                 customers={customers}
                 value={form.member_id}
+                propertyId={form.property_id}
                 reload={reloadCustomers}
                 showToast={showToast}
                 onChange={(member_id: string, property_id: string) => set({ member_id, property_id })}

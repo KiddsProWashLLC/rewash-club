@@ -3,6 +3,7 @@ import { Icon } from "./theme/icons";
 import { Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
+import { primaryFirst } from "./primary-home";
 import { draftKey as formDraftKey, readDraft } from "./form-draft";
 import {
   CARE_SERVICES as DEFAULT_CARE_SERVICES,
@@ -120,11 +121,11 @@ export default function AgreementsAdmin({
     const m = await db
         .from("members")
         .select(
-          "id,first_name,last_name,email,properties(id,address_line1),memberships(plan_name)",
+          "id,first_name,last_name,email,properties(id,address_line1,is_primary,created_at),memberships(plan_name)",
         )
         .eq("organization_id", organizationId)
         .order("last_name"),
-      memberRows = m.data || [],
+      memberRows = primaryFirst(m.data || []),
       ids = memberRows.map((x) => x.id);
     // Load in batches: passing hundreds of member ids in one request overflows the URL.
     const batches = await Promise.all(

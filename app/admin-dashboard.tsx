@@ -3,6 +3,7 @@
 import "./admin-dashboard.css";
 import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
+import { primaryFirst } from "./primary-home";
 import { Icon } from "./theme/icons";
 import { openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord } from "./admin-links";
@@ -109,7 +110,7 @@ export default function AdminDashboard({
     if (s) setSales({ estimates: s[0].data || [], jobs: s[1].data || [], invoices: s[2].data || [] });
     setAgreements(ag.data || []);
     // One-time customers (no plan) are not members.
-    setMembers((m.data || []).filter((x: any) => x.customer_type !== "one_time"));
+    setMembers(primaryFirst(m.data || []).filter((x: any) => x.customer_type !== "one_time"));
     setVisits(v.data || []);
     setTouchups(t.data || []);
     setMessages(msg.data || []);

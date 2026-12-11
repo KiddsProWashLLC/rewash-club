@@ -1,0 +1,92 @@
+/* Customer profile pieces (customer-profile.tsx): addresses, details, notes, tags. */
+.cp-card .ds-card-body { display: grid; gap: 12px; }
+.cp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cp-check { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; }
+.app-shell .page .cp-check input,
+.cp-check input { width: auto !important; min-height: 0 !important; margin: 0; }
+.cp-wide { grid-column: 1 / -1; }
+.cp-kv dd { overflow-wrap: anywhere; }
+
+/* Tags */
+.cp-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cp-tags-inline { display: inline-flex; margin-left: 6px; vertical-align: 1px; gap: 4px; }
+.cp-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: var(--brand-50, #e7f4f7); color: var(--brand-700, #0b5f73); font: 600 12px/1.6 var(--ds-font, inherit); white-space: nowrap; }
+.cp-tags-inline .cp-tag { font-size: 11px; padding: 0 7px; }
+.cp-tag small { opacity: 0.7; font-weight: 500; }
+.cp-tag button { border: 0; background: none; color: inherit; font-size: 15px; line-height: 1; padding: 0 0 0 2px; cursor: pointer; }
+.cp-tag-more { background: var(--ds-idle-bg, #eef1f3); color: var(--ds-ink-2, #4b5d66); }
+.cp-tag-editor { display: grid; gap: 6px; }
+.cp-tag-editor .cp-tags { border: 1px solid var(--ds-line, #d7e0e3); border-radius: 10px; padding: 6px 8px; background: #fff; min-height: 42px; }
+.app-shell .page .cp-tag-editor input.cp-tag-input,
+.cp-tag-editor input.cp-tag-input { border: 0 !important; outline: none; box-shadow: none !important; flex: 1 1 110px; min-width: 110px; width: auto !important; min-height: 28px !important; padding: 2px 4px !important; background: transparent !important; }
+.cp-tag-offers { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-tag-offer { border: 1px dashed var(--ds-line, #c9d6da); background: #fff; color: var(--ds-ink-2, #4b5d66); cursor: pointer; }
+
+/* Other contacts */
+.cp-contacts-edit { display: grid; gap: 10px; margin-top: 6px; }
+.cp-contact-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 8px; align-items: end; padding: 10px; border: 1px solid var(--ds-line, #e1e8ea); border-radius: 12px; }
+.cp-contacts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cp-contacts li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.cp-contact-link { color: var(--brand-700, #0b5f73); text-decoration: none; overflow-wrap: anywhere; }
+
+/* New-customer extras */
+.cp-new-extras { display: grid; gap: 12px; margin-top: 12px; }
+.cp-new-address-actions { display: grid; gap: 10px; justify-items: start; }
+.cp-new-address { width: 100%; border: 1px solid var(--ds-line, #e1e8ea); border-radius: 12px; padding: 12px; box-sizing: border-box; }
+.cp-new-address-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.cp-more-toggle { justify-self: start; text-align: left; white-space: normal; height: auto; }
+.cp-first-note { display: grid; }
+
+/* Service addresses */
+.cp-homes { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cp-homes > li { border: 1px solid var(--ds-line, #e1e8ea); border-radius: 14px; padding: 12px; display: grid; gap: 10px; min-width: 0; }
+.cp-homes > li.is-primary { border-color: var(--brand-200, #a9d8e2); background: var(--brand-50, #f3fafb); }
+.cp-home-head { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.cp-home-icon { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: #fff; color: var(--brand-700, #0b5f73); border: 1px solid var(--ds-line, #e1e8ea); }
+.cp-home-main { display: grid; gap: 2px; min-width: 0; }
+.cp-home-main > span { overflow-wrap: anywhere; }
+.cp-primary { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; background: var(--brand-700, #0b5f73); color: #fff; font: 600 11px/1.7 var(--ds-font, inherit); vertical-align: 1px; }
+.cp-access { color: var(--ds-ink-2, #4b5d66); white-space: pre-wrap; }
+.cp-home-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-home-edit { display: grid; gap: 10px; }
+.cp-home-measure { min-width: 0; }
+
+/* Notes */
+.cp-note-add { display: grid; gap: 8px; }
+.cp-note-add-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cp-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cp-notes li { border: 1px solid var(--ds-line, #e1e8ea); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.cp-notes li.is-pinned { border-color: #f0c36a; background: #fffaf0; }
+.cp-notes p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cp-pin-label { font: 700 11px/1.4 var(--ds-font, inherit); text-transform: uppercase; letter-spacing: 0.04em; color: #8a5a00; }
+.cp-note-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cp-note-meta small { color: var(--ds-ink-3, #6b7c84); }
+.cp-note-actions { display: inline-flex; gap: 12px; justify-content: flex-end; }
+.cp-pinned { border: 1px solid #f0c36a; background: #fffaf0; border-radius: 12px; padding: 10px 14px; display: grid; gap: 4px; margin: 0 0 12px; }
+.cp-pinned p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Settings */
+.cp-settings { display: grid; gap: 16px; }
+.cp-source-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.cp-source-list li { display: flex; gap: 6px; align-items: center; }
+.app-shell .page .cp-source-list input,
+.cp-source-list input { flex: 1; min-width: 0; width: auto !important; }
+.cp-source-list small { white-space: nowrap; }
+.cp-inline-add { display: flex; gap: 8px; margin-bottom: 12px; }
+.app-shell .page .cp-inline-add input,
+.cp-inline-add input { flex: 1; min-width: 0; width: auto !important; }
+
+/* Gate code on Today and My day */
+.cp-gate { display: inline-block; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: #fff4e5; color: #8a4b00; }
+
+@media (max-width: 700px) {
+  .cp-contact-row { grid-template-columns: 1fr 1fr; }
+  .cp-contact-row > button { grid-column: 1 / -1; justify-self: start; }
+  .cp-source-list li { flex-wrap: wrap; }
+  .app-shell .page .cp-source-list input, .cp-source-list input { flex-basis: 100%; }
+}
+.cp-card > .ds-card-head > button,
+.cp-card > .ds-card-head > .ds-card-meta { margin-left: auto; }
+.cp-contacts-edit > .ds-btn, .cp-new-address-actions > .ds-btn { justify-self: start; width: auto; }
+.cp-drawer-cards { display: grid; gap: 14px; margin-top: 18px; }
+.cp-source-count { min-width: 92px; text-align: right; }

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
+import { primaryFirst } from "./primary-home";
 import "./theme/auth.css";
 import { useAuthSession } from "./use-auth-session";
 import LiveMemberPortal from "./live-member-portal";
@@ -100,8 +101,8 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
           .is("auth_user_id", null)
           .select("*,properties(*),memberships(*)")
           .maybeSingle();
-        setMember((claimed || data) as MemberRecord);
-      } else setMember(data as MemberRecord | null);
+        setMember(primaryFirst([(claimed || data) as any])[0] as MemberRecord);
+      } else setMember(data ? (primaryFirst([data as any])[0] as MemberRecord) : null);
       setChecked(true);
     });
   }, [session, tenantSlug, brand.id]);

@@ -267,6 +267,9 @@
 .sales-settings .sales-price-head { margin: 6px 0 -6px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .sales-settings .sales-price-hint { grid-column: 1 / -1; margin: -6px 0 2px; }
 
+/* Customer has more than one service address: pick which one. */
+.sales-home-pick { display: grid; gap: 4px; margin-top: 8px; font: 600 12px/1.4 var(--ds-font, inherit); color: var(--ds-ink-2, #4b5d66); }
+.sales-home-pick select { max-width: 100%; }
 /* Terms and the staff preview note on customer estimates/invoices */
 .pe-terms { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--ds-line-soft); }
 .pe-terms h2 { margin: 0 0 6px; font: 600 12px var(--ds-font); letter-spacing: .06em; text-transform: uppercase; color: var(--ds-faint); }
