@@ -371,9 +371,10 @@ function EstimateEditor({
       const fromOptions = oneTimeOptions.flatMap((o: EstimateOption) => o.items || []).find((i: any) => i.name?.trim().toLowerCase() === key);
       if (fromOptions) return { ...fromOptions, id: uid(), optional: false, times_per_year: svc.times_per_year };
       const fromBook = catalog.find((c: any) => c.name?.trim().toLowerCase() === key);
-      const item = fromBook ? newItem(fromBook, true) : { ...newItem(undefined, true), name: svc.name, unit_price: 0 };
-      // A per-sq-ft service uses the home's size as the quantity.
-      if (item.unit === "sqft" && squareFeet) item.quantity = squareFeet;
+      // A service priced per sq ft uses the home's size (flat price when the size isn't known).
+      const item = fromBook
+        ? newItem(fromBook, true, squareFeet ? { sqft: Number(squareFeet) } : {})
+        : { ...newItem(undefined, true), name: svc.name, unit_price: 0 };
       return { ...item, times_per_year: svc.times_per_year };
     });
   /** The plan's price from the home-size tier. */
@@ -585,7 +586,27 @@ function EstimateEditor({
               />
               {homeProperty?.id && (
                 <div className="sales-house">
-                  <HouseMeasureCard compact organizationId={organizationId} propertyId={homeProperty.id} showToast={showToast} onMeasurements={setMeasurements} />
+                  <HouseMeasureCard
+                    compact
+                    organizationId={organizationId}
+                    propertyId={homeProperty.id}
+                    showToast={showToast}
+                    onMeasurements={setMeasurements}
+                    onAddSuggestion={(sg, m) => {
+                      const svc = catalog.find((c: any) => c.id === sg.service.id) || sg.service;
+                      const rateUnit = m.kind === "area" ? "sqft" : "linear_ft";
+                      const item = newItem(svc, false, { [rateUnit]: sg.quantity });
+                      let options = [...form.options];
+                      let at = options.findIndex((o: EstimateOption) => o.kind !== "plan");
+                      if (at < 0) {
+                        options = [...options, blankOption(1)];
+                        at = options.length - 1;
+                      }
+                      options[at] = { ...options[at], items: [...options[at].items, item] };
+                      set({ options });
+                      showToast(`Added ${svc.name} (${m.label}) to ${options[at].name}.`);
+                    }}
+                  />
                 </div>
               )}
               <div className="ds-form-grid" style={{ marginTop: 14 }}>

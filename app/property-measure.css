@@ -115,3 +115,13 @@
 .pm-tool, .pm-map, .pm-map * { touch-action: none; }
 .pm-sheet, .pm-sheet * { touch-action: manipulation; }
 .pm-sheet { touch-action: pan-y; }
+.pm-price { color: var(--brand-ink); font-weight: 600; }
+.pm-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
+.pm-suggest > span { color: var(--ds-muted); width: 100%; }
+.pm-suggest button {
+  display: inline-flex; align-items: center; gap: 5px; border: 1px dashed var(--brand); border-radius: 999px;
+  background: var(--brand-50); color: var(--brand-ink); padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; text-align: left;
+}
+.pm-suggest small { color: var(--ds-muted); }
+.pm-save-name { justify-self: start; }
+.pm-suggested { color: var(--brand-ink) !important; font-size: 14px; }
