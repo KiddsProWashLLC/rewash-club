@@ -16,6 +16,7 @@ import { Stat, StatusPill } from "./theme/ui";
 import type { Session } from "@supabase/supabase-js";
 import { supabase as db } from "./supabase";
 import { currentMembership, visitOrderQuarters } from "./plan-helpers";
+import { usePortalCheckIn } from "./portal-usage";
 const NAV: [string, string, IconName, string][] = [
   ["Dashboard", "Overview", "home", "Your plan"],
   ["Visits", "Visits", "calendar", "Your plan"],
@@ -121,6 +122,8 @@ export default function LiveMemberPortal({
   useEffect(() => {
     sessionStorage.setItem(memberPageKey, page);
   }, [memberPageKey, page]);
+  // Lets the company see how often members use their portal.
+  usePortalCheckIn(member.id, page);
   const load = async () => {
     const [current, agreements, v, t, p, m, n, r, h, template] =
       await Promise.all([
