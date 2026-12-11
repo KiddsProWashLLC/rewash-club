@@ -9,6 +9,7 @@ import "../theme/portal.css";
 import "../theme/auth.css";
 import "../agreement/public-agreement.css";
 import "../sales.css";
+import "../sales-doc.css";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../theme/icons";
 import { StatusPill } from "../theme/ui";
@@ -194,7 +195,8 @@ export default function PublicEstimate() {
     copy?: string;
     children?: React.ReactNode;
   }) => (
-    <main className="ds-auth-state">
+    <main className="ds-auth-state pd-state">
+      {data?.organization && <div className="pd-band" aria-hidden="true" />}
       <div className="ds-auth-card">
         {data?.organization?.logo_url && (
           <img
@@ -318,61 +320,64 @@ export default function PublicEstimate() {
     .filter((x) => x.cents > 0)
     .sort((a, b) => a.cents - b.cents)[0];
   return (
-    <main className="app-shell pa">
-      <div className="pa-wrap page">
-        <article className="ds-card mp-doc pe-doc">
-          <header className="pe-hero">
-            <div className="pe-hero-top">
-              <div className="mp-doc-brand pe-brand">
-                {o.logo_url ? (
-                  <img src={o.logo_url} alt={o.name} />
-                ) : (
-                  <span className="ds-brand-mark">{mark}</span>
-                )}
-                <b>{o.name}</b>
-              </div>
-              <div className="pa-head-actions">
-                <StatusPill
-                  status={
-                    est.status === "approved"
-                      ? "approved"
-                      : est.status === "declined"
-                        ? "declined"
-                        : open
-                          ? "sent"
-                          : "expired"
-                  }
-                  label={statusLabel}
-                />
-                <button
-                  className="ds-btn ds-btn-sm pa-print"
-                  onClick={() => window.print()}
-                >
-                  <Icon name="agreement" size={14} /> Save PDF
-                </button>
-              </div>
+    <main className="app-shell pa pd">
+      <div className="pd-band" aria-hidden="true" />
+      <div className="pa-wrap page pd-wrap">
+        <div className="pd-top">
+          <div className="pd-brand">
+            {o.logo_url ? (
+              <img src={o.logo_url} alt="" />
+            ) : (
+              <span className="pd-mark">{mark}</span>
+            )}
+            <b>{o.name}</b>
+          </div>
+          <button className="pd-print" onClick={() => window.print()}>
+            <Icon name="agreement" size={15} /> Save PDF
+          </button>
+        </div>
+        <article className="ds-card mp-doc pe-doc pd-doc">
+          <header className="pd-head">
+            <div className="pd-kicker">
+              <span>Estimate #{est.number}</span>
+              <StatusPill
+                status={
+                  est.status === "approved"
+                    ? "approved"
+                    : est.status === "declined"
+                      ? "declined"
+                      : open
+                        ? "sent"
+                        : "expired"
+                }
+                label={statusLabel}
+              />
             </div>
-            <small className="pe-hero-kicker">Estimate #{est.number}</small>
             <h1>{est.title}</h1>
-            <div className="pe-hero-meta">
-              <span>
-                <Icon name="user" size={14} /> {c.first_name} {c.last_name}
-              </span>
+            <dl className="pd-facts">
+              <div>
+                <dt>Prepared for</dt>
+                <dd>
+                  {c.first_name} {c.last_name}
+                </dd>
+              </div>
               {p?.address_line1 && (
-                <span>
-                  <Icon name="home" size={14} />{" "}
-                  {[p.address_line1, p.city, p.state]
-                    .filter(Boolean)
-                    .join(", ")}
-                </span>
+                <div className="pd-fact-wide">
+                  <dt>Service address</dt>
+                  <dd>
+                    {[p.address_line1, p.city, p.state]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </dd>
+                </div>
               )}
               {est.valid_until && (
-                <span>
-                  <Icon name="calendar" size={14} /> Good until{" "}
-                  {longDay(est.valid_until)}
-                </span>
+                <div>
+                  <dt>Good until</dt>
+                  <dd>{longDay(est.valid_until)}</dd>
+                </div>
               )}
-            </div>
+            </dl>
           </header>
           <div className="mp-doc-body pe-body">
             {preview && <p className="pe-preview-note">Preview: this is exactly what your customer will see. Buttons don&apos;t do anything here.</p>}
@@ -629,11 +634,13 @@ export default function PublicEstimate() {
             </div>
           )}
         </article>
-        <footer className="pa-footer">
-          <span>{o.name} · Powered by ReWash Club</span>
+        <footer className="pa-footer pd-footer">
           {o.support_email && (
-            <a href={`mailto:${o.support_email}`}>Questions? Contact us</a>
+            <a href={`mailto:${o.support_email}`}>
+              <Icon name="mail" size={14} /> Questions? Contact {o.name}
+            </a>
           )}
+          <span>Secure page · Powered by ReWash Club</span>
         </footer>
       </div>
     </main>

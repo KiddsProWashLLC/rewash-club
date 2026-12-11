@@ -8,6 +8,7 @@ import "../theme/portal.css";
 import "../theme/auth.css";
 import "../agreement/public-agreement.css";
 import "../sales.css";
+import "../sales-doc.css";
 import { useEffect, useState } from "react";
 import { Icon } from "../theme/icons";
 import { StatusPill } from "../theme/ui";
@@ -108,58 +109,64 @@ export default function PublicInvoice() {
     .slice(0, 2)
     .toUpperCase();
   return (
-    <main className="app-shell pa">
-      <div className="pa-wrap page">
-        <article className="ds-card mp-doc">
-          <header className="mp-doc-head">
-            <div className="mp-doc-brand">
-              {o.logo_url ? <img src={o.logo_url} alt={o.name} /> : <span className="ds-brand-mark">{mark}</span>}
-              <span>
-                <b>{o.name}</b>
-                <small>Invoice #{inv.number}</small>
-              </span>
-            </div>
-            <div className="pa-head-actions">
+    <main className="app-shell pa pd">
+      <div className="pd-band" aria-hidden="true" />
+      <div className="pa-wrap page pd-wrap pd-narrow">
+        <div className="pd-top">
+          <div className="pd-brand">
+            {o.logo_url ? <img src={o.logo_url} alt="" /> : <span className="pd-mark">{mark}</span>}
+            <b>{o.name}</b>
+          </div>
+          <button className="pd-print" onClick={() => window.print()}>
+            <Icon name="agreement" size={15} /> Save PDF
+          </button>
+        </div>
+        <article className="ds-card mp-doc pd-doc">
+          <header className="pd-head">
+            <div className="pd-kicker">
+              <span>Invoice #{inv.number}</span>
               <StatusPill status={status} label={status === "viewed" || status === "sent" ? "Due" : undefined} tone={status === "viewed" || status === "sent" ? "warn" : undefined} />
-              <button className="ds-btn ds-btn-sm pa-print" onClick={() => window.print()}>
-                <Icon name="agreement" size={14} /> Print or save PDF
-              </button>
             </div>
-          </header>
-          <div className="mp-doc-body">
             <h1>{inv.title}</h1>
-            <p className="ds-note">
-              Billed to {c.first_name} {c.last_name} · Issued {longDay(inv.issued_on)}
-              {inv.due_date && inv.status !== "paid" ? ` · Due ${longDay(inv.due_date)}` : ""}
-            </p>
+            <div className="pd-amount">
+              <small>{inv.status === "paid" ? "Total paid" : "Amount due"}</small>
+              <b>{formatMoney(inv.status === "paid" ? Math.round(inv.total * 100) : owed)}</b>
+              {inv.due_date && inv.status !== "paid" && <span>Due {longDay(inv.due_date)}</span>}
+              {inv.status === "paid" && inv.paid_at && <span>Paid {longDay(inv.paid_at)}</span>}
+            </div>
+            <dl className="pd-facts">
+              <div>
+                <dt>Billed to</dt>
+                <dd>
+                  {c.first_name} {c.last_name}
+                </dd>
+              </div>
+              <div>
+                <dt>Issued</dt>
+                <dd>{longDay(inv.issued_on)}</dd>
+              </div>
+            </dl>
+          </header>
+          <div className="mp-doc-body pd-body">
             {preview && <p className="pe-preview-note">Preview: this is exactly what your customer will see. Buttons don&apos;t do anything here.</p>}
             {notice && <p className="pe-message">{notice}</p>}
             {inv.message && <p className="pe-message">{inv.message}</p>}
-            <div className="ds-table-wrap ds-bordered pi-table">
-              <table className="ds-table">
-                <thead>
-                  <tr>
-                    <th>Service</th>
-                    <th className="ds-num">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(inv.items || []).map((i: any) => (
-                    <tr key={i.id || i.name}>
-                      <td>
-                        <b>{i.name}</b>
-                        {(i.description || (i.unit && i.unit !== "flat")) && (
-                          <span className="ds-cell-sub sales-pre">
-                            {[i.unit && i.unit !== "flat" ? `${Number(i.quantity || 1).toLocaleString()} ${UNITS[i.unit as "sqft"]?.short || ""}` : "", i.description].filter(Boolean).join(" · ")}
-                          </span>
-                        )}
-                      </td>
-                      <td className="ds-num">{formatMoney(lineCents(i))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <h2 className="pd-section-title">Services</h2>
+            <ul className="pd-items">
+              {(inv.items || []).map((i: any) => (
+                <li key={i.id || i.name}>
+                  <span>
+                    <b>{i.name}</b>
+                    {(i.description || (i.unit && i.unit !== "flat")) && (
+                      <small className="sales-pre">
+                        {[i.unit && i.unit !== "flat" ? `${Number(i.quantity || 1).toLocaleString()} ${UNITS[i.unit as "sqft"]?.short || ""}` : "", i.description].filter(Boolean).join(" · ")}
+                      </small>
+                    )}
+                  </span>
+                  <b>{formatMoney(lineCents(i))}</b>
+                </li>
+              ))}
+            </ul>
             <dl className="pe-sum pi-sum">
               <div>
                 <dt>Subtotal</dt>
@@ -238,9 +245,13 @@ export default function PublicInvoice() {
             </div>
           )}
         </article>
-        <footer className="pa-footer">
-          <span>{o.name} · Powered by ReWash Club</span>
-          {o.support_email && <a href={`mailto:${o.support_email}`}>Questions? Contact us</a>}
+        <footer className="pa-footer pd-footer">
+          {o.support_email && (
+            <a href={`mailto:${o.support_email}`}>
+              <Icon name="mail" size={14} /> Questions? Contact {o.name}
+            </a>
+          )}
+          <span>Secure page · Powered by ReWash Club</span>
         </footer>
       </div>
     </main>
