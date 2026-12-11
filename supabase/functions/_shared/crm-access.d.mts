@@ -20,3 +20,7 @@ export type CrmSubscriptionLike = {
 export function storedStatus(stripeStatus: string): string;
 export function crmAccess(sub: CrmSubscriptionLike, now?: number): CrmAccess;
 export function checkoutTrialEnd(trialEndsAt: string | null | undefined, now?: number): number | null;
+export function forStripeMode<T>(sub: T, livemode: boolean): T;
+export type TextingSetupAccess = { ok: boolean; reason: "ok" | "trial" | "payment_failed" | "no_plan"; message: string };
+export function textingSetupAccess(access: CrmAccess | null | undefined): TextingSetupAccess;
+export const TEXTING_SETUP_LOCKED: "subscription_required";

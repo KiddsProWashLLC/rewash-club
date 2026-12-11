@@ -85,7 +85,9 @@ export default function CrmBillingSettings({
   showToast: (message: string) => void;
 }) {
   const [error, setError] = useState(""),
-    [busy, setBusy] = useState("");
+    [busy, setBusy] = useState(""),
+    // Skip the rest of the free trial: texting number setup opens only on a paid plan.
+    [startNow, setStartNow] = useState(false);
   // Apple doesn't allow buying this subscription inside the iPhone app, so
   // there it shows status only.
   const nativeApp = useIsNativeApp();
@@ -100,6 +102,7 @@ export default function CrmBillingSettings({
     const { data, error } = await crmCall<{ url: string }>({
       action,
       plan_key: planKey,
+      start_now: action === "checkout" && startNow ? true : undefined,
       organization_id: organizationId,
       origin: window.location.origin,
     });
@@ -108,6 +111,17 @@ export default function CrmBillingSettings({
       return showToast(error || "Stripe could not be opened.");
     }
     window.location.assign(data.url);
+  };
+
+  const startPlanToday = async () => {
+    const amount = money(state?.subscription?.monthly_amount ?? 0);
+    if (!confirm(`End your free trial and start your plan today? Your card is charged ${amount} now, then monthly from today.`)) return;
+    setBusy("start_now");
+    const { data, error } = await crmCall({ action: "start_now", organization_id: organizationId });
+    setBusy("");
+    if (error || !data) return showToast(error || "Your plan couldn't be started.");
+    onState(data);
+    showToast(data.access.state === "active" ? "Your plan has started. Texting number setup is open." : "Your plan is starting. Refresh in a minute.");
   };
 
   if (error) return <div className="ds-alert-bad">{error}</div>;
@@ -206,6 +220,14 @@ export default function CrmBillingSettings({
                   <small className="ds-note">Change card or plan, download invoices, or cancel.</small>
                 </div>
               )}
+              {!nativeApp && can_manage && access.state === "trial" && access.has_plan && (
+                <div className="pay-actions crm-start-now">
+                  <button className="ds-btn ds-btn-primary" disabled={Boolean(busy)} onClick={startPlanToday}>
+                    {busy === "start_now" ? "Starting…" : "Start my plan today"}
+                  </button>
+                  <small className="ds-note">Ends the free trial now and unlocks texting number setup, which isn&apos;t available during the trial.</small>
+                </div>
+              )}
               {!can_manage && <p className="ds-note">Ask your company owner or an admin to manage billing.</p>}
             </div>
           </div>
@@ -213,7 +235,7 @@ export default function CrmBillingSettings({
       </Card>
 
       {showPlans && !nativeApp && (
-        <Card title="Choose a plan" meta={keepsTrial ? `Free until ${trialEnd}` : "Billed monthly"}>
+        <Card title="Choose a plan" meta={keepsTrial && !startNow ? `Free until ${trialEnd}` : "Billed monthly"}>
           <div className="ds-card-body">
             {!state.configured ? (
               <p className="ds-note">Billing isn&apos;t switched on yet. Nothing to do for now.</p>
@@ -238,14 +260,22 @@ export default function CrmBillingSettings({
                         disabled={!can_manage || Boolean(busy)}
                         onClick={() => open("checkout", p.key)}
                       >
-                        {busy === p.key ? "Opening Stripe…" : keepsTrial ? "Start free trial" : `Choose ${p.name}`}
+                        {busy === p.key ? "Opening Stripe…" : keepsTrial && !startNow ? "Start free trial" : `Choose ${p.name}`}
                       </button>
                     </article>
                   ))}
               </div>
             )}
+            {keepsTrial && state.configured && (
+              <label className="crm-start-toggle">
+                <input type="checkbox" checked={startNow} onChange={(e) => setStartNow(e.target.checked)} />
+                <span>
+                  <b>Start my plan today</b> instead of {trialEnd}. Texting number setup isn&apos;t available during the free trial.
+                </span>
+              </label>
+            )}
             <p className="ds-note crm-fine">
-              {keepsTrial
+              {keepsTrial && !startNow
                 ? `Add a card now and you won't be charged until ${trialEnd}. Cancel before then and you pay nothing.`
                 : "Your card is charged today, then monthly. Cancel any time."}{" "}
               Have a promo code? Enter it on the Stripe page.

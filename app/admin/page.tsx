@@ -484,6 +484,8 @@ export default function AdminPage() {
         companyName={brand.name}
         companySlug={brand.slug}
         showToast={showToast}
+        crm={crm}
+        onBilling={() => go("Billing")}
       />
     ) : (
       <WorkspaceSettings

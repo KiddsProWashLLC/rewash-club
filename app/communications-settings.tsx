@@ -6,6 +6,8 @@ import "./communications-settings.css";
 import { humanize } from "./theme/ui";
 import "./communications-onboarding.css";
 import "./communications-contrast.css";
+import type { CrmState } from "./crm-billing-settings";
+import { textingSetupAccess } from "../supabase/functions/_shared/crm-access.mjs";
 
 const STEPS = ["Business", "Use cases", "Consent", "Number", "Verification"];
 const USE_CASES = [
@@ -55,11 +57,16 @@ export default function CommunicationsSettings({
   companyName,
   companySlug,
   showToast,
+  crm,
+  onBilling,
 }: {
   organizationId: string;
   companyName: string;
   companySlug: string;
   showToast: (s: string) => void;
+  /** The company's ReWash Club plan. Number purchase and carrier registration open only on a paid plan. */
+  crm?: CrmState | null;
+  onBilling?: () => void;
 }) {
   const [form, setForm] = useState<any>({
       ...empty,
@@ -134,6 +141,24 @@ export default function CommunicationsSettings({
       number?.status === "active" &&
       registration?.overall_status === "approved" &&
       form.outbound_enabled;
+  // The server refuses too (messaging-admin); this keeps the buttons honest.
+  const setup = crm && !crm.platform_owner ? textingSetupAccess(crm.access) : { ok: true, reason: "ok" as const, message: "" },
+    setupLocked = !setup.ok,
+    trialEnds = crm?.subscription?.trial_ends_at
+      ? new Date(crm.subscription.trial_ends_at).toLocaleDateString("en-US", { month: "long", day: "numeric" })
+      : null,
+    lockedTitle =
+      setup.reason === "trial"
+        ? "Your texting number is available once your free trial ends"
+        : setup.reason === "payment_failed"
+          ? "Texting setup is paused until your payment goes through"
+          : "Texting number setup is available on a paid plan",
+    lockedBody =
+      setup.reason === "trial"
+        ? `Buying a business number and registering it with phone carriers costs real fees, so it opens when your paid plan starts${crm?.access.has_plan && trialEnds ? ` on ${trialEnds}` : ""}. Want it sooner? Start your plan today in Billing. You can fill in your business details now, and email and the rest of the app work the whole time.`
+        : setup.reason === "payment_failed"
+          ? "Update your card in Billing and you can pick up right where you left off."
+          : "Choose a plan in Billing to get your business number and register it with phone carriers.";
   const toggle = (key: string, value: string) =>
     setForm((f: any) => ({
       ...f,
@@ -293,6 +318,17 @@ export default function CommunicationsSettings({
           </button>
         ))}
       </div>
+      {setupLocked && !ready && step !== 4 && (
+        <div className="comm-notice comm-setup-locked" role="status">
+          <b>{lockedTitle}</b>
+          <span>{lockedBody}</span>
+          {onBilling && (
+            <button className="primary" onClick={onBilling}>
+              {setup.reason === "trial" ? "Start my plan" : setup.reason === "payment_failed" ? "Update card" : "Choose a plan"}
+            </button>
+          )}
+        </div>
+      )}
       {providerError && (
         <div className="comm-alert">
           <b>Action required</b>
@@ -500,6 +536,20 @@ export default function CommunicationsSettings({
                     {number.capabilities?.sms ? "enabled" : "pending"}
                   </span>
                 </div>
+              ) : setupLocked ? (
+                <div className="comm-notice comm-setup-locked">
+                  <b>{lockedTitle}</b>
+                  <span>
+                    {setup.reason === "trial"
+                      ? "Your business number is picked here once your paid plan starts."
+                      : lockedBody}
+                  </span>
+                  {onBilling && (
+                    <button className="primary" onClick={onBilling}>
+                      Go to Billing
+                    </button>
+                  )}
+                </div>
               ) : (
                 <>
                   <p className="comm-help">
@@ -595,6 +645,7 @@ export default function CommunicationsSettings({
                     className="primary"
                     onClick={startCarrier}
                     disabled={
+                      setupLocked ||
                       !number ||
                       !form.messaging_use_cases.length ||
                       !form.consent_methods.length ||
@@ -614,7 +665,7 @@ export default function CommunicationsSettings({
                     !["in_progress", "in_review", "approved"].includes(
                       registration.campaign_status,
                     ) && (
-                      <button className="primary" onClick={startCampaign}>
+                      <button className="primary" onClick={startCampaign} disabled={setupLocked}>
                         Open prefilled campaign form →
                       </button>
                     )}
