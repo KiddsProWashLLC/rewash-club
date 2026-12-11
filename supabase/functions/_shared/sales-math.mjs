@@ -293,3 +293,28 @@ export const balanceCents = (invoice) =>
 
 export const formatMoney = (cents) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(fromCents(cents));
+
+/**
+ * Card fee ("surcharge") rules. Each company picks a percent in Settings
+ * (0 = off, at most MAX_CARD_FEE_PERCENT because card networks cap it).
+ * Plan members never pay it: their subscriptions are never surcharged and
+ * neither are their invoices. Only one-time customers paying an invoice by
+ * card do. Cash and check never pay it.
+ */
+export const MAX_CARD_FEE_PERCENT = 3;
+
+export const cardFeePercent = (settings) =>
+  Math.min(MAX_CARD_FEE_PERCENT, Math.max(0, Math.round(num(settings?.card_fee_percent) * 100) / 100));
+
+/** True when this person is a one-time customer, not a plan member. */
+export const isOneTimeCustomer = (member) => member?.customer_type === "one_time";
+
+/** The fee percent that applies to paying this invoice by card (0 = none). */
+export function invoiceCardFeePercent(settings, invoice, member) {
+  if (invoice?.agreement_id || !isOneTimeCustomer(member)) return 0;
+  return cardFeePercent(settings);
+}
+
+/** The card fee in cents on an amount owed. */
+export const cardFeeCents = (owedCents, percent) =>
+  Math.max(0, Math.round((Math.max(0, num(owedCents)) * Math.min(MAX_CARD_FEE_PERCENT, Math.max(0, num(percent)))) / 100));

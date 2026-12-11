@@ -80,6 +80,9 @@ export default function PublicInvoice() {
     inv = data.invoice;
   const status = invoiceShownStatus(inv);
   const owed = balanceCents(inv);
+  // One-time customers paying by card add the company's card fee; plan members never do.
+  const feePercent = Number(data.card_fee_percent || 0);
+  const feeCents = feePercent ? Math.round(Number(data.card_fee || 0) * 100) : 0;
   const mark = String(o.name || "")
     .split(/\s+/)
     .map((w: string) => w[0])
@@ -181,11 +184,17 @@ export default function PublicInvoice() {
               {data.can_pay_by_card ? (
                 <>
                   <p className="ds-note">Pay securely by card through Stripe. Your card details never touch this site.</p>
+                  {feeCents > 0 && (
+                    <p className="pe-message pi-card-fee">
+                      Paying by card adds a {feePercent}% card processing fee ({formatMoney(feeCents)}), so the card total is{" "}
+                      <b>{formatMoney(owed + feeCents)}</b>. Pay {o.name} by cash or check to skip the fee.
+                    </p>
+                  )}
                   {error && <div className="ds-alert-bad">{error}</div>}
                   <div className="pa-sign-actions">
                     <button className="ds-btn ds-btn-primary" disabled={busy || owed <= 0} onClick={pay}>
                       <Icon name="check" size={16} />
-                      {busy ? "Opening secure page…" : `Pay ${formatMoney(owed)} by card`}
+                      {busy ? "Opening secure page…" : `Pay ${formatMoney(owed + feeCents)} by card`}
                     </button>
                   </div>
                 </>
