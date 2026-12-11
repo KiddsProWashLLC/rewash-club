@@ -11,6 +11,7 @@ import EstimatesAdmin from "../estimates-admin";
 import JobsAdmin from "../jobs-admin";
 import CustomersAdmin from "../customers-admin";
 import InvoicesAdmin from "../invoices-admin";
+import UpcomingPayments from "../upcoming-payments";
 import VisitsAdmin from "../visits-admin";
 import PlansAdmin from "../plans-admin";
 import OperationsAdmin from "../operations-admin";
@@ -40,6 +41,7 @@ import {
   type TenantBrand,
 } from "../tenant-brand";
 import { Icon } from "../theme/icons";
+import QuickCreate from "../quick-create";
 import "../theme/design-system.css";
 import "../theme/auth.css";
 import "../theme/phone.css";
@@ -111,6 +113,7 @@ export default function AdminPage() {
     }),
     [history, setHistory] = useState<string[]>([]),
     [menu, setMenu] = useState(false),
+    [quickOpen, setQuickOpen] = useState(false),
     // iPhone Duo side menu folded into one bubble (remembered on this device).
     [railFolded, setRailFolded] = useState(() => {
       try {
@@ -333,6 +336,7 @@ export default function AdminPage() {
   }, []);
   const go = (name: string) => {
     setMenu(false);
+    setQuickOpen(false);
     if (name === section && subpage) {
       // Tapping the tab you're on closes a member page opened on top of it.
       subpage.close();
@@ -348,26 +352,6 @@ export default function AdminPage() {
     setHistory((current) => [...current, section].slice(-12));
     setSection(name);
     window.history.pushState({ rwSection: name }, "", sectionUrl(name));
-  };
-  // Opens Members with the add-member form showing. AdminWorkspace restores an
-  // open form from this session key, so a draft in progress is kept as-is.
-  const addMember = () => {
-    if (!features.plans) {
-      // One-time-only companies add customers, not members.
-      sessionStorage.setItem("rewash:add-customer", "1");
-      if (section === "Customers") {
-        setSection("Dashboard");
-        setTimeout(() => setSection("Customers"));
-      } else go("Customers");
-      return;
-    }
-    const key = `rewash:add-member:${brand.slug || "default"}`;
-    if (!sessionStorage.getItem(key))
-      sessionStorage.setItem(key, JSON.stringify({ open: true }));
-    if (section === "Members") {
-      setSection("Dashboard");
-      setTimeout(() => setSection("Members"));
-    } else go("Members");
   };
   const backTo = history.at(-1) || "Dashboard";
   const backLabel =
@@ -652,6 +636,8 @@ export default function AdminPage() {
       <JobsAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
     ) : section === "Invoices" ? (
       <InvoicesAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
+    ) : section === "Upcoming Payments" ? (
+      <UpcomingPayments organizationId={brand.id} showToast={showToast} navigate={go} features={features} />
     ) : section === "Operations" ? (
       <OperationsAdmin
         organizationId={brand.id}
@@ -790,33 +776,19 @@ export default function AdminPage() {
               userId={session.user.id}
               navigate={go}
             />
-            {features.plans && screenAvailable("Agreements", features) ? (
-              <button className="ds-btn" onClick={() => go("Agreements")}>
-                Send agreement
-              </button>
-            ) : features.oneTime && screenAvailable("Estimates", features) ? (
-              <button
-                className="ds-btn"
-                onClick={() => {
-                  sessionStorage.setItem("rewash:new-estimate", "1");
-                  if (section === "Estimates") {
-                    setSection("Dashboard");
-                    setTimeout(() => setSection("Estimates"));
-                  } else go("Estimates");
-                }}
-              >
-                New estimate
-              </button>
-            ) : null}
-            {features.plans ? (
-              <button className="ds-btn ds-btn-primary" onClick={addMember} aria-label="Add member">
-                <Icon name="plus" size={16} /> <span className="top-label">Add member</span><span className="top-label-short">Member</span>
-              </button>
-            ) : (
-              <button className="ds-btn ds-btn-primary" onClick={addMember} aria-label="Add customer">
-                <Icon name="plus" size={16} /> <span className="top-label">Add customer</span><span className="top-label-short">Customer</span>
-              </button>
-            )}
+            {/* One "New" button opens the quick-create list (phones use the
+                round + beside the tab bar instead). */}
+            <button
+              className="ds-btn ds-btn-primary rw-quick-top"
+              onClick={() => {
+                setQuickOpen(!quickOpen);
+                setMenu(false);
+              }}
+              aria-expanded={quickOpen}
+              aria-haspopup="menu"
+            >
+              <Icon name="plus" size={16} /> New
+            </button>
             </>)}
           </div>
         </header>
@@ -871,6 +843,19 @@ export default function AdminPage() {
             <span>{railFolded ? "Show menu" : "Hide menu"}</span>
           </button>
         </nav>
+      )}
+      {!locked && (
+        <QuickCreate
+          open={quickOpen}
+          setOpen={(next) => {
+            setQuickOpen(next);
+            if (next) setMenu(false);
+          }}
+          features={features}
+          organizationId={brand.id}
+          navigate={go}
+          section={section}
+        />
       )}
       {toast && (
         <div className="toast" role="status" aria-live="polite">

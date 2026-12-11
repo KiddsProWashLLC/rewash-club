@@ -34,6 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "Today", label: "Today", icon: "today", group: "Workspace", kind: "shared", help: "Today's visits and jobs." },
   { route: "Schedule", label: "Schedule", icon: "calendar", group: "Workspace", kind: "shared", help: "Calendar of visits and jobs." },
   { route: "Inbox", label: "Inbox", icon: "inbox", group: "Workspace", kind: "shared", help: "Texts with customers." },
+  { route: "Upcoming Payments", label: "Upcoming payments", icon: "money", group: "Workspace", kind: "shared", help: "When money is coming in from saved cards and invoices." },
   { route: "Members", label: "Members", icon: "members", group: "Service plans", kind: "plans", help: "People on a service plan." },
   { route: "Plans", label: "Plans", icon: "sparkle", group: "Service plans", kind: "plans", help: "The service plans you sell." },
   { route: "Agreements", label: "Agreements", icon: "agreement", group: "Service plans", kind: "plans", help: "Plan agreements sent and signed." },
@@ -93,6 +94,36 @@ export function tabsFor(features: BusinessFeatures): { route: string; label: str
         : null;
   if (people) tabs.push(people);
   return tabs.filter((tab) => screenAvailable(tab.route, features));
+}
+
+// Quick-create (+) list, used by app/quick-create.tsx.
+export type QuickItem = {
+  key: string;
+  label: string;
+  icon: string;
+  section: string;
+  /** Needs a member picked first (touch-ups belong to a member). */
+  pickMember?: boolean;
+  tab?: string;
+};
+
+/**
+ * What this company can create, top to bottom. People come last so they sit
+ * nearest the + button (and the thumb). Pure, so it can be tested.
+ */
+export function quickItemsFor(features: BusinessFeatures): QuickItem[] {
+  const all: (QuickItem & { when: boolean })[] = [
+    { key: "touchup", label: "Touch-up", icon: "wrench", section: "Members", tab: "Touch-Ups", pickMember: true, when: features.plans && screenAvailable("Operations", features) && screenAvailable("Members", features) },
+    { key: "agreement", label: "Plan agreement", icon: "agreement", section: "Agreements", when: features.plans && screenAvailable("Agreements", features) },
+    { key: "invoice", label: "Invoice", icon: "receipt", section: "Invoices", when: features.oneTime && screenAvailable("Invoices", features) },
+    { key: "job", label: "Job", icon: "briefcase", section: "Jobs", when: features.oneTime && screenAvailable("Jobs", features) },
+    { key: "estimate", label: "Estimate", icon: "clipboard", section: "Estimates", when: features.oneTime && screenAvailable("Estimates", features) },
+    { key: "customer", label: "Customer", icon: "user", section: "Customers", when: features.oneTime && screenAvailable("Customers", features) },
+    { key: "member", label: "Member", icon: "members", section: "Members", when: features.plans && screenAvailable("Members", features) },
+  ];
+  return all
+    .filter((item) => item.when)
+    .map((item) => ({ key: item.key, label: item.label, icon: item.icon, section: item.section, pickMember: item.pickMember, tab: item.tab }));
 }
 
 /** Short summary for settings: "Service plans and one-time jobs". */

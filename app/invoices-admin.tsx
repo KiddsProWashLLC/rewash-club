@@ -20,8 +20,11 @@ import {
   NEEDS_SQL,
   personName,
   salesCall,
+  PreviewDialog,
+  saveSalesRow,
   SendDialog,
   shortDate,
+  useOrgBrand,
   todayKey,
   useCatalog,
   useCustomers,
@@ -48,14 +51,18 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
     [filter, setFilter] = useState<string>("unpaid"),
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null);
-  // A link from another screen opens that exact invoice.
-  useOpenTarget("Invoices", !loading, (target) => {
-    const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
-    if (row) setEditing(row);
-  });
   const { customers, reload } = useCustomers(organizationId);
   const { settings } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
+  // A link from another screen opens that exact invoice.
+  useOpenTarget("Invoices", !loading, (target) => {
+    if (target.create) {
+      setTab("invoices");
+      return setEditing({ tax_rate: settings.tax_rate, items: [], message: settings.invoice_message || "" });
+    }
+    const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
+    if (row) setEditing(row);
+  });
   const load = async () => {
     const [inv, pay] = await Promise.all([
       db
@@ -282,12 +289,16 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
     tax_rate: initial.tax_rate ?? settings.tax_rate ?? 0,
     due_date: initial.due_date || "",
     message: initial.message || "",
+    // null on a saved invoice means "the company's default terms".
+    terms: initial.terms ?? settings.invoice_terms ?? "",
     internal_notes: initial.internal_notes || "",
   }));
   const draft = useFormDraft(["paid", "void"].includes(initial.status) ? null : draftKey("invoice", organizationId), form, initial);
   const [busy, setBusy] = useState(""),
     [sending, setSending] = useState(false),
+    [previewing, setPreviewing] = useState<any>(null),
     [paying, setPaying] = useState(false);
+  const brand = useOrgBrand(organizationId);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !sending && !paying && close();
     window.addEventListener("keydown", onKey);
@@ -331,10 +342,10 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
       due_date: form.due_date || null,
       message: String(form.message || "").trim() || null,
       internal_notes: String(form.internal_notes || "").trim() || null,
+      terms: String(form.terms ?? "").trim(),
     };
-    const { data, error } = form.id
-      ? await db.from("invoices").update(row).eq("id", form.id).select("id").single()
-      : await db.from("invoices").insert(row).select("id").single();
+    const { data, error, missing } = await saveSalesRow("invoices", form.id, row, ["terms"]);
+    if (missing.length) showToast("Saved, but terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql).");
     setBusy("");
     if (error || !data) {
       showToast(`The invoice could not be saved: ${error?.message || "unknown error"}`);
@@ -349,7 +360,37 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
   const startSend = async () => {
     if (totals.total <= 0) return showToast("The total has to be above $0.");
     const id = await save(true);
-    if (id) setSending(true);
+    if (id) {
+      setPreviewing(null);
+      setSending(true);
+    }
+  };
+  /** What the customer's invoice page will show, built from this draft (nothing is saved or sent). */
+  const previewData = () => {
+    const due = form.due_date || (initial.status && initial.status !== "draft" ? initial.due_date : addDays(todayKey(), settings.invoice_due_days ?? 7));
+    return {
+      organization: brand || { name: "" },
+      customer: { first_name: customer?.first_name || "Customer", last_name: customer?.last_name || "" },
+      invoice: {
+        number: initial.number || "",
+        title: String(form.title || "").trim() || "Invoice",
+        status: initial.status === "paid" ? "paid" : "sent",
+        items: form.items.filter((i: any) => String(i.name || "").trim()),
+        discount: totals.discount / 100,
+        tax_rate: Number(form.tax_rate) || 0,
+        subtotal: totals.subtotal / 100,
+        tax: totals.tax / 100,
+        total: totals.total / 100,
+        amount_paid: Number(initial.amount_paid) || 0,
+        issued_on: initial.issued_on || todayKey(),
+        due_date: due,
+        message: String(form.message || "").trim() || null,
+        terms: String(form.terms ?? "").trim() || null,
+        paid_at: initial.paid_at || null,
+        paid_method: initial.paid_method || null,
+      },
+      can_pay_by_card: true,
+    };
   };
   const voidIt = async () => {
     if (!window.confirm(`Void invoice #${initial.number}? The customer's link will say nothing is owed.`)) return;
@@ -445,7 +486,17 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
             </label>
             <label className="ds-field wide">
               Note to the customer
-              <textarea rows={2} disabled={locked} value={form.message} onChange={(e) => set({ message: e.target.value })} />
+              <textarea rows={3} disabled={locked} value={form.message} onChange={(e) => set({ message: e.target.value })} />
+            </label>
+            <label className="ds-field wide">
+              Terms
+              <textarea
+                rows={4}
+                disabled={locked}
+                value={form.terms ?? ""}
+                onChange={(e) => set({ terms: e.target.value })}
+                placeholder="Shown at the bottom of their invoice. Set the usual terms in Settings > Price book."
+              />
             </label>
             <label className="ds-field wide">
               Private note (team only)
@@ -507,6 +558,10 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
               </button>
             )}
             <span className="sales-spacer" />
+            <button className="ds-btn" onClick={() => setPreviewing(previewData())} disabled={Boolean(busy) || !form.member_id}>
+              <Icon name="photo" size={16} />
+              Preview
+            </button>
             {!locked && (
               <button className="ds-btn ds-btn-primary" onClick={() => void save()} disabled={Boolean(busy)}>
                 {busy === "save" ? "Saving…" : initial.id ? "Save" : "Create invoice"}
@@ -515,6 +570,9 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
           </div>
         </div>
       </aside>
+      {previewing && (
+        <PreviewDialog kind="invoice" payload={previewing} onClose={() => setPreviewing(null)} onSend={locked || totals.total <= 0 ? undefined : startSend} />
+      )}
       {sending && (
         <SendDialog
           title={`Send invoice #${initial.number || ""}`}

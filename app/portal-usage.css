@@ -1,0 +1,16 @@
+/* Portal use: Members column + filter row, member page card. */
+.app-shell .pu-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.app-shell .pu-cell small { font: 400 12px/1.35 var(--ds-font); color: var(--ds-muted); white-space: nowrap; }
+.app-shell .pu-toolbar { border-top: 1px solid var(--ds-line, rgba(0,0,0,.06)); padding-top: 10px; flex-wrap: wrap; }
+.app-shell .pu-toolbar-label { font: 600 13px var(--ds-font); color: var(--ds-muted); }
+.app-shell .pu-body { display: grid; gap: 14px; }
+.app-shell .pu-kv dd small { color: var(--ds-muted); font-weight: 400; }
+.app-shell .pu-sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.app-shell .pu-sessions li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--ds-line, rgba(0,0,0,.06)); }
+.app-shell .pu-sessions li:first-child { border-top: 0; padding-top: 0; }
+.app-shell .pu-sessions b { font: 600 14px var(--ds-font); color: var(--ds-ink); }
+.app-shell .pu-sessions small { font: 400 13px/1.4 var(--ds-font); color: var(--ds-muted); overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .app-shell .pu-cell small { display: none; }
+  .app-shell .pu-toolbar .ds-seg { overflow-x: auto; max-width: 100%; }
+}

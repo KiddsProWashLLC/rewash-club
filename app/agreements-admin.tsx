@@ -236,6 +236,11 @@ export default function AgreementsAdmin({
   );
   // Links from a member page or an alert open that member's newest agreement.
   useOpenTarget("Agreements", loaded, (target) => {
+    if (target.create) {
+      // Quick-create: the new plan form, for this member when one was picked.
+      setDetailId("");
+      return setPlanFor(target.memberId || "");
+    }
     const match =
       agreements.find((a) => a.id === target.agreementId) ||
       agreements.find((a) => a.member_id === target.memberId);

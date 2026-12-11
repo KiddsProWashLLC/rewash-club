@@ -47,3 +47,18 @@ test("estimate math knows twice-a-year billing", () => {
   assert.equal(t.perYear, 2);
   assert.equal(t.planYear, 80000);
 });
+
+test("Chase's example: $500 wash twice a year, 20% off", () => {
+  const plan = { ...wash, pricing: "discount", discount_percent: 20 };
+  const by = (f) => planCharges({ ...plan, billing_frequency: f }).recurring;
+  assert.deepEqual([by("monthly"), by("quarterly"), by("semiannual"), by("annual")], [66.67, 200, 400, 800]);
+});
+
+test("size plans use monthly tiers, billed any frequency", () => {
+  const plan = { ...wash, pricing: "size", size_tiers: [{ min: 0, max: 1999, monthly: 180 }, { min: "2000", max: "", monthly: "200" }] };
+  assert.equal(planCharges({ ...plan, billing_frequency: "monthly" }, 2300, 3).recurring, 200);
+  assert.equal(planCharges({ ...plan, billing_frequency: "monthly" }, 2300, 3).setup, 600);
+  assert.equal(planCharges({ ...plan, billing_frequency: "quarterly" }, 1500, 3).recurring, 540);
+  assert.match(planProblem({ ...plan, size_tiers: [{ min: 0, max: 2000, monthly: 1 }, { min: 1500, max: null, monthly: 2 }] }), /overlap/);
+  assert.deepEqual(planRow(plan, "o").size_tiers[1], { min: 2000, max: null, monthly: 200 });
+});

@@ -14,6 +14,8 @@ export type OpenTarget = {
   // Estimates, One-time jobs and Invoices: the row to open.
   recordId?: string | null;
   tab?: string;
+  // Quick-create (+): open the screen's blank "new" form instead of a record.
+  create?: boolean;
 };
 
 const KEY = "rewash:open-target",

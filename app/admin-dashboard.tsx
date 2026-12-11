@@ -8,6 +8,8 @@ import { openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord } from "./admin-links";
 import { DEFAULT_FEATURES, type BusinessFeatures } from "./business-features";
 import { oneTimeStats } from "./one-time-stats";
+import "./upcoming-payments.css";
+import { pastDue, sumAmount, upcomingCharges, whenLabel, within } from "./upcoming-payments-math";
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -47,6 +49,7 @@ export default function AdminDashboard({
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),
     [agreements, setAgreements] = useState<any[]>([]),
+    [billing, setBilling] = useState<any[]>([]),
     [sales, setSales] = useState<{ estimates: any[]; jobs: any[]; invoices: any[] }>({ estimates: [], jobs: [], invoices: [] }),
     [loading, setLoading] = useState(true);
   const load = async () => {
@@ -96,6 +99,12 @@ export default function AdminDashboard({
         )
         .eq("members.organization_id", organizationId),
     ]);
+    // Saved-card plan billing (empty until the company turns on card payments).
+    const b = await db
+      .from("agreement_billing")
+      .select("agreement_id,member_id,status,recurring_amount,billing_frequency,next_payment_on,card_brand,card_last4,card_exp,members(first_name,last_name)")
+      .eq("organization_id", organizationId);
+    setBilling(b.error ? [] : b.data || []);
     const s = await salesLoad;
     if (s) setSales({ estimates: s[0].data || [], jobs: s[1].data || [], invoices: s[2].data || [] });
     setAgreements(ag.data || []);
@@ -221,6 +230,10 @@ export default function AdminDashboard({
       [active, visits, agreements],
     ),
     one = oneTimeStats(sales, todayKey, visitDay),
+    charges = upcomingCharges(billing, todayKey, 30),
+    next7 = sumAmount(within(charges, todayKey, 7)),
+    next30 = sumAmount(charges),
+    failedPayments = pastDue(billing),
     // Today's route and upcoming list mix plan visits and one-time jobs.
     route = [
       ...(plans ? today.map((v) => ({ kind: "visit" as const, row: v })) : []),
@@ -245,6 +258,7 @@ export default function AdminDashboard({
     `${x?.first_name || ""} ${x?.last_name || ""}`.trim() || "Member";
   const attentionCount =
     missedCount +
+    failedPayments.length +
     (plans ? open.length + gaps.length : 0) +
     (oneTime ? one.overdue.length + one.toInvoice.length + one.unscheduledJobs.length : 0);
   const attention = missedCount + (plans ? open.length : 0) + (oneTime ? one.overdue.length : 0);
@@ -294,6 +308,22 @@ export default function AdminDashboard({
             value={open.length}
             copy={`${open.filter((x) => x.status === "received").length} new`}
             click={() => navigate("Operations")}
+          />
+        )}
+        {(plans || billing.length > 0) && (
+          <Kpi
+            icon="money"
+            label="Coming in (7 days)"
+            value={money(next7)}
+            copy={
+              failedPayments.length
+                ? `${failedPayments.length} failed payment${failedPayments.length === 1 ? "" : "s"}`
+                : billing.length
+                  ? `${money(next30)} in the next 30 days`
+                  : "No saved cards yet"
+            }
+            tone={failedPayments.length ? "bad" : undefined}
+            click={() => navigate("Upcoming Payments")}
           />
         )}
         <Kpi
@@ -447,6 +477,15 @@ export default function AdminDashboard({
             empty="Nothing needs you right now."
             count={attentionCount}
           >
+            {failedPayments.slice(0, 4).map((b) => (
+              <Row
+                key={`pay-${b.agreement_id}`}
+                tag={["Payment failed", "bad"]}
+                title={name(b.members)}
+                copy={`${money(Number(b.recurring_amount || 0))} didn't go through`}
+                act={["Fix", () => navigate("Upcoming Payments")]}
+              />
+            ))}
             {one.missedJobs.slice(0, 4).map((j) => (
               <Row
                 key={`job-${j.id}`}
@@ -515,6 +554,23 @@ export default function AdminDashboard({
               />
             ))}
           </Panel>
+          {charges.length > 0 && (
+            <Panel
+              title="Payments coming in"
+              badge={money(next30)}
+              action="Open"
+              click={() => navigate("Upcoming Payments")}
+            >
+              {charges.slice(0, 5).map((c) => (
+                <div className="up-mini-row" key={c.key}>
+                  <span>
+                    {name(c.row.members)} <small>· {whenLabel(todayKey, c.date)}</small>
+                  </span>
+                  <b>{money(c.amount)}</b>
+                </div>
+              ))}
+            </Panel>
+          )}
           <Panel
             title="Inbox"
             action="View all"

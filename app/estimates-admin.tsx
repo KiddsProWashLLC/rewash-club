@@ -39,8 +39,11 @@ import {
   NEEDS_SQL,
   personName,
   salesCall,
+  PreviewDialog,
+  saveSalesRow,
   SendDialog,
   shortDate,
+  useOrgBrand,
   todayKey,
   uid,
   useCatalog,
@@ -73,6 +76,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     [editorKey, setEditorKey] = useState(0);
   // A link from another screen opens that exact estimate.
   useOpenTarget("Estimates", !loading, (target) => {
+    if (target.create) return setEditing(target.memberId ? { member_id: target.memberId } : {});
     const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
     if (row) setEditing(row);
   });
@@ -278,6 +282,8 @@ function EstimateEditor({
     title: initial.title || "Estimate",
     valid_until: initial.valid_until || addDays(todayKey(), settings.estimate_valid_days || 30),
     message: initial.message ?? settings.estimate_message ?? "",
+    // null on a saved estimate means "the company's default terms".
+    terms: initial.terms ?? settings.estimate_terms ?? "",
     internal_notes: initial.internal_notes || "",
     tax_rate: initial.tax_rate ?? settings.tax_rate ?? 0,
     options: initial.options?.length ? initial.options : [blankOption(1)],
@@ -285,6 +291,7 @@ function EstimateEditor({
   }));
   const [busy, setBusy] = useState(""),
     [sending, setSending] = useState(false),
+    [previewing, setPreviewing] = useState<any>(null),
     [approveFor, setApproveFor] = useState<string>(""),
     [template, setTemplate] = useState<any>(null),
     [savedPlans, setSavedPlans] = useState<ServicePlan[]>([]),
@@ -293,6 +300,7 @@ function EstimateEditor({
   const draft = useFormDraft(locked ? null : draftKey("estimate", organizationId), { form, homeSize }, initial);
   const keepRestoredSize = useRef(Boolean(restored));
   const customer = customers.find((c: any) => c.id === form.member_id);
+  const brand = useOrgBrand(organizationId);
   const homeProperty = customer?.properties?.find((x: any) => x.id === form.property_id) || customer?.properties?.[0];
   const savedSize = homeProperty?.square_feet ? String(homeProperty.square_feet) : "";
   // Show the customer's saved home size when they are picked.
@@ -371,9 +379,10 @@ function EstimateEditor({
       const fromOptions = oneTimeOptions.flatMap((o: EstimateOption) => o.items || []).find((i: any) => i.name?.trim().toLowerCase() === key);
       if (fromOptions) return { ...fromOptions, id: uid(), optional: false, times_per_year: svc.times_per_year };
       const fromBook = catalog.find((c: any) => c.name?.trim().toLowerCase() === key);
-      const item = fromBook ? newItem(fromBook, true) : { ...newItem(undefined, true), name: svc.name, unit_price: 0 };
-      // A per-sq-ft service uses the home's size as the quantity.
-      if (item.unit === "sqft" && squareFeet) item.quantity = squareFeet;
+      // A service priced per sq ft uses the home's size (flat price when the size isn't known).
+      const item = fromBook
+        ? newItem(fromBook, true, squareFeet ? { sqft: Number(squareFeet) } : {})
+        : { ...newItem(undefined, true), name: svc.name, unit_price: 0 };
       return { ...item, times_per_year: svc.times_per_year };
     });
   /** The plan's price from the home-size tier. */
@@ -497,10 +506,10 @@ function EstimateEditor({
       tax_rate: Number(form.tax_rate) || 0,
       options: form.options,
       plan_defaults: form.options.some((o: EstimateOption) => o.kind === "plan") ? planDefaults() : null,
+      terms: String(form.terms ?? "").trim(),
     };
-    const { data, error } = form.id
-      ? await db.from("estimates").update(row).eq("id", form.id).select("id").single()
-      : await db.from("estimates").insert(row).select("id").single();
+    const { data, error, missing } = await saveSalesRow("estimates", form.id, row, ["terms"]);
+    if (missing.length) showToast("Saved, but terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql).");
     setBusy("");
     if (error || !data) {
       showToast(`The estimate could not be saved: ${error?.message || "unknown error"}`);
@@ -516,8 +525,31 @@ function EstimateEditor({
   const startSend = async () => {
     if (problem) return showToast(problem);
     const id = await save(true);
-    if (id) setSending(true);
+    if (id) {
+      setPreviewing(null);
+      setSending(true);
+    }
   };
+  /** What the customer's page will show, built from this draft (nothing is saved or sent). */
+  const previewData = () => ({
+    organization: brand || { name: "" },
+    customer: { first_name: customer?.first_name || "Customer", last_name: customer?.last_name || "", phone_last4: null, sms_status: "opted_in" },
+    property: homeProperty ? { address_line1: homeProperty.address_line1, city: homeProperty.city, state: homeProperty.state } : null,
+    estimate: {
+      number: initial.number || "",
+      title: String(form.title || "").trim() || "Estimate",
+      status: "sent",
+      options: form.options,
+      tax_rate: Number(form.tax_rate) || 0,
+      message: String(form.message || "").trim() || null,
+      terms: String(form.terms ?? "").trim() || null,
+      valid_until: form.valid_until || null,
+      chosen_option_id: null,
+      chosen_optional: [],
+      chosen_kind: null,
+      has_plan_agreement: false,
+    },
+  });
   const remove = async () => {
     if (!form.id || !window.confirm(`Delete estimate #${initial.number || ""}? This can't be undone.`)) return;
     const { error } = await db.from("estimates").delete().eq("id", form.id);
@@ -585,7 +617,27 @@ function EstimateEditor({
               />
               {homeProperty?.id && (
                 <div className="sales-house">
-                  <HouseMeasureCard compact organizationId={organizationId} propertyId={homeProperty.id} showToast={showToast} onMeasurements={setMeasurements} />
+                  <HouseMeasureCard
+                    compact
+                    organizationId={organizationId}
+                    propertyId={homeProperty.id}
+                    showToast={showToast}
+                    onMeasurements={setMeasurements}
+                    onAddSuggestion={(sg, m) => {
+                      const svc = catalog.find((c: any) => c.id === sg.service.id) || sg.service;
+                      const rateUnit = m.kind === "area" ? "sqft" : "linear_ft";
+                      const item = newItem(svc, false, { [rateUnit]: sg.quantity });
+                      let options = [...form.options];
+                      let at = options.findIndex((o: EstimateOption) => o.kind !== "plan");
+                      if (at < 0) {
+                        options = [...options, blankOption(1)];
+                        at = options.length - 1;
+                      }
+                      options[at] = { ...options[at], items: [...options[at].items, item] };
+                      set({ options });
+                      showToast(`Added ${svc.name} (${m.label}) to ${options[at].name}.`);
+                    }}
+                  />
                 </div>
               )}
               <div className="ds-form-grid" style={{ marginTop: 14 }}>
@@ -614,7 +666,16 @@ function EstimateEditor({
                 )}
                 <label className="ds-field wide">
                   Note to the customer
-                  <textarea rows={2} value={form.message || ""} onChange={(e) => set({ message: e.target.value })} placeholder="Shown at the top of their estimate" />
+                  <textarea rows={3} value={form.message || ""} onChange={(e) => set({ message: e.target.value })} placeholder="Shown at the top of their estimate" />
+                </label>
+                <label className="ds-field wide">
+                  Terms
+                  <textarea
+                    rows={4}
+                    value={form.terms ?? ""}
+                    onChange={(e) => set({ terms: e.target.value })}
+                    placeholder="Shown at the bottom of their estimate. Set the usual terms in Settings > Price book."
+                  />
                 </label>
               </div>
 
@@ -724,6 +785,10 @@ function EstimateEditor({
                 <button className="ds-btn" onClick={() => void save()} disabled={Boolean(busy)}>
                   {busy === "save" ? "Saving…" : "Save draft"}
                 </button>
+                <button className="ds-btn" onClick={() => setPreviewing(previewData())} disabled={Boolean(busy) || !form.member_id}>
+                  <Icon name="photo" size={16} />
+                  Preview
+                </button>
                 <button className="ds-btn ds-btn-primary" onClick={startSend} disabled={Boolean(busy)}>
                   <Icon name="inbox" size={16} />
                   {form.status === "draft" ? "Send" : "Resend"}
@@ -749,6 +814,7 @@ function EstimateEditor({
           )}
         </div>
       </aside>
+      {previewing && <PreviewDialog kind="estimate" payload={previewing} onClose={() => setPreviewing(null)} onSend={locked ? undefined : startSend} />}
       {sending && (
         <SendDialog
           title={`Send estimate${initial.number ? ` #${initial.number}` : ""}`}
