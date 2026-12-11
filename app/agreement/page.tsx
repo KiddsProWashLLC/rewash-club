@@ -8,7 +8,7 @@ import { Icon } from "../theme/icons";
 import { StatusPill } from "../theme/ui";
 import { applyBrandColors } from "../tenant-brand";
 import { supabase } from "../supabase";
-import { billingSummary, quarterCaption, termsParagraphs } from "../plan-helpers";
+import { billingSummary, termsParagraphs, usedQuarterCaption, usedQuarters } from "../plan-helpers";
 import "../payments.css";
 import { billingCall, cardLabel, cents, longDate, takeCheckoutReturn, type BillingState } from "../payments";
 const money = (n: any) =>
@@ -236,6 +236,7 @@ export default function PublicAgreement() {
     schedule = a.service_schedule || {},
     billing = billingSummary(a),
     labels = [0, 1, 2, 3].map((i) => schedule?._labels?.[i] || `Q${i + 1}`),
+    quarters = usedQuarters(schedule),
     services = Object.entries(schedule).filter(([service, visits]) => service !== "_labels" && Array.isArray(visits)) as [string, number[]][],
     mark = String(o.name || "").split(/\s+/).map((w: string) => w[0]).join("").slice(0, 2).toUpperCase(),
     open = ["sent", "viewed"].includes(a.status);
@@ -277,14 +278,14 @@ export default function PublicAgreement() {
                     <thead>
                       <tr>
                         <th>Service</th>
-                        {labels.map((label, i) => <th className="ds-center" key={label}>{label}{a.starts_on && <small style={{ display: "block", fontWeight: 400 }}>{quarterCaption(a.starts_on, i + 1)}</small>}</th>)}
+                        {quarters.map((q) => <th className="ds-center" key={q}>{labels[q - 1]}{a.starts_on && <small style={{ display: "block", fontWeight: 400 }}>{usedQuarterCaption(a.starts_on, q, quarters)}</small>}</th>)}
                       </tr>
                     </thead>
                     <tbody>
                       {services.map(([service, visits]) => (
                         <tr key={service}>
                           <td><b>{service}</b></td>
-                          {[1, 2, 3, 4].map((q) => (
+                          {quarters.map((q) => (
                             <td className="ds-center" key={q}>
                               {visits.includes(q)
                                 ? <span className="mp-yes" aria-label="Included"><Icon name="check" size={14} /></span>

@@ -14,6 +14,13 @@ const money = (n: number) =>
     currency: "USD",
     maximumFractionDigits: 0,
   }).format(n);
+/** Visits a year on an agreement: quarters that have at least one service (4 when unknown). */
+const visitsPerYear = (schedule: any) => {
+  const quarters = new Set<number>();
+  for (const [key, value] of Object.entries(schedule || {}))
+    if (key !== "_labels" && Array.isArray(value)) value.forEach((q) => quarters.add(Number(q)));
+  return quarters.size || 4;
+};
 const day = (d: string) =>
     new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
   clock = (d: string) =>
@@ -85,7 +92,7 @@ export default function AdminDashboard({
       db
         .from("service_agreements")
         .select(
-          "id,member_id,status,recurring_amount,billing_frequency,sent_at,accepted_at,members!inner(organization_id)",
+          "id,member_id,status,recurring_amount,billing_frequency,sent_at,accepted_at,service_schedule,members!inner(organization_id)",
         )
         .eq("members.organization_id", organizationId),
     ]);
@@ -202,13 +209,14 @@ export default function AdminDashboard({
         active
           .map((m) => ({
             member: m,
-            missing: [1, 2, 3, 4].filter(
+            // Plans can have 1-4 visits a year: one per quarter that has services.
+            missing: Array.from({ length: visitsPerYear(agreements.find((a) => a.status === "accepted" && a.member_id === m.id)?.service_schedule) }, (_, i) => i + 1).filter(
               (q) =>
                 !visits.some((v) => v.member_id === m.id && v.quarter === q),
             ),
           }))
           .filter((x) => x.missing.length),
-      [active, visits],
+      [active, visits, agreements],
     ),
     one = oneTimeStats(sales, todayKey, visitDay),
     // Today's route and upcoming list mix plan visits and one-time jobs.
