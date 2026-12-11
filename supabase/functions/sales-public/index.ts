@@ -83,14 +83,21 @@ async function termsFor(admin: any, organizationId: string, own: unknown, key: "
 
 async function findByToken(admin: any, table: "estimates" | "invoices", token: string) {
   if (!token || token.length < 40) return null;
-  const { data } = await admin
-    .from(table)
-    .select(
-      `*,members!inner(${MEMBER_FIELDS}),organizations!inner(${ORG_FIELDS})${table === "estimates" ? ",properties(address_line1,city,state)" : ""}`,
-    )
-    .eq("public_token_hash", await hashToken(token))
-    .maybeSingle();
-  return data;
+  const hash = await hashToken(token);
+  const lookup = (column: string) =>
+    admin
+      .from(table)
+      .select(
+        `*,members!inner(${MEMBER_FIELDS}),organizations!inner(${ORG_FIELDS})${table === "estimates" ? ",properties(address_line1,city,state)" : ""}`,
+      )
+      .eq(column, hash)
+      .maybeSingle();
+  const { data } = await lookup("public_token_hash");
+  if (data) return data;
+  // The link in the latest automatic follow-up (sales-followups). Before the
+  // follow-ups database update the column is missing and this finds nothing.
+  const { data: fromReminder } = await lookup("reminder_token_hash");
+  return fromReminder || null;
 }
 
 Deno.serve(async (req) => {

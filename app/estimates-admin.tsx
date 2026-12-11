@@ -6,6 +6,7 @@
 // customer approves one option from a private link.
 import { useEffect, useRef, useState } from "react";
 import DrawerBack from "./drawer-back";
+import { FollowupPanel } from "./followup-settings";
 import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
@@ -601,6 +602,8 @@ function EstimateEditor({
                 : "Add options for the customer to choose from. They approve one from their private link."}
             </p>
           </div>
+
+          {initial.id && <FollowupPanel kind="estimate" record={initial} organizationId={organizationId} showToast={showToast} />}
 
           {locked ? (
             <LockedSummary estimate={initial} navigate={navigate} onDuplicate={duplicate} />

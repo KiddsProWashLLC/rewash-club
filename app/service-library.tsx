@@ -9,6 +9,7 @@ import { Icon } from "./theme/icons";
 import { cardFeeCents, cardFeePercent, cleanTiers, MAX_CARD_FEE_PERCENT, DEFAULT_PLAN_SERVICES, DEFAULT_SIZE_TIERS, formatMoney, withDefaultValues, MAX_TIMES_PER_YEAR, servicePricing, servicePriceText, tierLabel, UNITS, type Unit } from "../supabase/functions/_shared/sales-math.mjs";
 import { DEFAULT_MEASURE_TYPES, measuredRate, measureTypesFrom, namesMatch, type MeasureKind, type MeasureType } from "./measure-math";
 import "./sales.css";
+import { FollowupSettingsCard } from "./followup-settings";
 
 export type CatalogService = {
   id: string;
@@ -341,6 +342,7 @@ export default function ServiceLibrary({ organizationId, showToast, onChange }: 
       <PlanSizePricing organizationId={organizationId} showToast={showToast} services={rows.map((r) => r.name)} />
       <MeasureTypesSettings organizationId={organizationId} showToast={showToast} services={rows.filter((r) => r.active !== false)} />
       <SalesDefaults organizationId={organizationId} showToast={showToast} />
+      <FollowupSettingsCard organizationId={organizationId} showToast={showToast} />
     </div>
   );
 }
