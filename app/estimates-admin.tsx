@@ -517,7 +517,7 @@ function EstimateEditor({
     };
     const { data, error, missing } = await saveSalesRow("estimates", form.id, row, ["terms", "deposit_type", "deposit_value"]);
     if (missing.includes("deposit_type") && cleanDeposit(form).deposit_type !== "none")
-      showToast("Saved, but the deposit needs the database update (supabase/migrations/20270103140000_estimate_deposits.sql).");
+      showToast("Saved, but the deposit needs the database update (supabase/migrations/20270106100000_estimate_deposits.sql).");
     else if (missing.includes("terms")) showToast("Saved, but terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql).");
     setBusy("");
     if (error || !data) {

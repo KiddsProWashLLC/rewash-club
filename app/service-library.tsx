@@ -417,7 +417,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
         /card_fee_percent/.test(error.message || "")
           ? "The card fee needs a quick database update first: run supabase/migrations/20261230100000_card_fee.sql in Supabase, then save again."
           : /deposit_percent/.test(error.message || "")
-            ? "Deposits need a quick database update first: run supabase/migrations/20270103140000_estimate_deposits.sql in Supabase, then save again."
+            ? "Deposits need a quick database update first: run supabase/migrations/20270106100000_estimate_deposits.sql in Supabase, then save again."
             : `Settings could not be saved: ${error.message}`,
       );
     showToast(
@@ -498,7 +498,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
             />
             <small>
               {depositMissing
-                ? "Needs the deposits database update (supabase/migrations/20270103140000_estimate_deposits.sql)."
+                ? "Needs the deposits database update (supabase/migrations/20270106100000_estimate_deposits.sql)."
                 : Number(form.deposit_percent) > 0
                   ? `New estimates ask for ${Number(form.deposit_percent)}% by card when the customer approves a one-time option (${formatMoney(Math.round(37500 * Math.min(100, Number(form.deposit_percent)) / 100))} on a $375 job). It comes off the final invoice. You can change it on any estimate. Plans never take a deposit.`
                   : "0 = no deposit. You can still ask for one on any estimate. Plans never take a deposit."}
