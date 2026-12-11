@@ -10,6 +10,7 @@ import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { StatusPill } from "./theme/ui";
 import { alertMember } from "./member-alert";
+import { DontNotify, QUIET_DELIVERY } from "./dont-notify";
 import { touchupChangeCopy, visitChangeCopy } from "./member-change-copy";
 import { formatCareDateTime } from "./local-date-time-input";
 import { TechnicianSelect } from "./technicians";
@@ -99,7 +100,7 @@ export async function saveScheduleChange(kind: ScheduleKind, row: any, next: Dat
             portal: kind === "job" ? false : { kind: kind === "visit" ? "visit" : "touchup", target_type: kind, target_id: row.id },
           })
         : change
-          ? "Member was not told (you turned that off)."
+          ? QUIET_DELIVERY
           : "";
   const lead = !next.scheduled_start
     ? "Taken off the calendar."
@@ -322,13 +323,7 @@ export function ReschedulePanel({ kind, row, organizationId, showToast, close, r
           <TechnicianSelect organizationId={organizationId} value={tech} onChange={setTech} />
         </label>
       </div>
-      <label className="rs-notify">
-        <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-        <span>
-          Text and email {first} about the change
-          <small>Sent only where they have allowed texts or emails.</small>
-        </span>
-      </label>
+      <DontNotify checked={!notify} onChange={(quiet) => setNotify(!quiet)} who={first} hint={`Leave unchecked to text and email ${first} the new date (only where they allow texts or emails).`} />
       <div className="ds-form-actions rs-actions">
         {kind !== "touchup" && row.scheduled_start && (
           <button className="ds-btn ds-btn-ghost" disabled={saving} onClick={unschedule}>
@@ -437,13 +432,7 @@ export function MoveDayDialog({ fromDay, visits, organizationId, showToast, clos
             </div>
             <h3 className="rs-h">Move them to</h3>
             <DayChooser day={day} setDay={setDay} today={today} current={fromDay} booked={booked} skip={picked} />
-            <label className="rs-notify">
-              <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-              <span>
-                Text and email each member their new date
-                <small>Sent only where they have allowed texts or emails.</small>
-              </span>
-            </label>
+            <DontNotify checked={!notify} onChange={(quiet) => setNotify(!quiet)} who="these members" hint="Leave unchecked to text and email each member their new date." />
             <div className="ds-form-actions rs-actions">
               <button className="ds-btn ds-btn-primary" disabled={saving || !day || !picked.length} onClick={run}>
                 {saving ? "Moving…" : day ? `Move ${picked.length} to ${dayLabel(day)}` : "Pick a day"}

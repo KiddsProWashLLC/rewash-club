@@ -2,7 +2,7 @@
 import AddressInput from "./address-input";
 import { TechnicianSelect } from "./technicians";
 import "./rewards-polish.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
 import LocalDateTimeInput, { formatCareDateTime } from "./local-date-time-input";
 import TouchupAdminCard from "./touchup-admin-card";
@@ -29,6 +29,7 @@ import { pickPhotoVisit, visitOrderQuarters } from "./plan-helpers";
 import { alertMember, alertMemberWhenSettled } from "./member-alert";
 import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
 import { openReschedule, useScheduleChanged } from "./reschedule";
+import { DontNotify, QUIET_DELIVERY } from "./dont-notify";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { useSubpage } from "./nav-stack";
 import { isOneTime, parseSquareFeet, saveSquareFeet } from "./sales-shared";
@@ -538,6 +539,12 @@ function MemberWorkspace({
     [recordingReferral, setRecordingReferral] = useState(false),
     [referralForm, setReferralForm] = useState({ name: "", email: "" });
   const [pinKey, setPinKey] = useState(0);
+  // "Don't notify" for the inline visit edits on the Visits tab.
+  const [quietVisits, setQuietVisits] = useState(false),
+    quietVisitsRef = useRef(false);
+  useEffect(() => {
+    quietVisitsRef.current = quietVisits;
+  }, [quietVisits]);
   const property = member.properties?.[0],
     membership = member.memberships?.[0];
   // The phone's top bar shows "‹ Members", and back swipe returns to the list.
@@ -793,12 +800,15 @@ function MemberWorkspace({
       .eq("id", id);
     if (error) return showToast(`Visit could not be updated: ${error.message}`);
     const before = visits.find((x) => x.id === id),
-      after = { ...before, ...changes };
+      after = { ...before, ...changes },
+      quiet = quietVisitsRef.current;
     if (before)
       // The date picker saves on every step, so wait until edits settle.
       alertMemberWhenSettled(`visit:${id}`, before, async (first: VisitSnapshot) => {
         const change = visitChangeCopy(first, after);
         if (!change) return;
+        // Checked when the edit was made or before the alert went out.
+        if (quiet || quietVisitsRef.current) return showToast(`${after.title}: ${QUIET_DELIVERY}`);
         const delivery = await alertMember({
           event: "visit_changes",
           memberId: member.id,
@@ -1218,6 +1228,12 @@ function MemberWorkspace({
         ))}
       {tab === "Visits" && (
         <Card title="Visits this plan year" meta="Dates, technician, status and checklist">
+          <DontNotify
+            checked={quietVisits}
+            onChange={setQuietVisits}
+            who={member.first_name || "this member"}
+            hint="While checked, date, technician and status changes you make on this tab are saved without a text or email."
+          />
           <div className="ds-list">
             {visitSlots.map((q) => {
               const v = visits.find((x) => x.quarter === q);

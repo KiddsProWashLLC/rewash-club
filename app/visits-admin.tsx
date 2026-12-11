@@ -8,6 +8,7 @@ import LocalDateTimeInput, {
 } from "./local-date-time-input";
 import DeferServiceDialog from "./defer-service-dialog";
 import { alertMember } from "./member-alert";
+import { DontNotify, QUIET_DELIVERY } from "./dont-notify";
 import {
   serviceAddedCopy,
   serviceRemovedCopy,
@@ -57,6 +58,7 @@ export default function VisitsAdmin({
       () => readVisitWork().selectedId || "",
     ),
     [draft, setDraft] = useState<any>(null),
+    [quiet, setQuiet] = useState(false),
     [newService, setNewService] = useState(""),
     [newServiceDescription, setNewServiceDescription] = useState(""),
     [newServicePrice, setNewServicePrice] = useState(""),
@@ -264,7 +266,9 @@ export default function VisitsAdmin({
       );
     }
     const change = original ? visitChangeCopy(original, draft) : null;
-    const delivery = change
+    const delivery = change && quiet
+      ? QUIET_DELIVERY
+      : change
       ? await alertMember({
           event: "visit_changes",
           memberId: draft.member_id,
@@ -429,6 +433,8 @@ export default function VisitsAdmin({
               setDraft={setDraft}
               saving={saving}
               save={save}
+              quiet={quiet}
+              setQuiet={setQuiet}
               resetVisit={resetVisit}
               deleteVisit={deleteVisit}
             />
@@ -593,6 +599,8 @@ function VisitDetails({
   setDraft,
   saving,
   save,
+  quiet,
+  setQuiet,
   resetVisit,
   deleteVisit,
   organizationId,
@@ -685,6 +693,9 @@ function VisitDetails({
           </Field>
         </div>
       </div>
+      <div style={{ padding: "0 18px 14px" }}>
+        <DontNotify checked={quiet} onChange={setQuiet} who={draft.members?.first_name || "the member"} />
+      </div>
       <div className="ds-card-foot">
         <div className="ds-item-actions">
           <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={resetVisit}>
@@ -695,7 +706,7 @@ function VisitDetails({
           </button>
         </div>
         <button className="ds-btn ds-btn-primary" disabled={saving} onClick={save}>
-          {saving ? "Saving…" : "Save and notify member"}
+          {saving ? "Saving…" : quiet ? "Save" : "Save and notify member"}
         </button>
       </div>
     </Card>
