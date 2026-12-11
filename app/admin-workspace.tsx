@@ -21,6 +21,7 @@ import { openRecord, useOpenTarget } from "./admin-links";
 import { useSubpage } from "./nav-stack";
 import { isOneTime, parseSquareFeet, saveSquareFeet } from "./sales-shared";
 import { MemberPortalCard, PortalCell } from "./portal-usage-admin";
+import PlanRequestsAdmin from "./plan-requests-admin";
 import { loadPortalUsage, portalBucket, type PortalBucket, type PortalUsage } from "./portal-usage";
 const SERVICES = [
   "House washing",
@@ -1036,6 +1037,9 @@ function MemberWorkspace({
           </button>
         ))}
       </nav>
+      {tab === "Overview" && !editing && loaded && (
+        <PlanRequestsAdmin memberId={member.id} visits={visits} showToast={showToast} />
+      )}
       {tab === "Overview" && !editing && loaded && (() => {
         // What to do next with a new member: agreement first, then the first visit.
         const signed = memberAgreements.find((a: any) => a.status === "accepted");

@@ -3,20 +3,32 @@ import MemberAgreements from "./member-agreements";
 import DrawerBack from "./drawer-back";
 import { FALLBACK_BRAND, initials, type TenantBrand } from "./tenant-brand";
 import { memberRewards as mergeMemberRewards } from "./reward-defaults";
-import MemberPhotos from "./member-photos";
 import MemberServiceApprovals from "./member-service-approvals";
 import ServiceMovementHistory from "./service-movement-history";
 import { formatCareDateTime } from "./local-date-time-input";
 import { useEffect, useMemo, useState } from "react";
 import "./theme/design-system.css";
 import "./theme/touch.css";
+import "./theme/phone.css";
 import "./theme/portal.css";
+import "./theme/portal-engage.css";
 import { Icon, type IconName } from "./theme/icons";
 import { Stat, StatusPill } from "./theme/ui";
 import type { Session } from "@supabase/supabase-js";
 import { supabase as db } from "./supabase";
 import { currentMembership, visitOrderQuarters } from "./plan-helpers";
 import { usePortalCheckIn } from "./portal-usage";
+import {
+  LatestBeforeAfterCard,
+  LiveStatus,
+  ManagePlan,
+  MemberQuickActions,
+  NextVisitCard,
+  PhotoTimeline,
+  PlanRequestDrawer,
+  PlanValueCard,
+  type RequestKind,
+} from "./member-engage";
 const NAV: [string, string, IconName, string][] = [
   ["Dashboard", "Overview", "home", "Your plan"],
   ["Visits", "Visits", "calendar", "Your plan"],
@@ -116,7 +128,20 @@ export default function LiveMemberPortal({
     [menu, setMenu] = useState(false),
     [panels, setPanels] = useState({ messages: false, notices: false }),
     [planActive, setPlanActive] = useState(false),
-    [planVisits, setPlanVisits] = useState(4);
+    [planVisits, setPlanVisits] = useState(4),
+    [agreement, setAgreement] = useState<any>(null),
+    [request, setRequest] = useState<{ kind: RequestKind; visit?: any } | null>(null),
+    [requestBump, setRequestBump] = useState(0),
+    [quickOpen, setQuickOpen] = useState(false),
+    [scrolled, setScrolled] = useState(false),
+    // iPhone Duo side menu folded into one bubble (same setting as the admin app).
+    [railFolded, setRailFolded] = useState(() => {
+      try {
+        return typeof window !== "undefined" && localStorage.getItem("rewash:duo-rail-folded") === "1";
+      } catch {
+        return false;
+      }
+    });
   const property = member.properties?.[0],
     membership = currentMembership(member.memberships);
   useEffect(() => {
@@ -134,7 +159,7 @@ export default function LiveMemberPortal({
           .single(),
         db
           .from("service_agreements")
-          .select("id,status,starts_on,accepted_at,service_schedule")
+          .select("id,status,starts_on,accepted_at,service_schedule,recurring_amount,billing_frequency,setup_amount")
           .eq("member_id", member.id),
         // Server blanks unpublished notes and checklists (see
         // supabase/migrations/20261208180000_member_visibility_rules.sql).
@@ -218,6 +243,7 @@ export default function LiveMemberPortal({
     setPlanActive(hasAcceptedAgreement);
     // A plan can have fewer than 4 visits a year (a twice-a-year plan has 2).
     const signed = (agreements.data || []).find((a: any) => a.status === "accepted");
+    setAgreement(signed || null);
     setPlanVisits(signed ? visitOrderQuarters(signed.service_schedule, signed.starts_on || String(signed.accepted_at || "").slice(0, 10)).length : 4);
     setVisits(visitRows);
     setSelected((openVisit: any) =>
@@ -355,23 +381,62 @@ export default function LiveMemberPortal({
       setTimeout(() => setToast(""), 2500);
     },
     go = (p: string) => {
-      if (p === "Dashboard") setPageHistory([]);
-      else if (p !== page) setPageHistory((items) => [...items, page]);
+      setMenu(false);
+      setQuickOpen(false);
+      setPanels({ messages: false, notices: false });
+      if (p === page) {
+        // Tapping the screen you're on goes back to its top (and out of a visit).
+        setSelected(null);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      setPageHistory((items) => [...items, page]);
+      // Each screen gets a history entry, so the phone's back swipe and the
+      // browser's back button step back through the portal like an app.
+      window.history.pushState({ ...(window.history.state || {}), rwMember: p }, "");
       setPage(p);
       setSelected(null);
-      setMenu(false);
-      setPanels({ messages: false, notices: false });
       window.scrollTo(0, 0);
     },
     goBack = () => {
-      const previous = pageHistory.at(-1) || "Dashboard";
-      setPageHistory((items) => items.slice(0, -1));
-      setPage(previous);
+      if (pageHistory.length && window.history.state?.rwMember) {
+        window.history.back();
+        return;
+      }
+      setPageHistory([]);
+      window.history.replaceState({ ...(window.history.state || {}), rwMember: "Dashboard" }, "");
+      setPage("Dashboard");
       setSelected(null);
       setMenu(false);
-      setPanels({ messages: false, notices: false });
+      window.scrollTo(0, 0);
+    },
+    openRequest = (kind: RequestKind, visit?: any) => {
+      setQuickOpen(false);
+      setMenu(false);
+      setRequest({ kind, visit: visit || null });
+    };
+  useEffect(() => {
+    window.history.replaceState({ ...(window.history.state || {}), rwMember: page }, "");
+    const onPop = (event: PopStateEvent) => {
+      const target = event.state?.rwMember;
+      if (typeof target !== "string" || !MEMBER_PAGES.has(target)) return;
+      setPage(target);
+      setPageHistory((items) => items.slice(0, -1));
+      setSelected(null);
+      setMenu(false);
+      setQuickOpen(false);
       window.scrollTo(0, 0);
     };
+    window.addEventListener("popstate", onPop);
+    const onScroll = () => setScrolled(window.scrollY > 40);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("scroll", onScroll);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const upcoming = useMemo(
     () =>
       visits
@@ -394,7 +459,7 @@ export default function LiveMemberPortal({
   const navButton = ([p, text, icon]: [string, string, IconName, string]) => (
     <button
       key={p}
-      className={page === p ? "nav-item active" : "nav-item"}
+      className={`nav-item${page === p ? " active" : ""}${TABS.includes(p) ? " is-tab" : ""}`}
       aria-current={page === p ? "page" : undefined}
       onClick={() => go(p)}
     >
@@ -453,10 +518,18 @@ export default function LiveMemberPortal({
         </div>
       </aside>
       <section className="content">
-        <header className="topbar ds-topbar">
+        <header className={`topbar ds-topbar${scrolled ? " is-scrolled" : ""}${TABS.includes(page) ? "" : " has-back"}`}>
           <button className="admin-menu-button" aria-label="Open member navigation" aria-expanded={menu} onClick={() => setMenu(true)}>
             <Icon name="menu" size={20} />
           </button>
+          {!TABS.includes(page) && (
+            // Screens below the tabs get a labeled back button like an
+            // iPhone app (phone.css shows it on phones and the Duo).
+            <button className="ds-phone-back" onClick={goBack} aria-label={`Back to ${NAV.find(([p]) => p === (pageHistory.at(-1) || "Dashboard"))?.[1] || "Overview"}`}>
+              <Icon name="back" size={22} />
+              <span>{NAV.find(([p]) => p === (pageHistory.at(-1) || "Dashboard"))?.[1] || "Overview"}</span>
+            </button>
+          )}
           <div className="mobile-brand">
             {brand.logo_url ? (
               <img src={brand.logo_url} alt="" />
@@ -472,7 +545,7 @@ export default function LiveMemberPortal({
           )}
           <div className="top-actions">
             <button className="ds-btn mp-bell" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} onClick={() => setPanels({ ...panels, notices: true })}>
-              <Icon name="alert" size={16} />
+              <Icon name="bell" size={18} />
               <span className="ds-hide-sm">Notifications</span>
               {unread > 0 && <span className="ds-unread">{unread}</span>}
             </button>
@@ -482,6 +555,7 @@ export default function LiveMemberPortal({
           </div>
         </header>
         <div className="page mp-page">
+          <div className="ds-view" key={page}>
           {page === "Dashboard" && (
             <Dashboard
               member={member}
@@ -494,12 +568,13 @@ export default function LiveMemberPortal({
               planActive={planActive}
               planVisits={planVisits}
               go={go}
+              touchups={touchups}
+              photos={photos}
+              agreement={agreement}
+              changeDate={(v: any) => openRequest("reschedule", v)}
               openVisit={(v: any) => {
-                if (page !== "Visits")
-                  setPageHistory((items) => [...items, page]);
+                go("Visits");
                 setSelected(v);
-                setPage("Visits");
-                window.scrollTo(0, 0);
               }}
             />
           )}
@@ -511,9 +586,10 @@ export default function LiveMemberPortal({
               setSelected={setSelected}
               property={property}
               go={go}
+              request={openRequest}
             />
           )}{" "}
-          {page === "Photos" && <Photos photos={photos} />}{" "}
+          {page === "Photos" && <Photos photos={photos} visits={visits} touchups={touchups} />}{" "}
           {page === "Touch-Ups" && (
             <TouchUps
               member={member}
@@ -557,22 +633,67 @@ export default function LiveMemberPortal({
               onChange={onMemberChange}
               show={show}
               signOut={signOut}
+              managePlan={<ManagePlan memberId={member.id} upcoming={upcoming || null} open={openRequest} bump={requestBump} />}
+            />
+          )}
+          </div>
+          {request && (
+            <PlanRequestDrawer
+              kind={request.kind}
+              visit={request.visit}
+              upcoming={upcoming || null}
+              close={() => setRequest(null)}
+              show={show}
+              onSent={() => setRequestBump((n) => n + 1)}
             />
           )}
         </div>
       </section>
-      <nav className="mp-tabbar" aria-label="Quick navigation">
+      <nav className={`ds-tabbar mp-tabs${railFolded ? " is-folded" : ""}`} aria-label="Quick navigation">
         {NAV.filter(([p]) => TABS.includes(p)).map(([p, text, icon]) => (
-          <button key={p} className={page === p ? "active" : ""} aria-current={page === p ? "page" : undefined} onClick={() => go(p)}>
-            <Icon name={icon} size={20} />
+          <button key={p} className={page === p && !menu ? "active" : undefined} aria-current={page === p ? "page" : undefined} onClick={() => go(p)}>
+            <Icon name={icon} size={22} />
             <span>{text}</span>
           </button>
         ))}
-        <button className={menu ? "active" : ""} onClick={() => setMenu(true)}>
-          <Icon name="menu" size={20} />
+        <button className={menu || !TABS.includes(page) ? "active" : undefined} aria-expanded={menu} aria-label="More screens" onClick={() => { setQuickOpen(false); setMenu((open) => !open); }}>
+          <Icon name="more" size={22} />
           <span>More</span>
         </button>
+        {/* iPhone Duo only (phone.css): folds the side menu into one bubble. */}
+        <button
+          className="ds-rail-toggle"
+          aria-expanded={!railFolded}
+          aria-label={railFolded ? "Show menu" : "Hide menu"}
+          onClick={() => {
+            const next = !railFolded;
+            setRailFolded(next);
+            try {
+              localStorage.setItem("rewash:duo-rail-folded", next ? "1" : "0");
+            } catch {
+              /* private mode: just don't remember */
+            }
+          }}
+        >
+          <Icon name="chevron" size={20} />
+          <span>{railFolded ? "Show menu" : "Hide menu"}</span>
+        </button>
       </nav>
+      <MemberQuickActions
+        open={quickOpen}
+        setOpen={(next) => {
+          setQuickOpen(next);
+          if (next) setMenu(false);
+        }}
+        actions={[
+          { key: "touchup", icon: "sparkle", label: "Request a touch-up", run: () => go("Touch-Ups") },
+          { key: "message", icon: "inbox", label: "Message the team", run: () => setPanels({ messages: true, notices: false }) },
+          ...(upcoming ? [{ key: "move", icon: "calendar" as const, label: "Change my next visit", run: () => openRequest("reschedule", upcoming) }] : []),
+          { key: "photos", icon: "photo", label: "See my photos", run: () => go("Photos") },
+          { key: "refer", icon: "gift", label: "Refer a neighbor", run: () => go("Rewards") },
+        ]}
+      />
+
       {panels.notices && (
         <Notices
           items={notifications}
@@ -660,6 +781,10 @@ function Dashboard({
   planVisits = 4,
   go,
   openVisit,
+  touchups = [],
+  photos = [],
+  agreement = null,
+  changeDate,
 }: any) {
   const activate = (event: React.KeyboardEvent, action: () => void) => {
     if (event.key === "Enter" || event.key === " ") {
@@ -684,21 +809,10 @@ function Dashboard({
         copy={planActive ? `Your home is covered by ${brand.program_name}.` : "Your agreement is being prepared. Visits and benefits unlock once you accept it."}
         actions={<span className={`ds-pill ${planActive ? "ds-pill-ok" : "ds-pill-warn"}`}>{planActive ? "Plan active" : "Agreement pending"}</span>}
       />
+      <LiveStatus visits={visits} touchups={touchups} openVisit={openVisit} />
       <div className="mp-hero">
         {upcoming ? (
-          <article className="mp-next" role="link" tabIndex={0} onClick={() => openVisit(upcoming)} onKeyDown={(event) => activate(event, () => openVisit(upcoming))}>
-            <span className="mp-next-tag">{pending ? "Needs attention" : "Next visit"} · Visit {upcoming.quarter}</span>
-            <h2>{fmt(upcoming.scheduled_start, { weekday: "long", month: "long", day: "numeric" })}</h2>
-            <p>{upcoming.title}{upcoming.scheduled_start ? ` · ${fmt(upcoming.scheduled_start, { hour: "numeric", minute: "2-digit", hour12: true })}` : ""}</p>
-            {services.length > 0 && (
-              <ul>
-                {services.map((s: any) => (
-                  <li key={s.id}><Icon name={s.approval_status === "pending" ? "alert" : "check"} size={14} />{s.service_name}{s.approval_status === "pending" ? " (waiting for your approval)" : ""}</li>
-                ))}
-              </ul>
-            )}
-            <button onClick={(event) => { event.stopPropagation(); openVisit(upcoming); }}>View visit <Icon name="chevron" size={16} /></button>
-          </article>
+          <NextVisitCard upcoming={upcoming} missed={pending} openVisit={openVisit} changeDate={changeDate} />
         ) : (
           <section className="ds-card"><Empty icon="calendar" title="No visit scheduled yet" copy={planActive ? `Your ${brand.program_name} team will add your next visit here.` : "Visits appear after you accept your agreement."} /></section>
         )}
@@ -716,6 +830,12 @@ function Dashboard({
         </article>
       </div>
       <MemberServiceApprovals memberId={member.id} programName={brand.program_name} />
+      {planActive && (
+        <div className="mp-engage-row">
+          <PlanValueCard memberId={member.id} visits={visits} touchups={touchups} agreement={agreement} go={go} />
+          <LatestBeforeAfterCard photos={photos} visits={visits} touchups={touchups} go={go} />
+        </div>
+      )}
       <div className="ds-stats">
         <Stat label="Visits done" value={completed} sub={`of ${realVisitCount} this plan`} onClick={() => go("Visits")} />
         <Stat label="Home health" value={property?.home_health ?? "—"} sub={property?.home_health ? "out of 100" : "Not assessed yet"} onClick={() => go("My Home")} />
@@ -767,6 +887,7 @@ function Visits({
   setSelected,
   property,
   go,
+  request,
 }: any) {
   const st = (v: any) => {
     const x = visitStatus(v);
@@ -794,6 +915,12 @@ function Visits({
             <div><dt>Property</dt><dd>{property?.address_line1 || "Your property"}</dd></div>
           </dl>
         </section>
+        {!["completed", "cancelled", "on_the_way", "in_progress"].includes(selected.status) && request && (
+          <div className="mp-visit-actions">
+            <button className="ds-btn" onClick={() => request("reschedule", selected)}><Icon name="calendar" size={16} /> {selected.scheduled_start ? "Change date" : "Ask for a date"}</button>
+            <button className="ds-btn ds-btn-ghost" onClick={() => request("skip", selected)}>Skip this visit</button>
+          </div>
+        )}
         {selected.preparation_instructions && !["completed", "cancelled"].includes(selected.status) && (
           <div className="ds-callout mp-callout">
             <Icon name="alert" size={16} />
@@ -872,12 +999,12 @@ function Visits({
     </div>
   );
 }
-function Photos({ photos }: any) {
+function Photos({ photos, visits, touchups }: any) {
   return (
     <div className="ds-page">
       <Title title="Photos" copy="Before and after photos from every visit and touch-up." />
       {photos.length ? (
-        <MemberPhotos photos={photos} />
+        <PhotoTimeline photos={photos} visits={visits} touchups={touchups} />
       ) : (
         <section className="ds-card"><Empty icon="photo" title="No photos yet" copy="Photos show up here after your service team uploads them." /></section>
       )}
@@ -1202,7 +1329,7 @@ function Rewards({ brand, member, referrals, rewards, show }: any) {
     </div>
   );
 }
-function Profile({ member, onChange, show, signOut }: any) {
+function Profile({ member, onChange, show, signOut, managePlan }: any) {
   const p = member.properties?.[0],
     [form, setForm] = useState({
       first_name: member.first_name,
@@ -1260,6 +1387,7 @@ function Profile({ member, onChange, show, signOut }: any) {
   return (
     <form className="ds-page" onSubmit={save}>
       <Title title="Settings" copy="Your details, notifications, home access notes and password." />
+      {managePlan}
       <div className="ds-grid-2">
         <section className="ds-card">
           <div className="ds-card-head"><h2>Your details</h2></div>

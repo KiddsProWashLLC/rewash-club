@@ -12,6 +12,7 @@ export const ADMIN_EVENTS: { key: string; label: string; hint: string }[] = [
   { key: "member_message", label: "Portal message", hint: "A member sends a message in the portal." },
   { key: "sms_received", label: "Text from a customer", hint: "A text arrives on the company number." },
   { key: "touchup_requested", label: "Touch-up request", hint: "A member asks for a touch-up." },
+  { key: "member_plan_request", label: "Visit or plan request", hint: "A member asks to change a visit date, skip a visit, pause or cancel." },
   { key: "referral_submitted", label: "New referral", hint: "Someone uses a member's referral link." },
   { key: "plan_change_response", label: "Plan change answered", hint: "A member approves or declines a plan change." },
   { key: "visit_overdue", label: "Visit overdue", hint: "Daily check: a visit's time passed and it isn't done." },
