@@ -345,7 +345,7 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
       terms: String(form.terms ?? "").trim(),
     };
     const { data, error, missing } = await saveSalesRow("invoices", form.id, row, ["terms"]);
-    if (missing.length) showToast("Saved, but terms need the database update (supabase/migrations/20261228100000_estimate_invoice_terms.sql).");
+    if (missing.length) showToast("Saved, but terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql).");
     setBusy("");
     if (error || !data) {
       showToast(`The invoice could not be saved: ${error?.message || "unknown error"}`);

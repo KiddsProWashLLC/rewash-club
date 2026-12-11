@@ -406,7 +406,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
     if (error) return showToast(`Settings could not be saved: ${error.message}`);
     showToast(
       termsMissing
-        ? "Saved, but default terms need the database update (supabase/migrations/20261228100000_estimate_invoice_terms.sql)."
+        ? "Saved, but default terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql)."
         : "Estimate and invoice settings saved.",
     );
   };
