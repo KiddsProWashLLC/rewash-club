@@ -155,8 +155,12 @@ export function useOrgBrand(organizationId: string) {
  * the editor's draft. Nothing is sent, fetched by link, or marked viewed.
  */
 export function PreviewDialog({ kind, payload, onClose, onSend }: { kind: "estimate" | "invoice"; payload: any; onClose: () => void; onSend?: () => void }) {
-  const [width, setWidth] = useState<"phone" | "computer">(typeof window !== "undefined" && window.innerWidth < 700 ? "phone" : "computer");
+  const [picked, setWidth] = useState<"phone" | "computer" | null>(null);
   const [src, setSrc] = useState("");
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  // Until staff pick one, show the size that matches the screen they're on.
+  const width = picked || (box.w && box.w < 560 ? "phone" : "computer");
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     sessionStorage.setItem(`rewash:preview:${kind}`, JSON.stringify(payload));
     setSrc(`/${kind}?preview=1&at=${Date.now()}`);
@@ -166,30 +170,56 @@ export function PreviewDialog({ kind, payload, onClose, onSend }: { kind: "estim
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // The page is laid out at a real phone (390px) or computer (1200px) width,
+  // then scaled down to fit, so both sizes look right on any screen.
+  useEffect(() => {
+    if (!frame) return;
+    const measure = () => setBox({ w: frame.clientWidth, h: frame.clientHeight });
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(frame);
+    return () => watch.disconnect();
+  }, [frame]);
+  const pageWidth = width === "phone" ? 390 : 1200;
+  const room = Math.max(0, box.w - (width === "phone" ? 24 : 0));
+  const scale = room ? Math.min(1, room / pageWidth) : 1;
   return (
     <div className="ds-modal-layer">
       <button className="ds-modal-backdrop" aria-label="Close preview" onClick={onClose} />
       <div className="ds-modal sales-preview" role="dialog" aria-modal="true" aria-labelledby="sales-preview-title">
-        <div className="ds-modal-head">
+        <div className="ds-modal-head sales-preview-head">
           <h2 id="sales-preview-title">Preview: what your customer sees</h2>
-          <div className="sales-preview-sizes" role="group" aria-label="Preview size">
-            {(["phone", "computer"] as const).map((w) => (
-              <button key={w} className={`ds-btn ds-btn-sm ${width === w ? "ds-btn-primary" : "ds-btn-ghost"}`} onClick={() => setWidth(w)}>
-                {w === "phone" ? "Phone" : "Computer"}
+          <div className="sales-preview-bar">
+            <div className="sales-preview-sizes" role="group" aria-label="Preview size">
+              {(["phone", "computer"] as const).map((w) => (
+                <button key={w} className={`ds-btn ds-btn-sm ${width === w ? "ds-btn-primary" : "ds-btn-ghost"}`} aria-pressed={width === w} onClick={() => setWidth(w)}>
+                  {w === "phone" ? "Phone" : "Computer"}
+                </button>
+              ))}
+            </div>
+            {onSend && (
+              <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={onSend}>
+                <Icon name="inbox" size={14} /> Send
               </button>
-            ))}
+            )}
           </div>
-          {onSend && (
-            <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={onSend}>
-              <Icon name="inbox" size={14} /> Send
-            </button>
-          )}
-          <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Close" onClick={onClose}>
+          <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn sales-preview-close" aria-label="Close" onClick={onClose}>
             <Icon name="close" size={18} />
           </button>
         </div>
-        <div className="sales-preview-frame">
-          <div className={`sales-preview-device is-${width}`}>{src && <iframe title="Customer preview" src={src} />}</div>
+        <div className="sales-preview-frame" ref={setFrame}>
+          <div
+            className={`sales-preview-device is-${width}`}
+            style={{ width: pageWidth * scale, height: box.h ? box.h - (width === "phone" ? 24 : 0) : "100%" }}
+          >
+            {src && (
+              <iframe
+                title="Customer preview"
+                src={src}
+                style={{ width: pageWidth, height: box.h ? (box.h - (width === "phone" ? 24 : 0)) / scale : "100%", transform: `scale(${scale})` }}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
