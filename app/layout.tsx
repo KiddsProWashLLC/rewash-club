@@ -20,8 +20,11 @@ export const metadata: Metadata = {
     "A premium service-plan operations and member portal for exterior cleaning companies.",
   robots: { index: true, follow: true },
   icons: {
-    icon: "/rewash-club-logo.png",
-    shortcut: "/rewash-club-logo.png",
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: "/icons/icon-192.png",
     apple: "/icons/apple-touch-icon.png",
   },
   // Add to Home Screen opens full screen, like an app, with no Safari bars.
