@@ -89,6 +89,7 @@ export default function AdminWorkspace({
     [templateRewards, setTemplateRewards] = useState<string[]>([]),
     [queue, setQueue] = useState({ touchups: 0, visits: 0, messages: 0 }),
     [openTab, setOpenTab] = useState("Overview"),
+    [startTouchup, setStartTouchup] = useState(false),
     [oneTimeIds, setOneTimeIds] = useState<Set<string>>(new Set()),
     [portalUse, setPortalUse] = useState<Map<string, PortalUsage> | null>(null),
     [portalFilter, setPortalFilter] = useState<"all" | PortalBucket>("all");
@@ -171,6 +172,11 @@ export default function AdminWorkspace({
   // A link from another screen (Fix, a bell alert, Open member) opens that
   // exact member, on the tab it asks for.
   useOpenTarget("Members", !loading, (target) => {
+    if (target.create && !target.memberId) {
+      // Quick-create (+) > Member: the add-member form, ready to type.
+      setSelected(null);
+      return setAdding(true);
+    }
     if (target.memberId && oneTimeIds.has(target.memberId) && navigate)
       return openRecord(navigate, { section: "Customers", memberId: target.memberId });
     const member = members.find((m) => m.id === target.memberId);
@@ -180,6 +186,8 @@ export default function AdminWorkspace({
     }
     setAdding(false);
     setOpenTab(target.tab || "Overview");
+    // Quick-create (+) > Touch-up: the member's page with the new touch-up form open.
+    setStartTouchup(Boolean(target.create && target.tab === "Touch-Ups"));
     setSelected(member);
   });
   useEffect(() => {
@@ -243,13 +251,15 @@ export default function AdminWorkspace({
   if (selected)
     return (
       <MemberWorkspace
-        key={`${selected.id}:${openTab}`}
+        key={`${selected.id}:${openTab}:${startTouchup}`}
         initialTab={openTab}
+        startTouchup={startTouchup}
         organizationId={organizationId}
         member={selected}
         navigate={navigate}
         back={() => {
           setSelected(null);
+          setStartTouchup(false);
           setOpenTab("Overview");
         }}
         showToast={showToast}
@@ -486,9 +496,10 @@ function MemberWorkspace({
   organizationId,
   initialTab = "Overview",
   portalUsage,
+  startTouchup = false,
 }: any) {
   const [tab, setTab] = useState(initialTab),
-    [newTouchup, setNewTouchup] = useState(false),
+    [newTouchup, setNewTouchup] = useState(Boolean(startTouchup)),
     [visits, setVisits] = useState<any[]>([]),
     [touchups, setTouchups] = useState<any[]>([]),
     [messages, setMessages] = useState<any[]>([]),

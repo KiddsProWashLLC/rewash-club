@@ -348,3 +348,155 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
    * has no clock column there). */
   html body:has(.ds-tabbar.is-folded) .app-shell .page { margin-right: env(safe-area-inset-right) !important; }
 }
+
+/*
+ * Quick-create (+), Dec 11. A round + opens a stack of big "create" pills
+ * (Member, Customer, Estimate, Job, Invoice, Plan agreement, Touch-up) so
+ * anything can be started from any screen in two taps (app/quick-create.tsx).
+ * - Computer: the top bar's "New" button opens the list as a card under it.
+ * - Phone: the tab bar floats as a rounded bar with the + beside it.
+ * - iPhone Duo: the + sits under the side menu pill; pills open to its left.
+ */
+html body .rw-quick-fab { display: none; }
+html body .rw-quick-layer { position: fixed; inset: 0; z-index: 120; }
+html body .rw-quick-backdrop {
+  position: absolute; inset: 0; border: 0; padding: 0; margin: 0; cursor: default;
+  background: rgba(15, 23, 32, .12); animation: ds-fade-in .18s ease;
+}
+html body .rw-quick-list {
+  position: fixed; top: 70px; right: max(24px, 4.5vw); z-index: 121;
+  display: flex; flex-direction: column; gap: 4px; width: 270px; padding: 8px;
+  background: var(--ds-surface, #fff); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-lg, 16px);
+  box-shadow: var(--ds-shadow-lg, 0 18px 40px rgba(15, 23, 32, .18));
+  animation: rw-quick-drop .16s ease both;
+}
+html body .rw-quick-title { margin: 4px 10px 6px; font: 600 12px/1.2 var(--ds-font); letter-spacing: .06em; text-transform: uppercase; color: var(--ds-faint); }
+html body .rw-quick-pill {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 6px 10px;
+  border: 0; border-radius: 12px; background: transparent; color: var(--ds-ink); cursor: pointer;
+  font: 600 15px/1.2 var(--ds-font); text-align: left; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+html body .rw-quick-pill:hover, html body .rw-quick-pill:focus-visible { background: var(--ds-surface-2, rgba(0, 0, 0, .05)); outline: none; }
+html body .rw-quick-pill:active { transform: scale(.98); }
+html body .rw-quick-icon {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 999px;
+  background: var(--brand-50, rgba(0, 0, 0, .05)); color: var(--brand-700, var(--brand));
+}
+html body .rw-quick-picker { display: flex; flex-direction: column; gap: 8px; padding: 2px; }
+html body .rw-quick-picker-head { display: flex; align-items: center; gap: 6px; font: 600 15px/1.2 var(--ds-font); color: var(--ds-ink); }
+html body .rw-quick-picker-back {
+  display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 999px;
+  background: transparent; color: var(--brand-700, var(--brand)); cursor: pointer;
+}
+html body .rw-quick-picker input {
+  width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--ds-line); border-radius: 12px;
+  font: 400 16px/1.2 var(--ds-font); background: var(--ds-surface, #fff); color: var(--ds-ink);
+}
+html body .rw-quick-picker-list { display: flex; flex-direction: column; max-height: min(320px, 46vh); overflow-y: auto; }
+html body .rw-quick-picker-list button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 48px; padding: 8px 10px;
+  border: 0; border-bottom: 1px solid var(--ds-line-soft, var(--ds-line)); background: transparent; cursor: pointer; text-align: left;
+  font: 600 15px/1.25 var(--ds-font); color: var(--ds-ink);
+}
+html body .rw-quick-picker-list button:last-child { border-bottom: 0; }
+html body .rw-quick-picker-list button small { font-weight: 400; font-size: 13px; color: var(--ds-muted); }
+html body .rw-quick-empty { margin: 8px 10px 12px; color: var(--ds-muted); font: 400 14px/1.4 var(--ds-font); }
+html.rw-quick-open, html.rw-quick-open body { overflow: hidden; }
+@keyframes rw-quick-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes rw-quick-rise { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 900px) {
+  /* The + replaces the top bar's create buttons on phones. */
+  html body .app-shell .ds-topbar .top-actions .rw-quick-top { display: none !important; }
+  html body .app-shell .content { padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
+
+  /* Floating, rounded tab bar with room on its right for the +. */
+  html body .ds-tabbar {
+    left: max(12px, env(safe-area-inset-left));
+    right: calc(max(12px, env(safe-area-inset-right)) + 70px);
+    bottom: max(12px, calc(env(safe-area-inset-bottom) - 8px));
+    padding: 4px;
+    border: 1px solid var(--ds-line-soft, var(--ds-line)); border-radius: 999px;
+    background: color-mix(in srgb, #fff 86%, transparent);
+    box-shadow: 0 10px 30px rgba(15, 23, 32, .14), 0 2px 6px rgba(15, 23, 32, .07);
+  }
+  html body .ds-tabbar button { min-height: 52px; border-radius: 999px; padding: 5px 0 4px; font-size: 10.5px; }
+  html body .ds-tabbar button.active { background: var(--brand-50, rgba(0, 0, 0, .05)); }
+
+  html body .rw-quick-fab {
+    position: fixed; z-index: 122;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, calc(env(safe-area-inset-bottom) - 8px));
+    display: grid; place-items: center; width: 62px; height: 62px; padding: 0;
+    border: 0; border-radius: 999px; cursor: pointer;
+    background: var(--brand-700, var(--brand)); color: #fff;
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--brand-700, #0b5) 38%, transparent), 0 2px 6px rgba(15, 23, 32, .15);
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    transition: transform .2s ease, background .2s ease, color .2s ease;
+  }
+  html body .rw-quick-fab .ds-icon { transition: transform .22s ease; }
+  html body .rw-quick-fab:active { transform: scale(.94); }
+  html body .rw-quick-fab.is-open { background: var(--ds-surface, #fff); color: var(--ds-ink); }
+  html body .rw-quick-fab.is-open .ds-icon { transform: rotate(45deg); }
+  /* Out of the way while a full-page form or the More screen is open. */
+  html body:has(.ds-drawer-layer) .rw-quick-fab,
+  html body:has(.ds-modal-layer) .rw-quick-fab,
+  html body:has(.ds-sidebar.mobile-open) .rw-quick-fab { display: none !important; }
+
+  /* Big pills stacked above the +, nearest the thumb. */
+  html body .rw-quick-backdrop {
+    background: rgba(15, 23, 32, .42);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  }
+  html body .rw-quick-list {
+    top: auto; left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 8px)) + 76px);
+    width: min(300px, calc(100vw - 24px)); max-height: calc(100dvh - 140px); overflow-y: auto;
+    gap: 10px; padding: 0; background: transparent; border: 0; box-shadow: none; animation: none;
+  }
+  html body .rw-quick-title { display: none; }
+  html body .rw-quick-pill {
+    min-height: 58px; padding: 7px 18px 7px 8px; gap: 14px; border-radius: 999px;
+    background: var(--ds-surface, #fff); font-size: 17px;
+    box-shadow: 0 8px 22px rgba(15, 23, 32, .16), 0 1px 3px rgba(15, 23, 32, .08);
+    animation: rw-quick-rise .2s cubic-bezier(.2, .8, .3, 1.1) both;
+  }
+  html body .rw-quick-pill:hover { background: var(--ds-surface, #fff); }
+  html body .rw-quick-icon { width: 44px; height: 44px; }
+  html body .rw-quick-icon .ds-icon { width: 22px; height: 22px; }
+  html body .rw-quick-picker {
+    padding: 12px; border-radius: 22px; background: var(--ds-surface, #fff);
+    box-shadow: 0 12px 32px rgba(15, 23, 32, .2); animation: rw-quick-rise .2s ease both;
+  }
+
+  html body .app-shell ~ .toast, html body .toast { bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 8px)) + 76px) !important; }
+}
+
+/* iPhone Duo: the + sits under the side pill, in the same column. */
+@media (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
+  html body .app-shell .content { padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
+  html body .ds-tabbar {
+    left: auto;
+    right: max(10px, calc((env(safe-area-inset-right) - 58px) / 2));
+    bottom: calc(14px + env(safe-area-inset-bottom) + 68px);
+    padding: 6px 0; border-radius: 999px;
+    background: color-mix(in srgb, #fff 82%, transparent);
+  }
+  html body .ds-tabbar.is-folded { padding: 4px 0; }
+  html body .ds-tabbar button { min-height: 48px; padding: 0; }
+  html body .ds-tabbar .ds-rail-toggle { min-height: 36px; }
+  html body .ds-tabbar.is-folded .ds-rail-toggle { min-height: 44px; }
+  html body .rw-quick-fab {
+    right: max(10px, calc((env(safe-area-inset-right) - 58px) / 2));
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    width: 58px; height: 58px;
+  }
+  /* Pills open to the left of the side column, bottom-aligned with the +. */
+  html body .rw-quick-list {
+    right: calc(max(10px, calc((env(safe-area-inset-right) - 58px) / 2)) + 70px);
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 40px);
+  }
+  html body .app-shell ~ .toast, html body .toast { bottom: calc(18px + env(safe-area-inset-bottom)) !important; }
+}

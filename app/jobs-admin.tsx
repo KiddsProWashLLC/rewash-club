@@ -47,14 +47,15 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
     [filter, setFilter] = useState<string>("open"),
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null);
-  // A link from another screen opens that exact job.
-  useOpenTarget("Jobs", !loading, (target) => {
-    const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
-    if (row) setEditing(row);
-  });
   const { customers, reload } = useCustomers(organizationId);
   const { settings } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
+  // A link from another screen opens that exact job.
+  useOpenTarget("Jobs", !loading, (target) => {
+    if (target.create) return setEditing({ items: [], tax_rate: settings.tax_rate, member_id: target.memberId || undefined });
+    const row = target.recordId && rows.find((x: any) => x.id === target.recordId);
+    if (row) setEditing(row);
+  });
   const load = async () => {
     const { data, error } = await db
       .from("jobs")

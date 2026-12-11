@@ -5,6 +5,7 @@ import {
   menuFor,
   screenAvailable,
   tabsFor,
+  quickItemsFor,
 } from "../app/business-features.ts";
 
 const routes = (items) => items.map((i) => i.route);
@@ -53,4 +54,15 @@ test("hidden screens leave the menu and tab bar, but fixed screens can't be hidd
   assert.ok(menu.includes("Settings"));
   assert.deepEqual(routes(tabsFor(f)), ["Dashboard", "Schedule", "Members"]);
   assert.equal(screenAvailable("Price Book", f), true);
+});
+
+test("quick-create (+) lists only what the company sells", () => {
+  const keys = (f) => quickItemsFor(f).map((i) => i.key);
+  assert.deepEqual(keys(featuresFrom({})), ["touchup", "agreement", "invoice", "job", "estimate", "customer", "member"]);
+  assert.deepEqual(keys(featuresFrom({ offers_plans: false })), ["invoice", "job", "estimate", "customer"]);
+  assert.deepEqual(keys(featuresFrom({ offers_one_time: false })), ["touchup", "agreement", "member"]);
+  assert.deepEqual(keys(featuresFrom({ hidden_screens: ["Invoices", "Operations"] })), ["agreement", "job", "estimate", "customer", "member"]);
+  const touchup = quickItemsFor(featuresFrom({}))[0];
+  assert.equal(touchup.pickMember, true);
+  assert.equal(touchup.section, "Members");
 });
