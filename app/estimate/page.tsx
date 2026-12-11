@@ -26,6 +26,15 @@ import {
 /** "$375" for whole dollars, "$12.50" otherwise. */
 const formatMoney = (cents: number) =>
   moneyWithCents(cents).replace(/\.00$/, "");
+/** The draft an admin is previewing, handed over by the editor (same browser tab). */
+const readPreview = (kind: "estimate" | "invoice"): { data?: any; error?: string } => {
+  try {
+    const raw = sessionStorage.getItem(`rewash:preview:${kind}`);
+    return raw ? { data: JSON.parse(raw) } : { error: "Nothing to preview. Open the preview from the editor." };
+  } catch {
+    return { error: "Nothing to preview. Open the preview from the editor." };
+  }
+};
 const call = (body: Record<string, unknown>) =>
   callFunction<any>("sales-public", body);
 const longDay = (iso?: string | null) =>
@@ -55,17 +64,23 @@ export default function PublicEstimate() {
     [name, setName] = useState(""),
     [agree, setAgree] = useState(false),
     [smsOptIn, setSmsOptIn] = useState(false),
+    [dealsText, setDealsText] = useState(false),
+    [dealsEmail, setDealsEmail] = useState(false),
     [busy, setBusy] = useState(false),
     [done, setDone] = useState<"" | "approved" | "plan" | "declined">(""),
     [declining, setDeclining] = useState(false),
     [reason, setReason] = useState(""),
-    [planUrl, setPlanUrl] = useState("");
+    [planUrl, setPlanUrl] = useState(""),
+    [preview, setPreview] = useState(false);
   useEffect(() => {
-    const value =
-      new URLSearchParams(window.location.search).get("token") || "";
+    const params = new URLSearchParams(window.location.search);
+    const value = params.get("token") || "";
+    const isPreview = params.get("preview") === "1";
     setToken(value);
+    setPreview(isPreview);
     void (async () => {
-      const { data, error } = await call({ action: "estimate", token: value });
+      // Staff preview inside the app: the editor hands over the draft, nothing is fetched or marked viewed.
+      const { data, error } = isPreview ? readPreview("estimate") : await call({ action: "estimate", token: value });
       if (error) setError(error);
       else {
         setData(data);
@@ -91,6 +106,7 @@ export default function PublicEstimate() {
     ["sent", "viewed"].includes(est.status) &&
     !(est.valid_until && est.valid_until < today());
   const approve = async () => {
+    if (preview) return setError("This is a preview. Your customer approves from their own link.");
     if (!chosen) return setError("Pick an option first.");
     if (name.trim().length < 2)
       return setError("Type your full name to approve.");
@@ -104,6 +120,8 @@ export default function PublicEstimate() {
       optional_ids: addOns[chosen.id] || [],
       signer_name: name.trim(),
       sms_opt_in: smsOptIn,
+      marketing_sms_opt_in: dealsText,
+      marketing_email_opt_in: dealsEmail,
       origin: window.location.origin,
     });
     setBusy(false);
@@ -118,6 +136,7 @@ export default function PublicEstimate() {
     } else setDone("approved");
   };
   const decline = async () => {
+    if (preview) return setError("This is a preview. Your customer declines from their own link.");
     setBusy(true);
     setError("");
     const { error } = await call({ action: "estimate_decline", token, reason });
@@ -295,6 +314,7 @@ export default function PublicEstimate() {
             </div>
           </header>
           <div className="mp-doc-body pe-body">
+            {preview && <p className="pe-preview-note">Preview: this is exactly what your customer will see. Buttons don&apos;t do anything here.</p>}
             {est.message && <p className="pe-message">{est.message}</p>}
             <section
               className="pe-section"
@@ -356,6 +376,12 @@ export default function PublicEstimate() {
                 </>
               )}
             </section>
+            {est.terms && (
+              <section className="pe-terms">
+                <h2>Terms</h2>
+                <p className="sales-pre">{est.terms}</p>
+              </section>
+            )}
           </div>
           {!open ? (
             <div
@@ -412,6 +438,7 @@ export default function PublicEstimate() {
                         )}
                       </b>
                       . Pay after the work is done.
+                      {Number(data.card_fee_percent) > 0 && ` Paying by card adds a ${Number(data.card_fee_percent)}% card processing fee; cash or check has no fee.`}
                     </>
                   )}
                 </p>
@@ -441,6 +468,21 @@ export default function PublicEstimate() {
                     Optional: text me updates about this work at the number ending in {c.phone_last4} (on my way, job done, scheduling). Message
                     frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. Not required to approve.
                   </span>
+                </label>
+              )}
+              {c.phone_last4 && c.sms_status !== "opted_out" && c.marketing_sms_status !== "opted_in" && (
+                <label className="ds-check pe-sms-optin">
+                  <input type="checkbox" checked={dealsText} onChange={(e) => setDealsText(e.target.checked)} />
+                  <span>
+                    Optional: text me occasional deals and seasonal reminders at the number ending in {c.phone_last4}. Up to 4 msgs/mo. Message
+                    and data rates may apply. Reply STOP to opt out. Not required to approve.
+                  </span>
+                </label>
+              )}
+              {c.has_email && c.marketing_email_status !== "subscribed" && (
+                <label className="ds-check pe-sms-optin">
+                  <input type="checkbox" checked={dealsEmail} onChange={(e) => setDealsEmail(e.target.checked)} />
+                  <span>Optional: email me occasional deals and news. Unsubscribe any time.</span>
                 </label>
               )}
               {error && <div className="ds-alert-bad">{error}</div>}

@@ -225,7 +225,7 @@ function Auth({
   // no one company: everyone signs in here, staff and customers alike.
   const platform = !tenantSlug && !brand.id;
   return (
-    <main className="ds-auth">
+    <main className={platform ? "ds-auth rw-platform" : "ds-auth"}>
       <section className="ds-auth-side">
         <div className="ds-auth-brand">
           {platform ? (

@@ -50,6 +50,11 @@ type Texting = {
   can_resume: boolean;
 };
 export default function ReWashOwner() {
+  // The owner console is ReWash Club's own page: wear the House Wave colors.
+  useEffect(() => {
+    document.documentElement.classList.add("rw-platform");
+    return () => document.documentElement.classList.remove("rw-platform");
+  }, []);
   const { session, loading } = useAuthSession();
   const authorized =
     session?.user.app_metadata?.platform_role === "owner" &&

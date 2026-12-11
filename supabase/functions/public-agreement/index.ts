@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { recordMarketingOptIn } from "../_shared/marketing-consent.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { sendTransactionalSms } from "../_shared/messaging.ts";
 import { findAuthUserByEmail } from "../_shared/find-auth-user.mjs";
@@ -233,6 +234,14 @@ Deno.serve(async (req) => {
       .select("id,phone,first_name,last_name,organization_id")
       .eq("id", member.id)
       .single();
+    // Optional, unchecked boxes on the agreement: occasional deals by text / email.
+    if (acceptedMember)
+      await recordMarketingOptIn(admin, { ...acceptedMember, email: member.email }, member.organization_id, {
+        sms: body.marketing_sms_opt_in === true,
+        email: body.marketing_email_opt_in === true,
+        source: "agreement_web_form",
+        note: `Ticked the optional deals box when ${name} accepted agreement "${a.title}".`,
+      });
     let sms: unknown = { skipped: true, reason: "member_not_found" };
     if (acceptedMember) {
       try {

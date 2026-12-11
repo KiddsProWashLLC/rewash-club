@@ -53,6 +53,9 @@ export type SalesSettings = {
   auto_send_invoices: boolean;
   estimate_message: string | null;
   invoice_message: string | null;
+  /** Default terms printed on every estimate / invoice (needs SQL 20261229100000). */
+  estimate_terms: string | null;
+  invoice_terms: string | null;
   /** Plan price per home size. */
   plan_size_tiers: SizeTier[];
   /** Months the first plan payment covers (3 = three months up front). */
@@ -69,6 +72,8 @@ export const DEFAULT_SALES: SalesSettings = {
   auto_send_invoices: false,
   estimate_message: null,
   invoice_message: null,
+  estimate_terms: null,
+  invoice_terms: null,
   plan_size_tiers: DEFAULT_SIZE_TIERS,
   plan_prepay_months: 3,
   plan_services: [],
@@ -103,6 +108,87 @@ export function useSalesSettings(organizationId: string) {
       });
   }, [organizationId]);
   return { settings, needsSql };
+}
+
+/**
+ * Insert or update an estimate/invoice row. Columns from a newer database
+ * update (like terms) are dropped and saved without them if the database
+ * doesn't have them yet; missing lists what was left out.
+ */
+export async function saveSalesRow(table: "estimates" | "invoices", id: string, row: Record<string, unknown>, optional: string[]) {
+  const run = (values: Record<string, unknown>) =>
+    id ? db.from(table).update(values).eq("id", id).select("id").single() : db.from(table).insert(values).select("id").single();
+  let result = await run(row);
+  const missing: string[] = [];
+  if (result.error && optional.some((k) => (result.error?.message || "").includes(k))) {
+    const rest = { ...row };
+    for (const k of optional) {
+      if (k in rest) missing.push(k);
+      delete rest[k];
+    }
+    result = await run(rest);
+  }
+  return { ...result, missing };
+}
+
+/** The company's public look (what customers see on estimates and invoices). */
+export function useOrgBrand(organizationId: string) {
+  const [brand, setBrand] = useState<any>(null);
+  useEffect(() => {
+    if (!organizationId) return;
+    db.from("organizations")
+      .select("name,slug,program_name,logo_url,primary_color,accent_color,support_email")
+      .eq("id", organizationId)
+      .maybeSingle()
+      .then(({ data }) => setBrand(data || { name: "" }));
+  }, [organizationId]);
+  return brand;
+}
+
+/**
+ * Shows the customer's estimate or invoice page inside the app, filled from
+ * the editor's draft. Nothing is sent, fetched by link, or marked viewed.
+ */
+export function PreviewDialog({ kind, payload, onClose, onSend }: { kind: "estimate" | "invoice"; payload: any; onClose: () => void; onSend?: () => void }) {
+  const [width, setWidth] = useState<"phone" | "computer">(typeof window !== "undefined" && window.innerWidth < 700 ? "phone" : "computer");
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    sessionStorage.setItem(`rewash:preview:${kind}`, JSON.stringify(payload));
+    setSrc(`/${kind}?preview=1&at=${Date.now()}`);
+  }, [kind, payload]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="ds-modal-layer">
+      <button className="ds-modal-backdrop" aria-label="Close preview" onClick={onClose} />
+      <div className="ds-modal sales-preview" role="dialog" aria-modal="true" aria-labelledby="sales-preview-title">
+        <div className="ds-modal-head">
+          <h2 id="sales-preview-title">Preview: what your customer sees</h2>
+          <div className="sales-preview-sizes" role="group" aria-label="Preview size">
+            {(["phone", "computer"] as const).map((w) => (
+              <button key={w} className={`ds-btn ds-btn-sm ${width === w ? "ds-btn-primary" : "ds-btn-ghost"}`} onClick={() => setWidth(w)}>
+                {w === "phone" ? "Phone" : "Computer"}
+              </button>
+            ))}
+          </div>
+          {onSend && (
+            <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={onSend}>
+              <Icon name="inbox" size={14} /> Send
+            </button>
+          )}
+          <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn" aria-label="Close" onClick={onClose}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <div className="sales-preview-frame">
+          <div className={`sales-preview-device is-${width}`}>{src && <iframe title="Customer preview" src={src} />}</div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function useCatalog(organizationId: string) {

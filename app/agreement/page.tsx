@@ -29,6 +29,8 @@ export default function PublicAgreement() {
     [name, setName] = useState(""),
     [agree, setAgree] = useState(false),
     [sms, setSms] = useState(false),
+    [dealsText, setDealsText] = useState(false),
+    [dealsEmail, setDealsEmail] = useState(false),
     [phone, setPhone] = useState(""),
     [pay, setPay] = useState<BillingState | null>(null),
     [payStep, setPayStep] = useState<"" | "card" | "done">(""),
@@ -86,6 +88,8 @@ export default function PublicAgreement() {
           action: "accept",
           name,
           sms_opt_in: sms,
+          marketing_sms_opt_in: dealsText,
+          marketing_email_opt_in: dealsEmail,
           mobile_phone: phone,
           origin: window.location.origin,
         },
@@ -366,6 +370,17 @@ export default function PublicAgreement() {
                   STOP to opt out or HELP for help. Consent is not a condition of
                   purchase.
                 </span>
+              </label>
+              <label className="mp-consent">
+                <input type="checkbox" checked={dealsText} onChange={(e) => setDealsText(e.target.checked)} />
+                <span>
+                  Optional: text me occasional deals and seasonal reminders from {o.name}. Up to 4 msgs/mo.
+                  Message and data rates may apply. Reply STOP to opt out. Consent is not a condition of purchase.
+                </span>
+              </label>
+              <label className="mp-consent">
+                <input type="checkbox" checked={dealsEmail} onChange={(e) => setDealsEmail(e.target.checked)} />
+                <span>Optional: email me occasional deals and news from {o.name}. Unsubscribe any time.</span>
               </label>
               {error && <div className="ds-alert-bad">{error}</div>}
               <div className="pa-sign-actions">

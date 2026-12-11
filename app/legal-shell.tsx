@@ -2,7 +2,7 @@ import Link from "next/link";
 import "./legal.css";
 
 export default function LegalShell({kicker,title,summary,children}:{kicker:string;title:string;summary:string;children:React.ReactNode}){
- return <main className="legal-page">
+ return <main className="legal-page rw-platform">
   <nav className="legal-nav" aria-label="Legal page navigation">
    <Link href="/"><img src="/rewash-club-mark.png" alt="ReWash Club"/></Link>
    <div className="legal-nav-links"><Link href="/">Home</Link><Link href="https://app.rewashclub.com">Open ReWash →</Link></div>

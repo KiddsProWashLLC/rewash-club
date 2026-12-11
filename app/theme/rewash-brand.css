@@ -1,0 +1,29 @@
+/*
+ * ReWash Club's own look (House Wave logo): orange and plum.
+ * Only the platform's own pages carry .rw-platform: the marketing site, the
+ * product tour, legal pages, the platform sign-in and the owner console.
+ * Company workspaces and member portals keep their own --brand from
+ * applyBrandColors, so tenant colors are untouched.
+ */
+.rw-platform {
+  --rw-orange: #ff5a1f;
+  --rw-plum: #2a1747;
+  --rw-cream: #fff4e8;
+  --brand: #d23c08;            /* orange deep enough for white text (4.8:1) */
+  --brand-raw: var(--rw-orange);
+  --brand-accent: var(--rw-orange);
+  --brand-50: #fff3ec;
+  --brand-100: #ffe5d8;
+  --brand-200: #ffc9ae;
+  --brand-700: #a8300a;        /* hover on orange buttons */
+  --brand-900: var(--rw-plum);
+  --brand-ink: #b3360a;        /* orange text on white (5.6:1) */
+  --on-brand: #fff;
+  --ds-ink: #1f1235;
+}
+/* Sign-in panel: orange into plum, like the app icon. */
+.rw-platform .ds-auth-side { background: linear-gradient(150deg, var(--rw-orange) 0%, #b8360c 38%, var(--rw-plum) 100%); }
+.rw-platform .ds-auth-brand img { background: transparent; padding: 0; border-radius: 10px; }
+/* Marketing: plum call-to-action band with an orange glow. */
+.rw-platform .mk-cta-card { background: radial-gradient(600px 300px at 90% 0%, rgba(255, 90, 31, .55), transparent 70%), var(--rw-plum); }
+.rw-platform .mk-hero { background: radial-gradient(1200px 500px at 80% -10%, #ffe9dc, transparent 70%), linear-gradient(#fff, #fbf8f5); }
