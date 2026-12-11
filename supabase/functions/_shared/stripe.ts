@@ -176,6 +176,21 @@ const memberName = (m: any) =>
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 /**
+ * True when the plan's first payment is already paid: recorded by the company
+ * as taken outside the app (cash, check) or charged earlier. Then adding a
+ * card never charges it again.
+ */
+export async function setupAlreadyPaid(admin: Admin, agreementId: string) {
+  const { count } = await admin
+    .from("payments")
+    .select("id", { count: "exact", head: true })
+    .eq("agreement_id", agreementId)
+    .eq("kind", "setup")
+    .eq("status", "paid");
+  return (count || 0) > 0;
+}
+
+/**
  * A customer finished Stripe Checkout (setup mode) and saved a card.
  * Puts the card on file, charges the first payment and starts the
  * subscription. Safe to call twice (webhook and the return page both call it).
@@ -261,7 +276,7 @@ export async function completeCardSetup(admin: Admin, accountId: string, session
   if (!claimed) return { skipped: "already_started" };
 
   try {
-    const plan = billingPlan(agreement, today());
+    const plan = billingPlan(agreement, today(), { setupPaid: await setupAlreadyPaid(admin, agreementId) });
     const fee = platformFeePercent();
     const meta = {
       agreement_id: agreementId,
@@ -357,6 +372,7 @@ export async function completeCardSetup(admin: Admin, accountId: string, session
       `${memberName(member)} added a card`,
       [
         plan.setupCents ? `First payment ${dollars(plan.setupCents)} charged now.` : "",
+        plan.setupPaid ? `First payment ${dollars(plan.planSetupCents)} was already paid, so nothing was charged today.` : "",
         plan.recurringCents
           ? `${dollars(plan.recurringCents)} per ${plan.cadence.label} from ${plan.firstRecurringOn}.`
           : "",
