@@ -267,3 +267,13 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   /* Toasts go back to the bottom middle, left of the pill. */
   html body .app-shell ~ .toast, html body .app-shell .toast { bottom: calc(18px + env(safe-area-inset-bottom)) !important; }
 }
+
+/*
+ * iPhone Duo inner screen turned sideways (about 951x669pt) gets the computer
+ * layout, and the Duo floats its clock and battery over the top right corner.
+ * Keep the top bar's buttons (Add member etc.) clear of it. Only touch
+ * screens this size match; iPads sideways are wider than 1000pt.
+ */
+@media (min-width: 901px) and (max-width: 1000px) and (max-height: 950px) and (pointer: coarse) {
+  html body .app-shell .ds-topbar { padding-right: max(96px, calc(24px + env(safe-area-inset-right))) !important; }
+}
