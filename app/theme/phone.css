@@ -23,6 +23,18 @@
 html:has(.ds-drawer-layer), html:has(.ds-modal-layer), html:has(.ds-sidebar.mobile-open) { overflow: hidden; }
 body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobile-open) { overflow: hidden; }
 
+/* Touch screens: no double-tap zoom when tapping buttons quickly. */
+@media (pointer: coarse) {
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+}
+/* 16px fields on every touch screen (phones, the Duo open or sideways):
+ * anything smaller makes iOS zoom in on focus and stay zoomed. */
+@media (pointer: coarse) {
+  html body .app-shell :is(.page, .ds-drawer, .ds-modal, .content, .ds-topbar) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]), select, textarea),
+  html body :is(.ds-drawer-layer, .ds-modal-layer, .rw-pick-layer, .ds-auth) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]), select, textarea) {
+    font-size: 16px !important;
+  }
+}
 @media (max-width: 700px) {
   /* 16px fields: anything smaller makes iPhone zoom in on focus and stay zoomed. */
   html body .app-shell :is(.page, .ds-drawer, .ds-modal, .content) input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
