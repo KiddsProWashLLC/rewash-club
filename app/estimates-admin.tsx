@@ -10,6 +10,8 @@ import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
+import { HouseMeasureCard, MeasurementsContext } from "./property-measure";
+import type { Measurement } from "./measure-math";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { CARE_TERMS, DEFAULT_BENEFITS } from "./agreement-content";
 import { howOften, planPrice, planSnapshot, serviceVisits, clampVisits, type ServicePlan } from "./service-plans";
@@ -287,6 +289,7 @@ function EstimateEditor({
     [template, setTemplate] = useState<any>(null),
     [savedPlans, setSavedPlans] = useState<ServicePlan[]>([]),
     [homeSize, setHomeSize] = useState<string>(restored?.homeSize ?? "");
+  const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const draft = useFormDraft(locked ? null : draftKey("estimate", organizationId), { form, homeSize }, initial);
   const keepRestoredSize = useRef(Boolean(restored));
   const customer = customers.find((c: any) => c.id === form.member_id);
@@ -572,6 +575,11 @@ function EstimateEditor({
                 showToast={showToast}
                 onChange={(member_id: string, property_id: string) => set({ member_id, property_id })}
               />
+              {homeProperty?.id && (
+                <div className="sales-house">
+                  <HouseMeasureCard compact organizationId={organizationId} propertyId={homeProperty.id} showToast={showToast} onMeasurements={setMeasurements} />
+                </div>
+              )}
               <div className="ds-form-grid" style={{ marginTop: 14 }}>
                 <label className="ds-field">
                   Title
@@ -604,6 +612,7 @@ function EstimateEditor({
 
               <h3 className="sales-section">Options</h3>
               <p className="ds-note">The customer picks one. Add as many as you like. Mark one as recommended to highlight it.</p>
+              <MeasurementsContext.Provider value={homeProperty?.id ? measurements : []}>
               <div className="sales-options">
                 {form.options.map((o: EstimateOption, index: number) => (
                   <OptionEditor
@@ -641,6 +650,7 @@ function EstimateEditor({
                   />
                 ))}
               </div>
+              </MeasurementsContext.Provider>
               <div className="sales-add-options">
                 <button className="ds-btn" onClick={() => set({ options: [...form.options, blankOption(oneTimeOptions.length + 1)] })}>
                   <Icon name="plus" size={16} />

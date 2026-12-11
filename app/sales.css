@@ -243,4 +243,5 @@
   .pe-compare { grid-template-columns: 1fr; }
 }
 .pe-sms-optin { align-items: flex-start; font: 400 13px/1.45 var(--ds-font); color: var(--ds-muted); }
+.sales-house { margin-top: 12px; max-width: 560px; }
 .sales-add-options .sales-plan-pick { width: auto; max-width: 100%; flex: 0 1 auto; appearance: auto; cursor: pointer; }

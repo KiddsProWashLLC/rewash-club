@@ -9,6 +9,7 @@ import DrawerBack from "./drawer-back";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
+import { HouseMeasureCard } from "./property-measure";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { balanceCents, estimateShownStatus, invoiceShownStatus } from "../supabase/functions/_shared/sales-math.mjs";
 import { findExistingPerson, markOneTimeCustomer, money, parseSquareFeet, personName, saveSquareFeet, shortDate, todayKey } from "./sales-shared";
@@ -357,6 +358,12 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
                 Schedule job
               </button>
             </div>
+          )}
+          {customer && home?.id && (
+            <>
+              <h3 className="sales-section">House and measurements</h3>
+              <HouseMeasureCard organizationId={organizationId} propertyId={home.id} showToast={showToast} />
+            </>
           )}
           <h3 className="sales-section">Contact and home</h3>
           <div className="ds-form-grid">
