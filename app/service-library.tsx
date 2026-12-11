@@ -398,7 +398,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
     if (error)
       return showToast(
         /card_fee_percent/.test(error.message)
-          ? "The card fee needs a quick database update first: run supabase/migrations/20261228100000_card_fee.sql in Supabase, then save again."
+          ? "The card fee needs a quick database update first: run supabase/migrations/20261230100000_card_fee.sql in Supabase, then save again."
           : `Settings could not be saved: ${error.message}`,
       );
     showToast("Estimate and invoice settings saved.");
@@ -456,7 +456,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
             />
             <small>
               {feeMissing
-                ? "Needs the card fee database update (supabase/migrations/20261228100000_card_fee.sql)."
+                ? "Needs the card fee database update (supabase/migrations/20261230100000_card_fee.sql)."
                 : cardFeePercent(form)
                   ? `One-time customers paying an invoice by card pay ${cardFeePercent(form)}% more (${formatMoney(cardFeeCents(37500, cardFeePercent(form)))} on a $375 job). Plan members never pay it, and cash or check has no fee. Max ${MAX_CARD_FEE_PERCENT}%.`
                   : `0 = off. Plan members never pay a card fee. Max ${MAX_CARD_FEE_PERCENT}%.`}

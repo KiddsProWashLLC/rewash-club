@@ -12,7 +12,6 @@
 .mp-help small { font: 400 12px var(--ds-font); color: var(--ds-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-shell .mp-bell { position: relative; }
 .mp-bell .ds-unread { margin-left: 2px; }
-.mp-tabbar { display: none; }
 .mp-eyebrow { margin: 0 0 4px !important; font: 500 13px var(--ds-font) !important; color: var(--ds-faint) !important; }
 .mp-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 36px 20px; }
 .mp-empty h3 { margin: 6px 0 0; font: 650 16px var(--ds-font); color: var(--ds-ink); }
@@ -50,12 +49,6 @@
 /* Phone */
 @media (max-width: 900px) {
   .mp-hero, .mp-dash-cols { grid-template-columns: 1fr; }
-  .mp-shell .page { padding-bottom: 96px !important; }
-  .mp-tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: rgba(255,255,255,.96); backdrop-filter: blur(10px); border-top: 1px solid var(--ds-line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
-  .app-shell .mp-tabbar button { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 10px; color: var(--ds-faint); font: 500 11px var(--ds-font); cursor: pointer; }
-  .app-shell .mp-tabbar button.active { color: var(--brand-ink); }
-  .app-shell .mp-tabbar button.active svg { stroke-width: 2.2; }
-  .app-shell .mp-tabbar button:focus-visible { box-shadow: var(--ds-focus); }
   .mp-next { padding: 20px; }
   .mp-next h2 { font-size: 24px; }
 }
