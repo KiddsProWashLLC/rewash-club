@@ -52,7 +52,7 @@ export type SalesSettings = {
   auto_send_invoices: boolean;
   estimate_message: string | null;
   invoice_message: string | null;
-  /** Default terms printed on every estimate / invoice (needs SQL 20261228100000). */
+  /** Default terms printed on every estimate / invoice (needs SQL 20261229100000). */
   estimate_terms: string | null;
   invoice_terms: string | null;
   /** Plan price per home size. */
