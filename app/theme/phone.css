@@ -345,3 +345,26 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   html body .app-shell .ds-form-actions > .ds-btn-primary,
   html body .ds-drawer .ds-form-actions > .ds-btn-primary { order: 2; }
 }
+
+/*
+ * iPhone Duo side menu: an arrow at the bottom folds it into one bubble so it
+ * stops covering the page, and opens it again. Remembered on the device.
+ * Plain phones never show the arrow.
+ */
+.ds-rail-toggle { display: none !important; }
+@media (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
+  html body .ds-tabbar .ds-rail-toggle {
+    display: flex !important; align-items: center; justify-content: center;
+    width: 48px; height: 36px; min-height: 36px; margin-top: 2px; border-radius: 999px;
+    color: var(--ds-faint, var(--ds-muted));
+  }
+  html body .ds-tabbar .ds-rail-toggle .ds-icon { width: 20px; height: 20px; transform: rotate(90deg); transition: transform .2s ease; }
+  /* Folded: only the arrow, in a round bubble, pointing up. */
+  html body .ds-tabbar.is-folded { gap: 0; padding: 4px 0; width: 52px; }
+  html body .ds-tabbar.is-folded > button:not(.ds-rail-toggle) { display: none !important; }
+  html body .ds-tabbar.is-folded .ds-rail-toggle { width: 44px; height: 44px; min-height: 44px; margin: 0; color: var(--brand-700, var(--brand)); }
+  html body .ds-tabbar.is-folded .ds-rail-toggle .ds-icon { transform: rotate(-90deg); width: 22px; height: 22px; }
+  /* Folded, the page takes back the lane the menu kept free (where the Duo
+   * has no clock column there). */
+  html body:has(.ds-tabbar.is-folded) .app-shell .page { margin-right: env(safe-area-inset-right) !important; }
+}
