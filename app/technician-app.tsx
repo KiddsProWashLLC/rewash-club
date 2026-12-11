@@ -26,7 +26,7 @@ type Job = {
   description?: string | null;
   report_published?: boolean;
   member: { first_name: string | null; last_name: string | null; phone: string | null };
-  property: { address_line1: string | null; city: string | null; state: string | null; access_notes: string | null };
+  property: { address_line1: string | null; city: string | null; state: string | null; access_notes: string | null; gate_code?: string | null };
   services: { id: string; service_name: string; completed: boolean; sort_order: number | null }[];
   photos: { id: string; stage: string; caption: string | null }[];
   change_request: { id: string; suggested_day: string | null; reason: string | null } | null;
@@ -403,14 +403,19 @@ export default function TechnicianApp() {
                     </button>
                   </div>
 
-                  {(job.property.access_notes || job.preparation_instructions || job.description) && (
+                  {(job.property.access_notes || job.property.gate_code || job.preparation_instructions || job.description) && (
                     <div className="ds-callouts">
-                      {job.property.access_notes && (
+                      {(job.property.access_notes || job.property.gate_code) && (
                         <div className="ds-callout">
                           <Icon name="home" size={16} />
                           <div>
                             <b>Access notes</b>
-                            <p>{job.property.access_notes}</p>
+                            {job.property.gate_code && (
+                              <p>
+                                Gate code: <span className="cp-gate">{job.property.gate_code}</span>
+                              </p>
+                            )}
+                            {job.property.access_notes && <p>{job.property.access_notes}</p>}
                           </div>
                         </div>
                       )}

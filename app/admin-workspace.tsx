@@ -10,7 +10,19 @@ import NewTouchupForm from "./new-touchup-form";
 import RewardsAdmin from "./rewards-admin";
 import MemberPhotoAdmin from "./member-photo-admin";
 import "./photo-sections.css";
-import { HouseMeasureCard } from "./property-measure";
+import {
+  CustomerDetailsCard,
+  CustomerNotesCard,
+  NewCustomerExtrasFields,
+  PinnedNotes,
+  ServiceAddressesCard,
+  TagChips,
+  emptyNewExtras,
+  primaryFirst,
+  profileSearchText,
+  saveNewCustomerExtras,
+  useProfilesMap,
+} from "./customer-profile";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 import { pickPhotoVisit, visitOrderQuarters } from "./plan-helpers";
@@ -70,6 +82,7 @@ export default function AdminWorkspace({
     state: "Georgia",
     zip: "30019",
     square_feet: "",
+    extras: emptyNewExtras(),
   };
   const savedDraft = () => {
     if (typeof window === "undefined") return null;
@@ -93,9 +106,12 @@ export default function AdminWorkspace({
     [oneTimeIds, setOneTimeIds] = useState<Set<string>>(new Set()),
     [portalUse, setPortalUse] = useState<Map<string, PortalUsage> | null>(null),
     [portalFilter, setPortalFilter] = useState<"all" | PortalBucket>("all");
-  const [form, setForm] = useState(initialDraft?.form || defaultForm);
+  const [form, setForm] = useState(() => ({ ...defaultForm, ...(initialDraft?.form || {}), extras: { ...emptyNewExtras(), ...(initialDraft?.form?.extras || {}) } }));
+  const [profilesKey, setProfilesKey] = useState(0);
+  const profiles = useProfilesMap(organizationId, profilesKey);
   const load = async () => {
     setLoading(true);
+    setProfilesKey((k) => k + 1);
     const [
       { data, error },
       { count: t },
@@ -144,6 +160,7 @@ export default function AdminWorkspace({
       showToast(`Members could not be loaded: ${error.message}`);
     } else {
       // One-time customers live in Customers, not Members.
+      primaryFirst(data || []);
       setOneTimeIds(new Set((data || []).filter(isOneTime).map((m: any) => m.id)));
       setMembers((data || []).filter((m: any) => !isOneTime(m)));
     }
@@ -201,11 +218,11 @@ export default function AdminWorkspace({
         (m) =>
           (filter === "all" || m.status === filter) &&
           (portalFilter === "all" || (portalUse && portalBucket(portalUse.get(m.id)) === portalFilter)) &&
-          `${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1 || ""}`
+          `${m.first_name} ${m.last_name} ${m.email} ${(m.properties || []).map((p: any) => p.address_line1 || "").join(" ")} ${profileSearchText(profiles.get(m.id))}`
             .toLowerCase()
             .includes(search.toLowerCase()),
       ),
-    [members, search, filter, portalFilter, portalUse],
+    [members, search, filter, portalFilter, portalUse, profiles],
   );
   const createMember = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -232,6 +249,7 @@ export default function AdminWorkspace({
       const sizeError = home?.id ? await saveSquareFeet(home.id, size) : "";
       if (sizeError) showToast(`The home size wasn't saved: ${sizeError}`);
     }
+    const missed = await saveNewCustomerExtras(organizationId, String(data), form.extras);
     sessionStorage.removeItem(draftKey);
     setAdding(false);
     setForm(defaultForm);
@@ -239,7 +257,7 @@ export default function AdminWorkspace({
     // Open the new member's page: it leads with Send agreement. Back goes to
     // the member list, not the form.
     const created = (list || []).find((m: any) => m.id === String(data));
-    showToast("Member added. No email was sent yet.");
+    showToast(missed ? `Member added (no email sent yet), but these weren't saved: ${missed}.` : "Member added. No email was sent yet.");
     if (created) {
       setOpenTab("Overview");
       setSelected(created);
@@ -347,13 +365,14 @@ export default function AdminWorkspace({
                     type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
                     inputMode={k === "square_feet" ? "numeric" : undefined}
                     placeholder={k === "square_feet" ? "e.g. 2,350" : undefined}
-                    value={form[k] ?? ""}
+                    value={(form as any)[k] ?? ""}
                     onChange={(e) => setForm({ ...form, [k]: e.target.value })}
                   />
                   )}
                 </label>
               ))}
             </div>
+            <NewCustomerExtrasFields value={form.extras} onChange={(extras) => setForm((f: any) => ({ ...f, extras }))} organizationId={organizationId} />
             <div className="ds-form-actions" style={{ marginTop: 16 }}>
               <button
                 type="button"
@@ -376,7 +395,7 @@ export default function AdminWorkspace({
           <input
             className="ds-search"
             aria-label="Search members"
-            placeholder="Search name, email or address"
+            placeholder="Search name, email, address, company or tag"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -439,13 +458,15 @@ export default function AdminWorkspace({
                           <b>
                             {m.first_name} {m.last_name}
                           </b>
-                          <small>{m.email}</small>
+                          <TagChips tags={profiles.get(m.id)?.tags} max={2} />
+                          <small>{[profiles.get(m.id)?.company_name, m.email].filter(Boolean).join(" · ")}</small>
                         </span>
                       </div>
                     </td>
                     <td className="ds-hide-sm">
                       {m.properties?.[0]?.address_line1 || "Property pending"}
                       {m.properties?.[0]?.city ? `, ${m.properties[0].city}` : ""}
+                      {(m.properties?.length || 0) > 1 && <small className="ds-cell-sub">+{m.properties.length - 1} more</small>}
                     </td>
                     <td className="ds-hide-sm">{m.member_number ? `#${m.member_number}` : "—"}</td>
                     {portalUse && (
@@ -515,6 +536,7 @@ function MemberWorkspace({
     [sendingInvite, setSendingInvite] = useState(false),
     [recordingReferral, setRecordingReferral] = useState(false),
     [referralForm, setReferralForm] = useState({ name: "", email: "" });
+  const [pinKey, setPinKey] = useState(0);
   const property = member.properties?.[0],
     membership = member.memberships?.[0];
   // The phone's top bar shows "‹ Members", and back swipe returns to the list.
@@ -587,7 +609,7 @@ function MemberWorkspace({
       db
         .from("service_agreements")
         .select(
-          "id,title,status,recurring_amount,billing_frequency,starts_on,service_schedule,sent_at,viewed_at,accepted_at,accepted_by_name,public_token_expires_at",
+          "id,title,status,recurring_amount,billing_frequency,starts_on,service_schedule,sent_at,viewed_at,accepted_at,accepted_by_name,public_token_expires_at,property_id",
         )
         .eq("member_id", member.id)
         .order("created_at", { ascending: false }),
@@ -640,22 +662,10 @@ function MemberWorkspace({
   }, [member.id]);
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!property)
-      return showToast(
-        "This member needs a property before the profile can be updated.",
-      );
     const email = profile.email.trim().toLowerCase(),
       emailChanged = email !== member.email.toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       return showToast("Enter a valid member email address.");
-    const squareFeet = profile.square_feet ? Number(profile.square_feet) : null;
-    if (
-      squareFeet !== null &&
-      (!Number.isInteger(squareFeet) || squareFeet < 1)
-    )
-      return showToast(
-        "Square footage must be a whole number greater than zero.",
-      );
     if (emailChanged) {
       const { data, error } = await db.functions.invoke("update-member-email", {
         body: { member_id: member.id, email },
@@ -679,17 +689,6 @@ function MemberWorkspace({
           updated_at: new Date().toISOString(),
         })
         .eq("id", member.id),
-      db
-        .from("properties")
-        .update({
-          address_line1: profile.address,
-          city: profile.city,
-          state: profile.state,
-          postal_code: profile.zip,
-          square_feet: squareFeet,
-          access_notes: profile.access || null,
-        })
-        .eq("id", property.id),
       membership
         ? db
             .from("memberships")
@@ -733,7 +732,8 @@ function MemberWorkspace({
       .from("visits")
       .insert({
         member_id: member.id,
-        property_id: property.id,
+        // The plan's own address when the member has more than one.
+        property_id: plan?.property_id || property.id,
         quarter: q,
         title: (visitQuarter && plan?.service_schedule?._labels?.[visitQuarter - 1]?.trim()) || QUARTERS[q - 1],
         status: "unscheduled",
@@ -1036,6 +1036,7 @@ function MemberWorkspace({
           </button>
         ))}
       </nav>
+      {tab === "Overview" && <PinnedNotes key={`pin-${member.id}-${pinKey}`} memberId={member.id} />}
       {tab === "Overview" && !editing && loaded && (() => {
         // What to do next with a new member: agreement first, then the first visit.
         const signed = memberAgreements.find((a: any) => a.status === "accepted");
@@ -1094,7 +1095,8 @@ function MemberWorkspace({
         (editing ? (
           <form className="ds-card" onSubmit={saveProfile}>
             <div className="ds-card-head">
-              <h2>Edit profile, property and access</h2>
+              <h2>Edit contact</h2>
+              <span className="ds-card-meta">Addresses, gate codes and access notes are under Service addresses.</span>
             </div>
             <div className="ds-card-body">
               <div className="ds-form-grid">
@@ -1104,41 +1106,15 @@ function MemberWorkspace({
                     ["last_name", "Last name"],
                     ["email", "Email address"],
                     ["phone", "Mobile phone"],
-                    ["address", "Property address"],
-                    ["city", "City"],
-                    ["state", "State"],
-                    ["zip", "ZIP"],
-                    ["square_feet", "Square footage"],
-                    ["health", "Home health (0–100)"],
                   ] as const
                 ).map(([k, p]) => (
                   <label className="ds-field" key={k}>
                     {p}
-                    {k === "address" ? (
-                      <AddressInput
-                        value={profile.address ?? ""}
-                        onChange={(text) => setProfile({ ...profile, address: text })}
-                        onPick={(a) => setProfile({ ...profile, address: a.line1, city: a.city || profile.city, state: a.state || profile.state, zip: a.zip || profile.zip })}
-                      />
-                    ) : (
                     <input
-                      type={
-                        k === "square_feet"
-                          ? "number"
-                          : k === "email"
-                            ? "email"
-                            : k === "phone"
-                              ? "tel"
-                              : "text"
-                      }
-                      min={k === "square_feet" ? 1 : undefined}
-                      step={k === "square_feet" ? 1 : undefined}
+                      type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
                       value={profile[k]}
-                      onChange={(e) =>
-                        setProfile({ ...profile, [k]: e.target.value })
-                      }
+                      onChange={(e) => setProfile({ ...profile, [k]: e.target.value })}
                     />
-                    )}
                   </label>
                 ))}
                 <label className="ds-field">
@@ -1155,16 +1131,6 @@ function MemberWorkspace({
                       </option>
                     ))}
                   </select>
-                </label>
-                <label className="ds-field wide">
-                  Property access notes
-                  <textarea
-                    rows={3}
-                    value={profile.access}
-                    onChange={(e) =>
-                      setProfile({ ...profile, access: e.target.value })
-                    }
-                  />
                 </label>
               </div>
               <div className="ds-form-actions" style={{ marginTop: 16 }}>
@@ -1218,46 +1184,19 @@ function MemberWorkspace({
                     <dt>Member since</dt>
                     <dd>{membership?.started_on || "—"}</dd>
                   </div>
-                </dl>
-              </Card>
-              <Card title="Property">
-                <dl className="ds-kv ds-card-body">
-                  <div className="ds-wide" style={{ gridColumn: "1 / -1" }}>
-                    <dt>Address</dt>
-                    <dd>
-                      {property?.address_line1 || "—"}
-                      {property?.city ? `, ${property.city}, ${property.state || ""} ${property.postal_code || ""}` : ""}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Square footage</dt>
-                    <dd>
-                      {property?.square_feet
-                        ? `${Number(property.square_feet).toLocaleString()} sq ft`
-                        : "Not recorded"}
-                    </dd>
-                  </div>
                   <div>
                     <dt>Home health</dt>
                     <dd>{property?.home_health != null ? `${property.home_health} / 100` : "Not assessed"}</dd>
                   </div>
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    <dt>Access notes</dt>
-                    <dd>{property?.access_notes || "No access notes"}</dd>
-                  </div>
                 </dl>
               </Card>
+              <CustomerDetailsCard organizationId={organizationId} memberId={member.id} showToast={showToast} onSaved={() => void reload()} />
             </div>
             {portalUsage !== undefined && (
               <MemberPortalCard memberId={member.id} usage={portalUsage} firstName={member.first_name} />
             )}
-            {property?.id && (
-              <Card title="House and measurements" meta="Tap the photo to measure on satellite">
-                <div className="ds-card-body">
-                  <HouseMeasureCard organizationId={organizationId} propertyId={property.id} showToast={showToast} />
-                </div>
-              </Card>
-            )}
+            <ServiceAddressesCard organizationId={organizationId} memberId={member.id} showToast={showToast} onChanged={() => void reload()} />
+            <CustomerNotesCard organizationId={organizationId} memberId={member.id} showToast={showToast} onChanged={() => setPinKey((k) => k + 1)} />
             <section className="ds-card ds-danger-card">
               <div className="ds-item">
                 <div className="ds-item-body">

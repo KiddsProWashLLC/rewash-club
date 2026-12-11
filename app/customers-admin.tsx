@@ -9,7 +9,20 @@ import DrawerBack from "./drawer-back";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
-import { HouseMeasureCard } from "./property-measure";
+import {
+  CustomerDetailsCard,
+  CustomerNotesCard,
+  NewCustomerExtrasFields,
+  PinnedNotes,
+  ServiceAddressesCard,
+  TagChips,
+  emptyNewExtras,
+  primaryFirst,
+  profileSearchText,
+  saveNewCustomerExtras,
+  useProfilesMap,
+  type NewCustomerExtras,
+} from "./customer-profile";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { balanceCents, estimateShownStatus, invoiceShownStatus } from "../supabase/functions/_shared/sales-math.mjs";
 import { findExistingPerson, markOneTimeCustomer, money, parseSquareFeet, personName, saveSquareFeet, shortDate, todayKey } from "./sales-shared";
@@ -29,13 +42,16 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null),
     [adding, setAdding] = useState(false),
-    [everyone, setEveryone] = useState<any[]>([]);
+    [everyone, setEveryone] = useState<any[]>([]),
+    [profilesKey, setProfilesKey] = useState(0);
+  const profiles = useProfilesMap(organizationId, profilesKey);
   const load = async () => {
+    setProfilesKey((k) => k + 1);
     // Members (with their home) first; estimates, jobs and invoices are
     // loaded on their own so a problem with one of them can't hide the page.
     const { data, error } = await db
       .from("members")
-      .select("*,properties(id,address_line1,city,state,postal_code,square_feet)")
+      .select("*,properties(*)")
       .eq("organization_id", organizationId)
       .order("created_at", { ascending: false });
     if (error) {
@@ -44,7 +60,7 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
       setLoading(false);
       return [];
     }
-    const list = data || [];
+    const list = primaryFirst(data || []);
     setEveryone(list);
     // The column only exists once the home-size update has been run.
     setNeedsSql(list.length > 0 && !("customer_type" in list[0]));
@@ -95,11 +111,11 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     return rows.filter(
       (c) =>
         !q ||
-        `${personName(c)} ${c.email} ${c.phone || ""} ${c.properties?.[0]?.address_line1 || ""} ${c.properties?.[0]?.city || ""}`
+        `${personName(c)} ${c.email} ${c.phone || ""} ${(c.properties || []).map((p: any) => `${p.address_line1 || ""} ${p.city || ""}`).join(" ")} ${profileSearchText(profiles.get(c.id))}`
           .toLowerCase()
           .includes(q),
     );
-  }, [rows, search]);
+  }, [rows, search, profiles]);
   const owed = (c: any) => (c.invoices || []).filter((i: any) => ["sent", "viewed"].includes(i.status)).reduce((s: number, i: any) => s + balanceCents(i), 0);
   const openEstimates = rows.flatMap((c) => (c.estimates || []).filter((e: any) => ["sent", "viewed"].includes(estimateShownStatus(e, today))));
   const unpaid = rows.reduce((s, c) => s + owed(c), 0);
@@ -137,7 +153,7 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
       </div>
       <section className="ds-card ds-card-flush">
         <div className="ds-toolbar">
-          <input className="ds-search" placeholder="Search name, email, phone or address" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="ds-search" placeholder="Search name, email, phone, address, company or tag" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         {loading ? (
           <Empty>Loading customers…</Empty>
@@ -161,10 +177,12 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
                     <tr key={c.id} className="ds-clickable" onClick={() => setEditing(c)}>
                       <td>
                         <b>{personName(c)}</b>
-                        <span className="ds-cell-sub">{c.email}</span>
+                        <TagChips tags={profiles.get(c.id)?.tags} />
+                        <span className="ds-cell-sub">{[profiles.get(c.id)?.company_name, c.email].filter(Boolean).join(" · ")}</span>
                       </td>
                       <td>
                         {[home?.address_line1, home?.city].filter(Boolean).join(", ") || "No address"}
+                        {(c.properties?.length || 0) > 1 && <span className="ds-cell-sub">+{c.properties.length - 1} more {c.properties.length === 2 ? "address" : "addresses"}</span>}
                         <span className="ds-cell-sub">{sqft(home?.square_feet) || "Home size not saved"}</span>
                       </td>
                       <td>
@@ -213,6 +231,10 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
             setEditing(null);
             setAdding(false);
           }}
+          onRefresh={async () => {
+            const list = await load();
+            setEditing((cur: any) => (cur ? list.find((x: any) => x.id === cur.id) || cur : cur));
+          }}
           onSaved={async (id: string) => {
             const list = await load();
             setAdding(false);
@@ -224,8 +246,9 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
   );
 }
 
-function CustomerDrawer({ customer, organizationId, showToast, navigate, newEstimate, everyone, openExisting, onDeleted, onClose, onSaved }: any) {
+function CustomerDrawer({ customer, organizationId, showToast, navigate, newEstimate, everyone, openExisting, onDeleted, onClose, onSaved, onRefresh }: any) {
   const home = customer?.properties?.[0];
+  const [pinKey, setPinKey] = useState(0);
   const [form, setForm] = useState({
     first_name: customer?.first_name || "",
     last_name: customer?.last_name || "",
@@ -237,11 +260,12 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
     zip: home?.postal_code || "",
     square_feet: home?.square_feet ? Number(home.square_feet).toLocaleString("en-US") : "",
   });
+  const [extras, setExtras] = useState<NewCustomerExtras>(emptyNewExtras);
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
   // A stray tap outside the drawer shouldn't throw away typing.
   const [startForm] = useState(() => JSON.stringify(form));
-  const dirty = JSON.stringify(form) !== startForm;
+  const dirty = JSON.stringify(form) !== startForm || (!customer && JSON.stringify(extras) !== JSON.stringify(emptyNewExtras()));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
     window.addEventListener("keydown", onKey);
@@ -252,7 +276,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
     const email = form.email.trim().toLowerCase();
     if (!form.first_name.trim() || !form.last_name.trim()) return showToast("Enter the customer's first and last name.");
     if (!/^\S+@\S+\.\S+$/.test(email)) return showToast("Enter a valid email address.");
-    if (!form.address.trim() || !form.city.trim()) return showToast("Enter the service address.");
+    if (!customer && (!form.address.trim() || !form.city.trim())) return showToast("Enter the service address.");
     const size = parseSquareFeet(form.square_feet);
     if (!customer) {
       const existing = findExistingPerson(everyone || [], form);
@@ -288,30 +312,17 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
         const { data: p } = await db.from("properties").select("id").eq("member_id", String(data)).limit(1).maybeSingle();
         if (p?.id) await saveSquareFeet(p.id, size);
       }
+      const missed = await saveNewCustomerExtras(organizationId, String(data), extras);
       setBusy(false);
-      showToast("Customer added.");
+      showToast(missed ? `Customer added, but these weren't saved: ${missed}.` : "Customer added.");
       return onSaved(String(data));
     }
     const { error } = await db
       .from("members")
       .update({ first_name: form.first_name.trim(), last_name: form.last_name.trim(), email, phone: form.phone.trim() || null })
       .eq("id", customer.id);
-    let homeError = "";
-    if (!error && home?.id) {
-      const { error: e } = await db
-        .from("properties")
-        .update({
-          address_line1: form.address.trim(),
-          city: form.city.trim(),
-          state: form.state.trim(),
-          postal_code: form.zip.trim(),
-          square_feet: size,
-        })
-        .eq("id", home.id);
-      homeError = e?.message || "";
-    }
     setBusy(false);
-    if (error || homeError) return showToast(`Changes could not be saved: ${error?.message || homeError}`);
+    if (error) return showToast(`Changes could not be saved: ${error.message}`);
     showToast("Customer saved.");
     onSaved(customer.id);
   };
@@ -330,7 +341,6 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
   const estimates = [...(customer?.estimates || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   const jobs = [...(customer?.jobs || [])].sort((a, b) => String(b.scheduled_start || "").localeCompare(String(a.scheduled_start || "")));
   const invoices = [...(customer?.invoices || [])].sort((a, b) => Number(b.number) - Number(a.number));
-  void organizationId;
   return (
     <div className="ds-drawer-layer">
       <button className="ds-modal-backdrop" aria-label="Close customer" onClick={() => !busy && !dirty && onClose()} />
@@ -363,18 +373,14 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
               </button>
             </div>
           )}
-          {customer && home?.id && (
-            <>
-              <h3 className="sales-section">House and measurements</h3>
-              <HouseMeasureCard organizationId={organizationId} propertyId={home.id} showToast={showToast} />
-            </>
-          )}
-          <h3 className="sales-section">Contact and home</h3>
+          {customer && <PinnedNotes key={`pin-${customer.id}-${pinKey}`} memberId={customer.id} />}
+          <h3 className="sales-section">{customer ? "Contact" : "Contact and service address"}</h3>
           <div className="ds-form-grid">
             <label className="ds-field">First name<input value={form.first_name} onChange={(e) => set("first_name", e.target.value)} /></label>
             <label className="ds-field">Last name<input value={form.last_name} onChange={(e) => set("last_name", e.target.value)} /></label>
             <label className="ds-field">Email<input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></label>
             <label className="ds-field">Mobile phone<input type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} /></label>
+            {!customer && (<>
             <label className="ds-field wide">Service address<AddressInput value={form.address} onChange={(text) => set("address", text)} onPick={(a) => setForm((f) => ({ ...f, address: a.line1, city: a.city || f.city, state: a.state || f.state, zip: a.zip || f.zip }))} /></label>
             <label className="ds-field">City<input value={form.city} onChange={(e) => set("city", e.target.value)} /></label>
             <div className="sales-two">
@@ -386,7 +392,9 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
               <input inputMode="numeric" placeholder="e.g. 2,350" value={form.square_feet} onChange={(e) => set("square_feet", e.target.value)} />
               <small className="ds-note">Sets the service plan price on their estimates.</small>
             </label>
+            </>)}
           </div>
+          {!customer && <NewCustomerExtrasFields value={extras} onChange={setExtras} organizationId={organizationId} />}
           <div className="ds-form-actions ds-sticky-actions">
             <button className="ds-btn ds-btn-primary" disabled={busy} onClick={save}>
               {busy ? "Saving…" : customer ? "Save changes" : "Add customer"}
@@ -397,6 +405,14 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
               </button>
             )}
           </div>
+
+          {customer && (
+            <div className="cp-drawer-cards">
+              <ServiceAddressesCard organizationId={organizationId} memberId={customer.id} showToast={showToast} onChanged={() => onRefresh?.()} />
+              <CustomerDetailsCard organizationId={organizationId} memberId={customer.id} showToast={showToast} onSaved={() => onRefresh?.()} />
+              <CustomerNotesCard organizationId={organizationId} memberId={customer.id} showToast={showToast} onChanged={() => setPinKey((k) => k + 1)} />
+            </div>
+          )}
 
           {customer && (
             <>

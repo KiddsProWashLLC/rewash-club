@@ -58,6 +58,7 @@ import {
   type BusinessFeatures,
 } from "../business-features";
 import { useTopSubpage } from "../nav-stack";
+import { CustomerFieldSettings } from "../customer-profile";
 
 // The menu lives in business-features.ts: which screens show depends on
 // whether the company sells service plans, one-time jobs or both.
@@ -73,6 +74,7 @@ const SETTINGS_SECTIONS = new Set([
     "Team",
     "Notifications",
     "Customer alerts",
+    "Customer fields",
     "Payments",
     "Billing",
   ]),
@@ -465,6 +467,8 @@ export default function AdminPage() {
         userId={session.user.id}
         showToast={showToast}
       />
+    ) : settingsPage === "Customer fields" ? (
+      <CustomerFieldSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Customer alerts" ? (
       <CustomerNotificationSettings organizationId={brand.id} showToast={showToast} />
     ) : settingsPage === "Payments" ? (
@@ -497,6 +501,7 @@ export default function AdminPage() {
           ["Menu", "What you sell"],
           ...(features.plans ? [["Templates", "Service templates"]] : []),
           ["Price Book", "Price book"],
+          ["Customer fields", "Customers"],
           ["Communications", "Messaging"],
           ["Team", "Team"],
           ["Notifications", "Team alerts"],

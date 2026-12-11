@@ -23,6 +23,7 @@ import {
 import type { CatalogService } from "./service-library";
 import { useMeasurements } from "./property-measure";
 import { colorFor, measurementValue, quantityFor, suggestionsFor } from "./measure-math";
+import { emptyNewExtras, homeLabel, primaryFirst, saveNewCustomerExtras, useLeadSources } from "./customer-profile";
 import "./sales.css";
 
 export const salesCall = <T = any,>(body: Record<string, unknown>) => callFunction<T>("sales-send", body);
@@ -124,11 +125,13 @@ export function useCustomers(organizationId: string) {
   const load = async () => {
     const { data } = await db
       .from("members")
-      .select("*,properties(id,address_line1,city,state,square_feet)")
+      .select("*,properties(*)")
       .eq("organization_id", organizationId)
       .order("last_name");
-    setCustomers(data || []);
-    return data || [];
+    // Primary address first, so properties[0] is the one to use by default.
+    const rows = primaryFirst(data || []);
+    setCustomers(rows);
+    return rows;
   };
   useEffect(() => {
     if (organizationId) void load();
@@ -222,6 +225,7 @@ export function CustomerPicker({
   organizationId,
   customers,
   value,
+  propertyId,
   onChange,
   reload,
   showToast,
@@ -229,6 +233,8 @@ export function CustomerPicker({
   organizationId: string;
   customers: any[];
   value: string;
+  /** The chosen service address, when the customer has more than one. */
+  propertyId?: string;
   onChange: (memberId: string, propertyId: string) => void;
   reload: () => Promise<any[]>;
   showToast: (s: string) => void;
@@ -236,8 +242,11 @@ export function CustomerPicker({
   const [mode, setMode] = useState<"pick" | "new">("pick"),
     [search, setSearch] = useState(""),
     [busy, setBusy] = useState(false),
-    [form, setForm] = useState({ first_name: "", last_name: "", email: "", phone: "", address: "", city: "", state: "", zip: "", square_feet: "" });
+    [form, setForm] = useState({ first_name: "", last_name: "", email: "", phone: "", address: "", city: "", state: "", zip: "", square_feet: "", lead_source: "" });
+  const { sources } = useLeadSources(organizationId);
   const chosen = customers.find((c) => c.id === value);
+  const homes: any[] = chosen?.properties || [];
+  const home = homes.find((p) => p.id === propertyId) || homes[0];
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return customers.slice(0, 8);
@@ -283,12 +292,12 @@ export function CustomerPicker({
       rows = await reload();
       row = rows.find((c: any) => c.id === String(data));
     }
+    if (form.lead_source) await saveNewCustomerExtras(organizationId, String(data), { ...emptyNewExtras(), lead_source: form.lead_source });
     setBusy(false);
     onChange(String(data), row?.properties?.[0]?.id || "");
     setMode("pick");
     showToast("Customer added.");
   };
-  void organizationId;
   if (chosen && mode === "pick")
     return (
       <div className="sales-customer-chosen">
@@ -298,10 +307,22 @@ export function CustomerPicker({
             {personName(chosen)} <span className={`sales-kind ${isOneTime(chosen) ? "is-customer" : "is-member"}`}>{kindLabel(chosen)}</span>
           </b>
           <small>
-            {[chosen.properties?.[0]?.address_line1, chosen.properties?.[0]?.city].filter(Boolean).join(", ") || "No address on file"} ·{" "}
-            {chosen.properties?.[0]?.square_feet ? `${Number(chosen.properties[0].square_feet).toLocaleString("en-US")} sq ft · ` : ""}
+            {[home?.address_line1, home?.city].filter(Boolean).join(", ") || "No address on file"} ·{" "}
+            {home?.square_feet ? `${Number(home.square_feet).toLocaleString("en-US")} sq ft · ` : ""}
             {chosen.email}
           </small>
+          {homes.length > 1 && (
+            <label className="sales-home-pick">
+              Service address
+              <select value={home?.id || ""} onChange={(e) => onChange(chosen.id, e.target.value)}>
+                {homes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {homeLabel(p)}: {[p.address_line1, p.city].filter(Boolean).join(", ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </span>
         <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={() => onChange("", "")}>
           Change
@@ -352,6 +373,17 @@ export function CustomerPicker({
             Home size (sq ft)
             <input inputMode="numeric" placeholder="e.g. 2,350" value={form.square_feet} onChange={(e) => set("square_feet", e.target.value)} />
             <small className="ds-note">Sets the service plan price.</small>
+          </label>
+          <label className="ds-field">
+            Lead source
+            <select value={form.lead_source} onChange={(e) => set("lead_source", e.target.value)}>
+              <option value="">Not set</option>
+              {sources.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
           </label>
           <div className="wide">
             <button type="button" className="ds-btn ds-btn-primary" disabled={busy} onClick={create}>
