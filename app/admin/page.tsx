@@ -110,6 +110,14 @@ export default function AdminPage() {
     }),
     [history, setHistory] = useState<string[]>([]),
     [menu, setMenu] = useState(false),
+    // iPhone Duo side menu folded into one bubble (remembered on this device).
+    [railFolded, setRailFolded] = useState(() => {
+      try {
+        return typeof window !== "undefined" && localStorage.getItem("rewash:duo-rail-folded") === "1";
+      } catch {
+        return false;
+      }
+    }),
     [scrolled, setScrolled] = useState(false),
     [brand, setBrand] = useState<TenantBrand>(FALLBACK_BRAND),
     [brandLoading, setBrandLoading] = useState(false),
@@ -822,7 +830,7 @@ export default function AdminPage() {
         </div>
       </section>
       {!locked && (
-        <nav className="ds-tabbar" aria-label="Main">
+        <nav className={`ds-tabbar${railFolded ? " is-folded" : ""}`} aria-label="Main">
           {TABS.map(({ route, label, icon }) => (
             <button
               key={route}
@@ -842,6 +850,26 @@ export default function AdminPage() {
           >
             <Icon name="more" size={22} />
             <span>More</span>
+          </button>
+          {/* Only shows on the iPhone Duo's side menu (phone.css): folds the
+              menu into one bubble so it stops covering the page, and opens
+              it again. */}
+          <button
+            className="ds-rail-toggle"
+            aria-expanded={!railFolded}
+            aria-label={railFolded ? "Show menu" : "Hide menu"}
+            onClick={() => {
+              const next = !railFolded;
+              setRailFolded(next);
+              try {
+                localStorage.setItem("rewash:duo-rail-folded", next ? "1" : "0");
+              } catch {
+                /* private mode: just don't remember */
+              }
+            }}
+          >
+            <Icon name="chevron" size={20} />
+            <span>{railFolded ? "Show menu" : "Hide menu"}</span>
           </button>
         </nav>
       )}
