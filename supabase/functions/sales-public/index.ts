@@ -8,14 +8,25 @@
 //   invoice           { token }                                     -> page data (marks it viewed)
 //   invoice_pay       { token, origin }                             -> { url } Stripe Checkout
 //   invoice_confirm   { token, session_id }                         -> records the payment on return
+//   estimate_deposit_pay     { token, origin }                      -> { url } Stripe Checkout for the deposit
+//   estimate_deposit_confirm { token, session_id }                  -> records the deposit on return
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { recordMarketingOptIn } from "../_shared/marketing-consent.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { fail, platformFeePercent, readyPaymentAccount, stripeClient, stripeConfigured } from "../_shared/stripe.ts";
-import { balanceCents, cardFeeCents, cardFeePercent, invoiceCardFeePercent, isOneTimeCustomer } from "../_shared/sales-math.mjs";
+import {
+  balanceCents,
+  cardFeeCents,
+  cardFeePercent,
+  cleanDeposit,
+  depositOwedCents,
+  invoiceCardFeePercent,
+  isOneTimeCustomer,
+} from "../_shared/sales-math.mjs";
 import {
   appOrigin,
   approveEstimate,
+  completeDepositCheckout,
   completeInvoiceCheckout,
   hashToken,
   MEMBER_FIELDS,
@@ -81,6 +92,15 @@ async function termsFor(admin: any, organizationId: string, own: unknown, key: "
   return String(data?.[key] || "").trim() || null;
 }
 
+/** The deposit on the job an approved estimate created (null when there is none). */
+async function depositState(admin: any, estimate: any) {
+  if (!estimate.job_id) return null;
+  // select("*") so a company without the deposits database update just has no deposit.
+  const { data: job } = await admin.from("jobs").select("*").eq("id", estimate.job_id).maybeSingle();
+  if (!job || !(Number(job.deposit_due) > 0) || job.status === "cancelled") return null;
+  return { job, due: Number(job.deposit_due), paid: Number(job.deposit_paid || 0), owedCents: depositOwedCents(job) };
+}
+
 async function findByToken(admin: any, table: "estimates" | "invoices", token: string) {
   if (!token || token.length < 40) return null;
   const { data } = await admin
@@ -122,8 +142,14 @@ Deno.serve(async (req) => {
           estimate.status = "viewed";
         }
         const feeCtx = await cardFeeContext(admin, org.id, member.id);
+        const deposit = await depositState(admin, estimate);
+        const account = deposit?.owedCents && stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
         return json({
           organization: publicOrg(org),
+          // The deposit due on the job this estimate booked (after approval).
+          deposit: deposit
+            ? { due: deposit.due, paid: deposit.paid, owed: deposit.owedCents / 100, can_pay_by_card: Boolean(account?.charges_enabled) }
+            : null,
           // One-time work paid by card adds this percent; plans never do.
           card_fee_percent: isOneTimeCustomer(feeCtx.person) ? cardFeePercent(feeCtx.settings) : 0,
           customer: {
@@ -154,8 +180,75 @@ Deno.serve(async (req) => {
             chosen_optional: estimate.chosen_optional || [],
             chosen_kind: estimate.chosen_kind,
             has_plan_agreement: Boolean(estimate.agreement_id),
+            ...cleanDeposit(estimate),
           },
         });
+      }
+
+      if (action === "estimate_deposit_pay" || action === "estimate_deposit_confirm") {
+        const deposit = await depositState(admin, estimate);
+        if (!deposit) return fail("There's no deposit to pay on this estimate.", 409);
+        const account = stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
+        if (!account?.charges_enabled) return fail(`${org.name} isn't taking card payments online yet. Contact them to pay the deposit.`, 409);
+        if (action === "estimate_deposit_confirm") {
+          const sessionId = String(body.session_id || "");
+          if (!sessionId.startsWith("cs_")) return fail("Missing payment session.", 400);
+          const session: any = await stripeClient().checkout.sessions.retrieve(sessionId, {}, { stripeAccount: account.stripe_account_id });
+          if (session.metadata?.rewash_job_deposit_id !== deposit.job.id) return fail("That payment belongs to a different job.", 403);
+          if (session.payment_status !== "paid") return json({ paid: false });
+          const result = await completeDepositCheckout(admin, account.stripe_account_id, session);
+          return json({ paid: true, ...result });
+        }
+        const owed = deposit.owedCents;
+        if (owed <= 0) return fail("Your deposit is already paid. Thank you!", 409);
+        const feeCtx = await cardFeeContext(admin, org.id, member.id);
+        // Same rule as invoices: one-time customers pay the card fee, plan members never do.
+        const feePercent = invoiceCardFeePercent(feeCtx.settings, { agreement_id: null }, feeCtx.person);
+        const cardFee = cardFeeCents(owed, feePercent);
+        const back = `${appOrigin(org, String(body.origin || ""))}/estimate?token=${encodeURIComponent(token)}`;
+        const fee = platformFeePercent();
+        const session = await stripeClient().checkout.sessions.create(
+          {
+            mode: "payment",
+            allowed_payment_method_types: ["card"],
+            customer_email: member.email || undefined,
+            line_items: [
+              {
+                quantity: 1,
+                price_data: {
+                  currency: "usd",
+                  unit_amount: owed,
+                  product_data: {
+                    name: `${org.name}: deposit for ${deposit.job.title}`,
+                    description: `Estimate #${estimate.number}. Comes off your final invoice.`,
+                  },
+                },
+              },
+              ...(cardFee
+                ? [
+                    {
+                      quantity: 1,
+                      price_data: {
+                        currency: "usd",
+                        unit_amount: cardFee,
+                        product_data: { name: `Card processing fee (${feePercent}%)`, description: "Pay by cash or check to skip this fee." },
+                      },
+                    },
+                  ]
+                : []),
+            ],
+            payment_intent_data: {
+              description: `${org.name} deposit, estimate #${estimate.number}`,
+              metadata: { rewash_job_deposit_id: deposit.job.id, rewash_card_fee_cents: String(cardFee) },
+              ...(fee ? { application_fee_amount: Math.round((owed * fee) / 100) } : {}),
+            },
+            metadata: { rewash_job_deposit_id: deposit.job.id, organization_id: org.id, rewash_card_fee_cents: String(cardFee) },
+            success_url: `${back}&deposit=done&session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: `${back}&deposit=cancelled`,
+          },
+          { stripeAccount: account.stripe_account_id },
+        );
+        return json({ url: session.url });
       }
 
       if (action === "estimate_approve") {
@@ -194,6 +287,10 @@ Deno.serve(async (req) => {
           source: "estimate_web_form",
           note: `Ticked the optional deals box when ${signer} approved estimate #${estimate.number}.`,
         });
+        if ((result as any).deposit_due_cents > 0) {
+          const account = stripeConfigured() ? await readyPaymentAccount(admin, org.id) : null;
+          return json({ ...result, deposit_can_pay_by_card: Boolean(account?.charges_enabled) });
+        }
         return json(result);
       }
 
@@ -244,6 +341,7 @@ Deno.serve(async (req) => {
             tax: Number(invoice.tax || 0),
             total: Number(invoice.total || 0),
             amount_paid: Number(invoice.amount_paid || 0),
+            deposit_applied: Number(invoice.deposit_applied || 0),
             issued_on: invoice.issued_on,
             due_date: invoice.due_date,
             message: invoice.message,

@@ -173,10 +173,16 @@ export default function PublicInvoice() {
                   <dd>{formatMoney(Math.round(inv.tax * 100))}</dd>
                 </div>
               )}
-              {inv.amount_paid > 0 && (
+              {Number(inv.deposit_applied) > 0 && (
+                <div>
+                  <dt>Deposit paid</dt>
+                  <dd>−{formatMoney(Math.round(inv.deposit_applied * 100))}</dd>
+                </div>
+              )}
+              {Math.round(inv.amount_paid * 100) - Math.round(Number(inv.deposit_applied || 0) * 100) > 0 && (
                 <div>
                   <dt>Paid</dt>
-                  <dd>−{formatMoney(Math.round(inv.amount_paid * 100))}</dd>
+                  <dd>−{formatMoney(Math.round(inv.amount_paid * 100) - Math.round(Number(inv.deposit_applied || 0) * 100))}</dd>
                 </div>
               )}
               <div className="pe-sum-total">

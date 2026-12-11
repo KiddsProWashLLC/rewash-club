@@ -318,3 +318,45 @@ export function invoiceCardFeePercent(settings, invoice, member) {
 /** The card fee in cents on an amount owed. */
 export const cardFeeCents = (owedCents, percent) =>
   Math.max(0, Math.round((Math.max(0, num(owedCents)) * Math.min(MAX_CARD_FEE_PERCENT, Math.max(0, num(percent)))) / 100));
+
+/**
+ * Deposits on one-time work. An estimate can ask for a deposit to book:
+ * a percent of the option the customer picks, or a fixed dollar amount
+ * (never more than the option's total). Plan options never take a deposit:
+ * their first payment already covers the first visit.
+ *
+ *   deposit_type: "none" | "percent" | "fixed"
+ *   deposit_value: the percent (0-100) or the dollars
+ */
+export const DEPOSIT_TYPES = ["none", "percent", "fixed"];
+
+export function cleanDeposit(source) {
+  const type = DEPOSIT_TYPES.includes(source?.deposit_type) ? source.deposit_type : "none";
+  const value = Math.max(0, num(source?.deposit_value));
+  if (type === "percent") return { deposit_type: value > 0 ? "percent" : "none", deposit_value: value > 0 ? Math.min(100, value) : 0 };
+  if (type === "fixed") return { deposit_type: value > 0 ? "fixed" : "none", deposit_value: value > 0 ? fromCents(toCents(value)) : 0 };
+  return { deposit_type: "none", deposit_value: 0 };
+}
+
+/** The deposit in cents on a one-time total (0 = no deposit). */
+export function depositCents(source, totalCents) {
+  const total = Math.max(0, Math.round(num(totalCents)));
+  const d = cleanDeposit(source);
+  if (!total || d.deposit_type === "none") return 0;
+  if (d.deposit_type === "percent") return Math.min(total, Math.round((total * d.deposit_value) / 100));
+  return Math.min(total, toCents(d.deposit_value));
+}
+
+/** "25%" or "$100" (or "" when there's no deposit). */
+export function depositLabel(source) {
+  const d = cleanDeposit(source);
+  if (d.deposit_type === "percent") return `${d.deposit_value}%`;
+  if (d.deposit_type === "fixed") return formatMoney(toCents(d.deposit_value)).replace(/\.00$/, "");
+  return "";
+}
+
+/** A company's default deposit for new estimates (percent, 0 = none). */
+export const defaultDeposit = (settings) => cleanDeposit({ deposit_type: "percent", deposit_value: settings?.deposit_percent });
+
+/** What is still owed on a job's deposit, in cents. */
+export const depositOwedCents = (job) => Math.max(0, toCents(job?.deposit_due) - toCents(job?.deposit_paid));
