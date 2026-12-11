@@ -13,6 +13,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase as db } from "./supabase";
+import { useSubpage } from "./nav-stack";
 import { Icon } from "./theme/icons";
 import {
   AREA_NAMES,
@@ -313,6 +314,8 @@ function MeasureTool({
     modeRef.current = mode;
   }, [mode]);
   const address = propertyAddress(property);
+  // The phone's back swipe / back button closes the map first, not the page under it.
+  useSubpage("Back", onClose, { overlay: true });
 
   /* ---- the shape being drawn or edited ---- */
   const syncFromActive = () => {
