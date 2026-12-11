@@ -98,6 +98,11 @@ async function depositState(admin: any, estimate: any) {
   // select("*") so a company without the deposits database update just has no deposit.
   const { data: job } = await admin.from("jobs").select("*").eq("id", estimate.job_id).maybeSingle();
   if (!job || !(Number(job.deposit_due) > 0) || job.status === "cancelled") return null;
+  // Once the job is invoiced, payment is taken on the invoice. A deposit paid
+  // after that would be charged on top of what the invoice already collected.
+  const { data: invoice } = await admin.from("invoices").select("id").eq("job_id", job.id).neq("status", "void").limit(1).maybeSingle();
+  if (invoice && !(Number(job.deposit_paid) > 0)) return null;
+  if (invoice) return { job, due: Number(job.deposit_due), paid: Number(job.deposit_paid || 0), owedCents: 0 };
   return { job, due: Number(job.deposit_due), paid: Number(job.deposit_paid || 0), owedCents: depositOwedCents(job) };
 }
 

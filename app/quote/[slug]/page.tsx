@@ -45,7 +45,7 @@ export default function QuoteRequestPage() {
       setSource((params.get("source") || params.get("utm_source") || "").slice(0, 40));
       setEmbed(params.get("embed") === "1" || window.self !== window.top);
       setBrand((b.data as Brand) || null);
-      if (b.data) applyBrandColors(b.data as Brand);
+      if (b.data) applyBrandColors({ primary_color: (b.data as Brand).primary_color || "", accent_color: (b.data as Brand).accent_color || "" });
       setInfo((f.data as FormInfo) || null);
       setLoading(false);
     });

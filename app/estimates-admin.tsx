@@ -86,7 +86,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     if (row) setEditing(row);
   });
   const { customers, reload } = useCustomers(organizationId);
-  const { settings } = useSalesSettings(organizationId);
+  const { settings, loaded: settingsLoaded } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
   const load = async () => {
     const { data, error } = await db
@@ -231,7 +231,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
           </Empty>
         )}
       </section>
-      {editing && (
+      {editing && settingsLoaded && (
         <EstimateEditor
           key={editorKey}
           organizationId={organizationId}
@@ -591,6 +591,8 @@ function EstimateEditor({
       property_id: form.property_id,
       title: form.title,
       message: form.message,
+      terms: form.terms,
+      internal_notes: form.internal_notes,
       tax_rate: form.tax_rate,
       deposit_type: form.deposit_type,
       deposit_value: form.deposit_value,

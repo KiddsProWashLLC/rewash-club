@@ -235,14 +235,22 @@ Deno.serve(async (req) => {
         return fail("Only the company owner or an admin can retry payments.", 403);
       const { data: billing } = await admin
         .from("agreement_billing")
-        .select("status,stripe_account_id,stripe_subscription_id")
+        .select("status,stripe_account_id,stripe_subscription_id,stripe_customer_id")
         .eq("agreement_id", agreement.id)
         .maybeSingle();
-      if (!billing?.stripe_subscription_id) return fail("This plan has no card billing to retry.", 409);
+      if (!billing?.stripe_customer_id) return fail("This plan has no card billing to retry.", 409);
       const stripe = stripeClient();
       const opts = { stripeAccount: billing.stripe_account_id };
-      const open: any = await stripe.invoices.list({ subscription: billing.stripe_subscription_id, status: "open", limit: 5 }, opts);
-      const invoice = open.data?.[0];
+      // The declined charge may be the first payment, which isn't on the
+      // subscription (and plans with only a first payment have none).
+      const open: any = await stripe.invoices.list({ customer: billing.stripe_customer_id, status: "open", limit: 20 }, opts);
+      const invoice = (open.data || []).find(
+        (inv: any) =>
+          inv.metadata?.agreement_id === agreement.id ||
+          inv.parent?.subscription_details?.metadata?.agreement_id === agreement.id ||
+          (billing.stripe_subscription_id &&
+            (inv.parent?.subscription_details?.subscription === billing.stripe_subscription_id || inv.subscription === billing.stripe_subscription_id)),
+      );
       if (!invoice) return fail("There's no unpaid payment to retry. It may have already gone through.", 409);
       try {
         const paid: any = await stripe.invoices.pay(invoice.id, {}, opts);

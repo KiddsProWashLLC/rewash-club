@@ -27,7 +27,9 @@ Deno.serve(async(req)=>{if(req.method!=="POST")return new Response("Method not a
    else if(keyword==="yes"){
     // Existing behavior: YES on the main number opts in to service texts.
     if(!marketingNumber&&body.trim().toUpperCase().startsWith("YES")&&pref?.sms_consent_status!=="opted_in"){row.sms_consent_status="opted_in";row.consent_source="sms_keyword";row.consent_captured_at=now;row.opted_out_at=null}
-    if(hasMarketing&&(optInStillOpen(pref)||(marketingNumber&&pref?.marketing_sms_status!=="opted_in"))&&pref?.sms_consent_status!=="opted_out"){row.marketing_sms_status="opted_in";row.marketing_sms_source="sms_reply_y";row.marketing_sms_note=`Replied "${body.trim().slice(0,20)}" to the deals invitation`;row.marketing_sms_at=now;reply="deals"}}
+    // On the main number only a clear Y/YES/JOIN counts as a yes to deals: an "ok" or "sure" there is usually about a job.
+    const clearYes=["Y","YES","JOIN"].includes(body.trim().toUpperCase().replace(/[.!\s]+$/g,""));
+    if(hasMarketing&&((optInStillOpen(pref)&&(marketingNumber||clearYes))||(marketingNumber&&pref?.marketing_sms_status!=="opted_in"))&&pref?.sms_consent_status!=="opted_out"){row.marketing_sms_status="opted_in";row.marketing_sms_source="sms_reply_y";row.marketing_sms_note=`Replied "${body.trim().slice(0,20)}" to the deals invitation`;row.marketing_sms_at=now;reply="deals"}}
    if(Object.keys(row).length>4){const{error:prefError}=await admin.from("customer_communication_preferences").upsert(row,{onConflict:"member_id"});
     // Before the marketing SQL runs, the marketing columns don't exist: save the service-text change alone.
     if(prefError){for(const k of Object.keys(row))if(k.startsWith("marketing_"))delete row[k];if(Object.keys(row).length>4)await admin.from("customer_communication_preferences").upsert(row,{onConflict:"member_id"});reply=""}}}

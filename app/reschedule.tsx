@@ -75,7 +75,8 @@ export async function saveScheduleChange(kind: ScheduleKind, row: any, next: Dat
   const technician = next.technician === undefined ? techOf(kind, row) : next.technician.trim();
   let status = row.status;
   if (kind === "visit") status = next.scheduled_start ? (dateChanged ? statusAfterMove("visit", row.status) : row.status === "unscheduled" ? "scheduled" : row.status) : "unscheduled";
-  else if (kind === "job") status = next.scheduled_start ? (["unscheduled", "scheduled", "on_the_way"].includes(row.status) ? "scheduled" : row.status) : row.status === "scheduled" ? "unscheduled" : row.status;
+  // A job keeps "On the way" when only its technician changed.
+  else if (kind === "job") status = next.scheduled_start ? (row.status === "unscheduled" || (dateChanged && ["scheduled", "on_the_way"].includes(row.status)) ? "scheduled" : row.status) : row.status === "scheduled" ? "unscheduled" : row.status;
   else if (dateChanged) status = next.scheduled_start ? statusAfterMove("touchup", row.status) : row.status === "scheduled" ? "approved" : row.status;
   const now = new Date().toISOString(),
     changes: Record<string, unknown> =
@@ -145,7 +146,7 @@ export function useBookedDays(organizationId: string, from: string, days = 42, r
       setBooked([
         ...(v.data || []).map((row: any) => ({ id: row.id, kind: "visit" as const, start: row.scheduled_start, name: personName(row), title: itemTitle("visit", row), tech: row.technician_name || "" })),
         ...(t.error ? [] : t.data || [])
-          .filter((row: any) => !["declined", "completed"].includes(row.status))
+          .filter((row: any) => !["declined", "completed", "cancelled"].includes(row.status))
           .map((row: any) => ({ id: row.id, kind: "touchup" as const, start: row.scheduled_start, name: personName(row), title: itemTitle("touchup", row), tech: row.assigned_staff_name || "" })),
         // Jobs need the one-time jobs SQL; before it runs this list is just empty.
         ...(j.error ? [] : j.data || []).map((row: any) => ({ id: row.id, kind: "job" as const, start: row.scheduled_start, name: personName(row), title: itemTitle("job", row), tech: row.technician_name || "" })),

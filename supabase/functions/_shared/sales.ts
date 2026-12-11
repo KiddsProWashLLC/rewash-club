@@ -289,57 +289,123 @@ export async function approveEstimate(
   const now = new Date().toISOString();
   const optional = (option.items || []).filter((i: any) => i.optional && o.optional.includes(i.id)).map((i: any) => i.id);
 
-  if (option.kind === "plan") {
-    const t = planTotals(option);
-    const defaults = estimate.plan_defaults || {};
-    const labels = Array.isArray(defaults.visit_labels) && defaults.visit_labels.length === 4 ? defaults.visit_labels : ["Q1", "Q2", "Q3", "Q4"];
-    if (!estimate.property_id) throw new Error("This customer has no address on file. Ask the company to add it.");
-    const row: Record<string, unknown> = {
-      member_id: estimate.member_id,
-      property_id: estimate.property_id,
-      title: option.name?.trim() || defaults.title || `${org.program_name || "Service"} Plan`,
-      starts_on: null,
-      expires_on: null,
-      billing_frequency: t.frequency,
-      recurring_amount: fromCents(t.periodCents),
-      setup_amount: fromCents(t.setup),
-      annual_recurring_value: fromCents(t.planYear),
-      terms: defaults.terms || "",
-      included_benefits: defaults.included_benefits || [],
-      terms_version: defaults.terms_version || "2026.1",
-      visit_months: defaults.visit_months || { "1": "Jan–Mar", "2": "Apr–Jun", "3": "Jul–Sep", "4": "Oct–Dec" },
-      service_schedule: { ...planSchedule(option), _labels: labels },
-      // A saved plan (Plans screen) brings its own visits and timing. The
-      // schedule is laid out from today; the customer signs right after.
-      ...(option.service_plan
-        ? agreementPlanColumns(option.service_plan, new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }))
-        : {}),
-      internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment is ${t.prepayMonths} months of the plan price; monthly billing starts the next month.` : option.service_plan && t.setup ? ` First payment ${formatMoney(t.setup)} pays the first visit; billing starts the next period.` : ""}`,
-    };
-    const insertAgreement = (r: Record<string, unknown>) =>
-      admin.from("service_agreements").insert(r).select("id,title").single();
-    let { data: agreement, error } = await insertAgreement(row);
-    // Before the plans database update is run these columns don't exist yet.
-    if (error && /service_plan_id|visit_spacing_months/.test(error.message || "")) {
-      delete row.service_plan_id;
-      delete row.visit_spacing_months;
-      ({ data: agreement, error } = await insertAgreement(row));
+  // Claim the estimate first so a double tap, two devices, or the customer and
+  // staff approving at the same moment can't create two jobs or two plans.
+  const { data: claimed, error: claimError } = await admin
+    .from("estimates")
+    .update({ approved_at: now })
+    .eq("id", estimate.id)
+    .is("approved_at", null)
+    .neq("status", "approved")
+    .select("id");
+  if (claimError) throw new Error(`The estimate could not be approved: ${claimError.message}`);
+  if (!claimed?.length) throw new Error("This estimate was already approved.");
+  const release = () => admin.from("estimates").update({ approved_at: null }).eq("id", estimate.id).neq("status", "approved");
+  try {
+    return await finishApproval();
+  } catch (error) {
+    await release();
+    throw error;
+  }
+
+  async function finishApproval() {
+
+    if (option.kind === "plan") {
+      const t = planTotals(option);
+      const defaults = estimate.plan_defaults || {};
+      const labels = Array.isArray(defaults.visit_labels) && defaults.visit_labels.length === 4 ? defaults.visit_labels : ["Q1", "Q2", "Q3", "Q4"];
+      if (!estimate.property_id) throw new Error("This customer has no address on file. Ask the company to add it.");
+      const row: Record<string, unknown> = {
+        member_id: estimate.member_id,
+        property_id: estimate.property_id,
+        title: option.name?.trim() || defaults.title || `${org.program_name || "Service"} Plan`,
+        starts_on: null,
+        expires_on: null,
+        billing_frequency: t.frequency,
+        recurring_amount: fromCents(t.periodCents),
+        setup_amount: fromCents(t.setup),
+        annual_recurring_value: fromCents(t.planYear),
+        terms: defaults.terms || "",
+        included_benefits: defaults.included_benefits || [],
+        terms_version: defaults.terms_version || "2026.1",
+        visit_months: defaults.visit_months || { "1": "Jan–Mar", "2": "Apr–Jun", "3": "Jul–Sep", "4": "Oct–Dec" },
+        service_schedule: { ...planSchedule(option), _labels: labels },
+        // A saved plan (Plans screen) brings its own visits and timing. The
+        // schedule is laid out from today; the customer signs right after.
+        ...(option.service_plan
+          ? agreementPlanColumns(option.service_plan, new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }))
+          : {}),
+        internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment is ${t.prepayMonths} months of the plan price; monthly billing starts the next month.` : option.service_plan && t.setup ? ` First payment ${formatMoney(t.setup)} pays the first visit; billing starts the next period.` : ""}`,
+      };
+      const insertAgreement = (r: Record<string, unknown>) =>
+        admin.from("service_agreements").insert(r).select("id,title").single();
+      let { data: agreement, error } = await insertAgreement(row);
+      // Before the plans database update is run these columns don't exist yet.
+      if (error && /service_plan_id|visit_spacing_months/.test(error.message || "")) {
+        delete row.service_plan_id;
+        delete row.visit_spacing_months;
+        ({ data: agreement, error } = await insertAgreement(row));
+      }
+      if (error || !agreement) throw new Error(`The plan could not be created: ${error?.message || "unknown error"}`);
+      await admin.from("service_agreement_events").insert({
+        agreement_id: agreement.id,
+        event_type: "created",
+        actor_type: o.byStaff ? "admin" : "member",
+        note: `Created from estimate #${estimate.number}.`,
+      });
+      const token = newToken();
+      const { error: tokenError } = await admin.rpc("care_set_agreement_public_token", {
+        p_agreement_id: agreement.id,
+        p_token_hash: await hashToken(token),
+        p_expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+      });
+      if (tokenError) throw new Error(`The plan link could not be made: ${tokenError.message}`);
+      await admin.from("service_agreements").update({ status: "sent", sent_at: now, updated_at: now }).eq("id", agreement.id);
+      await admin
+        .from("estimates")
+        .update({
+          status: "approved",
+          approved_at: now,
+          signer_name: o.signer || null,
+          chosen_option_id: option.id,
+          chosen_optional: [],
+          chosen_kind: "plan",
+          chosen_total: fromCents(t.periodCents),
+          agreement_id: agreement.id,
+        })
+        .eq("id", estimate.id);
+      await notify(
+        admin, org.id, "estimate_approved",
+        `${personName(member)} chose the service plan on estimate #${estimate.number}`,
+        `${option.name}: ${formatMoney(t.periodCents)} per ${t.frequency === "monthly" ? "month" : t.frequency === "quarterly" ? "quarter" : t.frequency === "semiannual" ? "6 months" : "year"}. They were sent on to sign the agreement and add a card.`,
+        "Agreements", member.id, `estimate_approved:${estimate.id}`,
+      );
+      return { kind: "plan", agreement_id: agreement.id, agreement_url: `${appOrigin(org, o.origin)}/agreement?token=${encodeURIComponent(token)}` };
     }
-    if (error || !agreement) throw new Error(`The plan could not be created: ${error?.message || "unknown error"}`);
-    await admin.from("service_agreement_events").insert({
-      agreement_id: agreement.id,
-      event_type: "created",
-      actor_type: o.byStaff ? "admin" : "member",
-      note: `Created from estimate #${estimate.number}.`,
-    });
-    const token = newToken();
-    const { error: tokenError } = await admin.rpc("care_set_agreement_public_token", {
-      p_agreement_id: agreement.id,
-      p_token_hash: await hashToken(token),
-      p_expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
-    });
-    if (tokenError) throw new Error(`The plan link could not be made: ${tokenError.message}`);
-    await admin.from("service_agreements").update({ status: "sent", sent_at: now, updated_at: now }).eq("id", agreement.id);
+
+    const t = oneTimeTotals(option, Number(estimate.tax_rate || 0), optional);
+    const items = t.lines.map(({ cents: _c, optional: _o, ...rest }: any) => rest);
+    // A deposit to book (percent or fixed), on what they actually picked.
+    const deposit = depositCents(estimate, t.total);
+    const { data: job, error } = await admin
+      .from("jobs")
+      .insert({
+        organization_id: org.id,
+        member_id: estimate.member_id,
+        property_id: estimate.property_id,
+        estimate_id: estimate.id,
+        title: option.name?.trim() || estimate.title,
+        items,
+        discount: fromCents(t.discount),
+        tax_rate: Number(estimate.tax_rate || 0),
+        total: fromCents(t.total),
+        office_notes: option.description || null,
+        // Only sent when there is one, so companies without the deposits update still work.
+        ...(deposit ? { deposit_due: fromCents(deposit) } : {}),
+      })
+      .select("id")
+      .single();
+    if (error || !job) throw new Error(`The job could not be created: ${error?.message || "unknown error"}`);
     await admin
       .from("estimates")
       .update({
@@ -347,64 +413,20 @@ export async function approveEstimate(
         approved_at: now,
         signer_name: o.signer || null,
         chosen_option_id: option.id,
-        chosen_optional: [],
-        chosen_kind: "plan",
-        chosen_total: fromCents(t.periodCents),
-        agreement_id: agreement.id,
+        chosen_optional: optional,
+        chosen_kind: "one_time",
+        chosen_total: fromCents(t.total),
+        job_id: job.id,
       })
       .eq("id", estimate.id);
     await notify(
       admin, org.id, "estimate_approved",
-      `${personName(member)} chose the service plan on estimate #${estimate.number}`,
-      `${option.name}: ${formatMoney(t.periodCents)} per ${t.frequency === "monthly" ? "month" : t.frequency === "quarterly" ? "quarter" : t.frequency === "semiannual" ? "6 months" : "year"}. They were sent on to sign the agreement and add a card.`,
-      "Agreements", member.id, `estimate_approved:${estimate.id}`,
+      `${personName(member)} approved estimate #${estimate.number} (${formatMoney(t.total)})`,
+      `${option.name}.${deposit ? ` A ${formatMoney(deposit)} deposit (${depositLabel(estimate)}) is due to book; you'll get an alert when it's paid.` : ""} Pick a day for it in Schedule > Needs attention.`,
+      "Schedule", member.id, `estimate_approved:${estimate.id}`,
     );
-    return { kind: "plan", agreement_id: agreement.id, agreement_url: `${appOrigin(org, o.origin)}/agreement?token=${encodeURIComponent(token)}` };
+    return { kind: "one_time", job_id: job.id, deposit_due_cents: deposit };
   }
-
-  const t = oneTimeTotals(option, Number(estimate.tax_rate || 0), optional);
-  const items = t.lines.map(({ cents: _c, optional: _o, ...rest }: any) => rest);
-  // A deposit to book (percent or fixed), on what they actually picked.
-  const deposit = depositCents(estimate, t.total);
-  const { data: job, error } = await admin
-    .from("jobs")
-    .insert({
-      organization_id: org.id,
-      member_id: estimate.member_id,
-      property_id: estimate.property_id,
-      estimate_id: estimate.id,
-      title: option.name?.trim() || estimate.title,
-      items,
-      discount: fromCents(t.discount),
-      tax_rate: Number(estimate.tax_rate || 0),
-      total: fromCents(t.total),
-      office_notes: option.description || null,
-      // Only sent when there is one, so companies without the deposits update still work.
-      ...(deposit ? { deposit_due: fromCents(deposit) } : {}),
-    })
-    .select("id")
-    .single();
-  if (error || !job) throw new Error(`The job could not be created: ${error?.message || "unknown error"}`);
-  await admin
-    .from("estimates")
-    .update({
-      status: "approved",
-      approved_at: now,
-      signer_name: o.signer || null,
-      chosen_option_id: option.id,
-      chosen_optional: optional,
-      chosen_kind: "one_time",
-      chosen_total: fromCents(t.total),
-      job_id: job.id,
-    })
-    .eq("id", estimate.id);
-  await notify(
-    admin, org.id, "estimate_approved",
-    `${personName(member)} approved estimate #${estimate.number} (${formatMoney(t.total)})`,
-    `${option.name}.${deposit ? ` A ${formatMoney(deposit)} deposit (${depositLabel(estimate)}) is due to book; you'll get an alert when it's paid.` : ""} Pick a day for it in Schedule > Needs attention.`,
-    "Schedule", member.id, `estimate_approved:${estimate.id}`,
-  );
-  return { kind: "one_time", job_id: job.id, deposit_due_cents: deposit };
 }
 
 // ---------------------------------------------------------------------------

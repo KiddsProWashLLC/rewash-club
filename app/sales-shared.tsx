@@ -86,6 +86,9 @@ export const missingTable = (error: any) =>
 export function useSalesSettings(organizationId: string) {
   const [settings, setSettings] = useState<SalesSettings>(DEFAULT_SALES);
   const [needsSql, setNeedsSql] = useState(false);
+  // New estimates, jobs and invoices wait for this so they start from the
+  // company's tax, terms, note, deposit and due-date defaults.
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (!organizationId) return;
     db.from("organization_sales_settings")
@@ -105,9 +108,10 @@ export function useSalesSettings(organizationId: string) {
             plan_prepay_months: data.plan_prepay_months == null ? 3 : Number(data.plan_prepay_months),
             plan_services: Array.isArray(data.plan_services) ? data.plan_services : [],
           });
+        setLoaded(true);
       });
   }, [organizationId]);
-  return { settings, needsSql };
+  return { settings, needsSql, loaded };
 }
 
 /**

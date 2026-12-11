@@ -28,6 +28,7 @@ import {
   recordJobDeposit,
   smsNote,
   deliverJobStatus,
+  todayEastern,
 } from "../_shared/sales.ts";
 
 const STAFF = ["owner", "admin", "staff"];
@@ -105,6 +106,9 @@ Deno.serve(async (req) => {
       if (problem) return fail(problem, 400);
       if (["approved", "declined"].includes(estimate.status))
         return fail(`This estimate was already ${estimate.status}. Duplicate it to send a new one.`, 409);
+      // An expired estimate can't be approved, so don't send a link to it.
+      if (estimate.valid_until && estimate.valid_until < todayEastern())
+        return fail("This estimate's Good until date has passed. Move it to today or later, save, then send it.", 409);
       const url = await issueEstimateLink(admin, estimate, estimate.organizations, String(body.origin || ""));
       const requested = body.customer_requested_text
         ? { actorAuthUserId: who.user.id || null, note: `Staff (${who.user.email || "admin"}) confirmed the customer gave this number and asked for estimate #${estimate.number} by text.` }
@@ -171,6 +175,8 @@ Deno.serve(async (req) => {
       if (!who) return fail("Please sign in again.", 401);
       if (!STAFF.includes(who.role)) return fail("You do not have access to this company.", 403);
       if (job.status === "cancelled") return fail("This job was cancelled.", 409);
+      const { data: jobInvoice } = await admin.from("invoices").select("id").eq("job_id", job.id).neq("status", "void").limit(1).maybeSingle();
+      if (jobInvoice) return fail("This job already has its invoice. Record the payment on the invoice instead (Mark paid).", 409);
       const owed = depositOwedCents(job);
       if (owed <= 0) return fail("There's no deposit owed on this job.", 409);
       const method = ["cash", "check", "other"].includes(body.method) ? body.method : "cash";

@@ -4,6 +4,7 @@ import { supabase } from "./supabase";
 import { Icon } from "./theme/icons";
 import { Empty, PageHead, StatusPill } from "./theme/ui";
 import { useOpenTarget } from "./admin-links";
+import { useSubpage } from "./nav-stack";
 import "./theme/inbox.css";
 
 const TZ = "America/New_York";
@@ -102,6 +103,9 @@ export default function BusinessInbox({ organizationId, companyName: _companyNam
     void loadMessages(selectedId);
     setSendError(null);
   }, [selectedId]);
+  // An open conversation is a page of its own: back (or the iPhone edge
+  // swipe) returns to the list instead of leaving the Inbox.
+  useSubpage("Inbox", () => setSelectedId(""), { active: Boolean(selectedId) });
   const activeMemberId = conversations.find((x) => x.id === selectedId)?.member_id || "";
   useEffect(() => {
     setPreference(null);

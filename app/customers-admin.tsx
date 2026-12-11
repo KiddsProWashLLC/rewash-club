@@ -27,6 +27,7 @@ import {
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { balanceCents, estimateShownStatus, invoiceShownStatus } from "../supabase/functions/_shared/sales-math.mjs";
 import { findExistingPerson, markOneTimeCustomer, money, parseSquareFeet, personName, saveSquareFeet, shortDate, todayKey } from "./sales-shared";
+import { easternDay } from "./member-engage-math";
 import "./sales.css";
 
 type Props = { organizationId: string; showToast: (s: string) => void; navigate: (section: string) => void };
@@ -76,7 +77,7 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     };
     const [estimates, jobs, invoices] = await Promise.all([
       byMember("estimates", "id,number,title,status,valid_until,created_at"),
-      byMember("jobs", "id,number,title,status,scheduled_start,total"),
+      byMember("jobs", "id,title,status,scheduled_start,completed_at,total"),
       byMember("invoices", "id,number,status,total,amount_paid,due_date"),
     ]);
     const withWork = customers.map((c: any) => ({
@@ -122,7 +123,7 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
   const openEstimates = rows.flatMap((c) => (c.estimates || []).filter((e: any) => ["sent", "viewed"].includes(estimateShownStatus(e, today))));
   const unpaid = rows.reduce((s, c) => s + owed(c), 0);
   const year = today.slice(0, 4);
-  const jobsDone = rows.flatMap((c) => (c.jobs || []).filter((j: any) => j.status === "completed" && String(j.scheduled_start || "").startsWith(year)));
+  const jobsDone = rows.flatMap((c) => (c.jobs || []).filter((j: any) => j.status === "completed" && Boolean(j.completed_at || j.scheduled_start) && easternDay(j.completed_at || j.scheduled_start).startsWith(year)));
   const newEstimate = (memberId: string) => {
     sessionStorage.setItem("rewash:new-estimate-member", memberId);
     navigate("Estimates");
@@ -238,6 +239,7 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
       )}
       {(editing || adding) && (
         <CustomerDrawer
+          key={editing?.id || "new"}
           customer={editing}
           organizationId={organizationId}
           showToast={showToast}
@@ -290,7 +292,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
   // A stray tap outside the drawer shouldn't throw away typing.
-  const [startForm] = useState(() => JSON.stringify(form));
+  const [startForm, setStartForm] = useState(() => JSON.stringify(form));
   const dirty = JSON.stringify(form) !== startForm || (!customer && JSON.stringify(extras) !== JSON.stringify(emptyNewExtras()));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
@@ -349,6 +351,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
       .eq("id", customer.id);
     setBusy(false);
     if (error) return showToast(`Changes could not be saved: ${error.message}`);
+    setStartForm(JSON.stringify(form));
     showToast("Customer saved.");
     onSaved(customer.id);
   };
@@ -463,7 +466,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
                   {jobs.map((j) => (
                     <li key={j.id}>
                       <button className="ds-link" onClick={() => openRecord(navigate, { section: "Jobs", recordId: j.id })}>
-                        {j.title || `Job #${j.number}`}
+                        {j.title || "One-time job"}
                       </button>
                       <span className="ds-note">{j.scheduled_start ? shortDate(j.scheduled_start) : "No date yet"} · {money(j.total)}</span>
                       <StatusPill status={j.status} />

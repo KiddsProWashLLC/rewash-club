@@ -30,17 +30,20 @@ export default function DeferServiceDialog({
   useEffect(() => {
     let active = true;
     db.from("visits")
-      .select("id,quarter,title,scheduled_start,status")
+      .select("id,quarter,service_year,title,scheduled_start,status")
       .eq("member_id", sourceVisit.member_id)
       .neq("id", sourceVisit.id)
-      .neq("status", "cancelled")
+      // Work can only move to a visit that hasn't happened yet.
+      .not("status", "in", "(cancelled,completed)")
+      .order("service_year")
       .order("quarter")
       .then(({ data, error }) => {
         if (!active) return;
         const rows = data || [];
         setTargets(rows);
+        const year = Number(sourceVisit.service_year || 1);
         const next =
-          rows.find((v) => v.quarter > sourceVisit.quarter) || rows[0];
+          rows.find((v) => Number(v.service_year || 1) > year || (Number(v.service_year || 1) === year && v.quarter > sourceVisit.quarter)) || rows[0];
         setTargetId(next?.id || "");
         setLoading(false);
         if (error) showToast("Other visits could not be loaded.");
@@ -102,7 +105,7 @@ export default function DeferServiceDialog({
               ) : (
                 targets.map((v) => (
                   <option value={v.id} key={v.id}>
-                    Visit {v.quarter} · {v.title}
+                    {Number(v.service_year || 1) > 1 ? `Year ${v.service_year} · ` : ""}Visit {v.quarter} · {v.title}
                     {v.scheduled_start ? ` · ${formatCareDateTime(v.scheduled_start, { month: "short", day: "numeric" })}` : " · Not scheduled"}
                   </option>
                 ))

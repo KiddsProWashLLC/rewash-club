@@ -97,7 +97,7 @@ export default function TemplateSettings({
       // Only unsent drafts follow the template. Sent or accepted agreements keep the terms the customer saw.
       const { error: agreementError } = await db.from("service_agreements").update({terms:cleanForm.agreement_terms,included_benefits:cleanForm.included_benefits,updated_at:new Date().toISOString()}).in("member_id",ids).eq("status","draft");
       if (agreementError) problems.push(`draft agreements: ${agreementError.message}`);
-      const { data: visitRows, error: visitError } = await db.from("visits").select("id,quarter,status,title,visit_services!visit_services_visit_id_fkey(id)").in("member_id", ids);
+      const { data: visitRows, error: visitError } = await db.from("visits").select("id,quarter,calendar_quarter,status,title,visit_services!visit_services_visit_id_fkey(id)").in("member_id", ids);
       if (visitError) { problems.push(`visits: ${visitError.message}`); continue; }
       for (const visit of visitRows || []) {
         if (!templateMayRename(visit)) continue;
@@ -107,7 +107,9 @@ export default function TemplateSettings({
           if (titleError) problems.push(`visit title: ${titleError.message}`);
         }
         // Never replace an existing checklist: it may hold priced add-ons, moved services or field checkmarks.
-        const services = form.visit_services?.[String(visit.quarter)] || [];
+        // Plans follow calendar quarters: visit N's services are those of the
+        // quarter it falls in (same rule the database uses), not column N.
+        const services = form.visit_services?.[String(visit.calendar_quarter ?? visit.quarter)] || [];
         if (services.length && templateMayFillServices(visit, (visit.visit_services || []).length)) {
           const { error: serviceError } = await db.from("visit_services").insert(services.map((service_name: string, sort_order: number) => ({ visit_id: visit.id, service_name, sort_order, completed: false })));
           if (serviceError) problems.push(`visit services: ${serviceError.message}`);

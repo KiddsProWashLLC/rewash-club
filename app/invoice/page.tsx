@@ -92,7 +92,7 @@ export default function PublicInvoice() {
   const o = data.organization,
     c = data.customer,
     inv = data.invoice;
-  const status = invoiceShownStatus(inv);
+  const status = invoiceShownStatus(inv, new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }));
   const owed = balanceCents(inv);
   // One-time customers paying by card add the company's card fee; plan members never do.
   const feePercent = Number(data.card_fee_percent || 0);

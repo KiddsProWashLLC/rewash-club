@@ -125,7 +125,7 @@ export default function NewTouchupForm({
           <TechnicianSelect id={`new-touchup-tech-${member.id}`} organizationId={organizationId} value={form.technician} onChange={(name) => set({ technician: name })} />
         </div>
         <label className="ds-field wide">
-          Details (for your team)
+          What needs doing (the member sees this in their portal)
           <textarea rows={2} placeholder="e.g. Green spots on the north side of the deck" value={form.description} onChange={(e) => set({ description: e.target.value })} />
         </label>
         <label className="ds-field wide">

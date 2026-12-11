@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { supabase } from "./supabase";
+import { initialAuthCallbackType, supabase } from "./supabase";
 import { primaryFirst } from "./primary-home";
 import "./theme/auth.css";
 import { useAuthSession } from "./use-auth-session";
@@ -51,6 +51,16 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
   useEffect(() => {
     if (callbackError) setError(callbackError);
   }, [callbackError]);
+  // A password reset link that landed here (instead of /set-password) must
+  // still ask for the new password, not just sign the member in.
+  useEffect(() => {
+    if (initialAuthCallbackType !== "recovery") return;
+    // Keep token_hash/type (if the link carried them) so the page can verify it.
+    const params = new URLSearchParams(window.location.search);
+    if (tenantSlug) params.set("portal", tenantSlug);
+    const query = params.toString();
+    window.location.replace(`/set-password${query ? `?${query}` : ""}${window.location.hash}`);
+  }, [tenantSlug]);
   useEffect(() => {
     const host = window.location.hostname.toLowerCase(),
       isDefault =
@@ -83,7 +93,14 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
       setChecked(true);
       return;
     }
-    if (tenantSlug && !brand.id) return;
+    if (tenantSlug && !brand.id) {
+      // Unknown or old portal link: stop the spinner and show "not found".
+      if (brandChecked) {
+        setMember(null);
+        setChecked(true);
+      }
+      return;
+    }
     let query = supabase
       .from("members")
       .select("*,properties(*),memberships(*)")
@@ -105,7 +122,7 @@ export default function Home({ tenantSlug }: { tenantSlug?: string } = {}) {
       } else setMember(data ? (primaryFirst([data as any])[0] as MemberRecord) : null);
       setChecked(true);
     });
-  }, [session, tenantSlug, brand.id]);
+  }, [session, tenantSlug, brand.id, brandChecked]);
   useEffect(() => {
     if (tenantSlug || !member?.organization_id) return;
     supabase.rpc("get_my_tenant_slug").then(({ data }) => {

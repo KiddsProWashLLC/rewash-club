@@ -53,7 +53,7 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null);
   const { customers, reload } = useCustomers(organizationId);
-  const { settings } = useSalesSettings(organizationId);
+  const { settings, loaded: settingsLoaded } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
   // A link from another screen opens that exact invoice.
   useOpenTarget("Invoices", !loading, (target) => {
@@ -76,6 +76,8 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
         .select("*,members(first_name,last_name),service_agreements(title)")
         .eq("organization_id", organizationId)
         .is("invoice_id", null)
+        // A deposit paid before its job is done belongs to the job, not to a plan.
+        .is("job_id", null)
         .order("created_at", { ascending: false })
         .limit(500),
     ]);
@@ -255,7 +257,7 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
           )}
         </section>
       )}
-      {editing && (
+      {editing && settingsLoaded && (
         <InvoiceEditor
           organizationId={organizationId}
           initial={editing}

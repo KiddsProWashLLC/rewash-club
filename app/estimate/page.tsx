@@ -46,7 +46,8 @@ const longDay = (iso?: string | null) =>
         { month: "long", day: "numeric", year: "numeric" },
       )
     : "";
-const today = () => new Date().toLocaleDateString("en-CA");
+// The company's day (Eastern), the same day the server checks "Good until" against.
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 const qtyText = (i: any) => {
   const unit = i.unit || "flat";
   if (unit === "flat") return "";

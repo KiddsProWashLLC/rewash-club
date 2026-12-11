@@ -127,6 +127,11 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
       setup_amount: c.setup ? String(c.setup) : "",
     });
   };
+  // A plan priced by home size: re-price it when the customer changes.
+  useEffect(() => {
+    if (form.plan_id && form.mode === "existing" && !busy) pickPlan(form.plan_id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.member_id]);
   const filtered = members
     .filter((m) =>
       `${m.first_name} ${m.last_name} ${m.email} ${m.properties?.[0]?.address_line1 || ""}`.toLowerCase().includes(search.toLowerCase()),
@@ -199,7 +204,9 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
         member_id: memberId,
         property_id: propertyId,
         title: String(form.title).trim(),
-        starts_on: startsOn || null,
+        // Left blank unless picked: the plan then starts the day the customer
+        // signs, so visit 1 is never dated before they signed.
+        starts_on: form.starts_on || null,
         expires_on: null,
         visit_months: cycleMonths(startsOn),
         billing_frequency: form.billing_frequency,

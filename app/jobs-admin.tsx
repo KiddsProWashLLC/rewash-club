@@ -49,7 +49,7 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<any>(null);
   const { customers, reload } = useCustomers(organizationId);
-  const { settings } = useSalesSettings(organizationId);
+  const { settings, loaded: settingsLoaded } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
   // A link from another screen opens that exact job.
   useOpenTarget("Jobs", !loading, (target) => {
@@ -199,7 +199,7 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
           </Empty>
         )}
       </section>
-      {editing && (
+      {editing && settingsLoaded && (
         <JobEditor
           organizationId={organizationId}
           initial={editing}
@@ -301,7 +301,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
     const id = await save({ status: "completed" }, true);
     if (!id) return;
     const { data } = await salesCall({ action: "job_status", job_id: id, status: "completed" });
-    showToast(`Job marked done. Its invoice is in Invoices.${data?.message ? ` ${data.message}` : ""}`);
+    showToast(`Job marked done.${totals.total > 0 ? " Its invoice is in Invoices." : ""}${data?.message ? ` ${data.message}` : ""}`);
   };
   const onMyWay = async () => {
     const id = await save({ status: "on_the_way" }, true);
@@ -366,7 +366,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
               </button>
             </div>
           )}
-          {Number(initial.deposit_due) > 0 && initial.status !== "cancelled" && (
+          {Number(initial.deposit_due) > 0 && initial.status !== "cancelled" && !(invoice && !(Number(initial.deposit_paid) > 0)) && (
             <div className="ds-callout sales-callout">
               <Icon name="money" size={16} />
               <div>
@@ -384,7 +384,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
                     : invoice
                       ? "Credited on the invoice."
                       : "It will come off the invoice when the job is done."}
-                  {depositOwedCents(initial) > 0 && (
+                  {depositOwedCents(initial) > 0 && !invoice && (
                     <>
                       {" "}
                       <button className="ds-link" onClick={() => setRecordingDeposit(true)}>
@@ -465,6 +465,12 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
               <dt>Subtotal</dt>
               <dd>{formatMoney(totals.subtotal)}</dd>
             </div>
+            {totals.discount > 0 && (
+              <div>
+                <dt>Discount</dt>
+                <dd>−{formatMoney(totals.discount)}</dd>
+              </div>
+            )}
             {totals.tax > 0 && (
               <div>
                 <dt>Tax</dt>

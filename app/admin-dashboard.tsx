@@ -96,7 +96,7 @@ export default function AdminDashboard({
       db
         .from("service_agreements")
         .select(
-          "id,member_id,status,recurring_amount,billing_frequency,sent_at,accepted_at,service_schedule,members!inner(organization_id)",
+          "id,member_id,status,recurring_amount,billing_frequency,sent_at,accepted_at,service_schedule,members!inner(organization_id,status)",
         )
         .eq("members.organization_id", organizationId),
     ]);
@@ -185,7 +185,8 @@ export default function AdminDashboard({
     acceptedThisMonth = accepted.filter((a) =>
       String(a.accepted_at || "").startsWith(monthStart),
     ).length,
-    mrr = accepted.reduce(
+    // Same rule as the CEO dashboard: paused or cancelled members don't pay.
+    mrr = accepted.filter((a: any) => !["cancelled", "paused"].includes(a.members?.status)).reduce(
       (sum, a) =>
         sum +
         Number(a.recurring_amount || 0) *
@@ -332,7 +333,8 @@ export default function AdminDashboard({
           label="Unread messages"
           value={messages.length}
           copy={messages.length ? "Portal messages to answer" : "Inbox clear"}
-          click={() => navigate("Inbox")}
+          // Portal messages are answered in Touch-ups > Messages (the Inbox is texts).
+          click={() => openRecord(navigate, { section: "Operations", tab: "Messages", memberId: messages[0]?.member_id || null })}
         />
         {plans && (
           <>
@@ -573,13 +575,20 @@ export default function AdminDashboard({
             </Panel>
           )}
           <Panel
-            title="Inbox"
+            title="Portal messages"
             action="View all"
-            click={() => navigate("Inbox")}
+            click={() => openRecord(navigate, { section: "Operations", tab: "Messages", memberId: null })}
             empty="No unread messages."
           >
             {messages.slice(0, 4).map((m) => (
-              <div className="ds-msg-row" key={m.id}>
+              <div
+                className="ds-msg-row ds-clickable"
+                key={m.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => openRecord(navigate, { section: "Operations", tab: "Messages", memberId: m.member_id })}
+                onKeyDown={(e) => e.key === "Enter" && openRecord(navigate, { section: "Operations", tab: "Messages", memberId: m.member_id })}
+              >
                 <div className="ds-avatar">
                   {(m.members?.first_name?.[0] || "") +
                     (m.members?.last_name?.[0] || "") || "?"}

@@ -121,7 +121,7 @@ export default function AgreementsAdmin({
     const m = await db
         .from("members")
         .select(
-          "id,first_name,last_name,email,properties(id,address_line1,is_primary,created_at),memberships(plan_name)",
+          "id,first_name,last_name,email,properties(id,address_line1,is_primary,created_at,square_feet),memberships(plan_name)",
         )
         .eq("organization_id", organizationId)
         .order("last_name"),

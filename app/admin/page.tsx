@@ -444,6 +444,8 @@ export default function AdminPage() {
   const settingsContent =
     settingsPage === "Menu" ? (
       <FeatureSettings
+        // Remount once the saved choices load, so the form never starts from the defaults.
+        key={JSON.stringify(features)}
         organizationId={brand.id}
         features={features}
         onChange={setFeatures}

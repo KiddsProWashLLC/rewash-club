@@ -41,6 +41,10 @@ export function alertTarget(r: {
 }): OpenTarget {
   const memberId = r.member_id;
   if (r.section === "Leads") return { section: "Leads" };
+  // One-time work: open its own screen (filtered to that customer where the
+  // screen supports it), not the plan member page.
+  if (r.section && ["Estimates", "Invoices", "Jobs", "Customers", "Upcoming Payments"].includes(r.section)) return { section: r.section, memberId };
+  if (r.event_type === "tech_reschedule_request" || r.event_type === "estimate_approved") return { section: "Schedule", memberId };
   if (r.section === "Operations")
     return { section: "Operations", memberId, tab: r.event_type === "member_message" ? "Messages" : "Touch-Ups" };
   if (r.section === "Schedule") return { section: "Members", memberId, tab: "Visits" };

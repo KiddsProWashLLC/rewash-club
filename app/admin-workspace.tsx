@@ -80,9 +80,9 @@ export default function AdminWorkspace({
     email: "",
     phone: "",
     address: "",
-    city: "Dacula",
-    state: "Georgia",
-    zip: "30019",
+    city: "",
+    state: "",
+    zip: "",
     square_feet: "",
     extras: emptyNewExtras(),
   };
@@ -149,6 +149,7 @@ export default function AdminWorkspace({
           head: true,
         })
         .eq("members.organization_id", organizationId)
+        .eq("channel", "portal")
         .eq("sender_type", "member")
         .is("read_at", null),
       db

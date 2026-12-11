@@ -189,12 +189,14 @@ export default function VisitsAdmin({
       .from("visit_services")
       .update({ completed: false })
       .eq("visit_id", draft.id);
-    const delivery = await alertMember({
-      event: "visit_changes",
-      memberId: draft.member_id,
-      change: visitChangeCopy(draft, { ...draft, status: "unscheduled", scheduled_start: null, scheduled_end: null })!,
-      portal: { kind: "visit", target_type: "visit", target_id: draft.id },
-    });
+    const delivery = quiet
+      ? QUIET_DELIVERY
+      : await alertMember({
+          event: "visit_changes",
+          memberId: draft.member_id,
+          change: visitChangeCopy(draft, { ...draft, status: "unscheduled", scheduled_start: null, scheduled_end: null })!,
+          portal: { kind: "visit", target_type: "visit", target_id: draft.id },
+        });
     showToast(`Visit moved back to Needs scheduling. ${delivery}`);
     await load(draft.id);
   };
@@ -211,7 +213,9 @@ export default function VisitsAdmin({
     const delivery =
       draft.status === "completed"
         ? ""
-        : await alertMember({
+        : quiet
+          ? QUIET_DELIVERY
+          : await alertMember({
             event: "visit_changes",
             memberId: draft.member_id,
             change: visitRemovedCopy({ visitTitle: draft.title, start: draft.scheduled_start }),

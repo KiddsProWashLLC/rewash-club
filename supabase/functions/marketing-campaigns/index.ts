@@ -72,7 +72,7 @@ async function audienceRows(admin: Admin, organizationId: string, audience: stri
   for (let from = 0; ; from += 1000) {
     const { data, error } = await admin
       .from("members")
-      .select("id,first_name,last_name,phone,email")
+      .select("id,first_name,last_name,phone,email,status")
       .eq("organization_id", organizationId)
       .range(from, from + 999);
     if (error) throw error;
@@ -87,7 +87,10 @@ async function audienceRows(admin: Admin, organizationId: string, audience: stri
       .eq("members.organization_id", organizationId)
       .eq("status", "accepted");
     const onPlan = new Set((plans || []).map((p: any) => p.member_id));
-    keep = members.filter((m) => (audience === "members" ? onPlan.has(m.id) : !onPlan.has(m.id)));
+    // "Members" means people on an active plan: not paused or cancelled ones.
+    keep = members.filter((m: any) =>
+      audience === "members" ? onPlan.has(m.id) && !["cancelled", "paused"].includes(m.status) : !onPlan.has(m.id),
+    );
   }
   const prefs = new Map<string, any>();
   const ids = keep.map((m) => m.id);
@@ -352,7 +355,22 @@ async function processCampaign(admin: Admin, campaign: any) {
             { onConflict: "member_id" },
           );
       } else {
-        const token = pref?.email_unsubscribe_token;
+        let token = pref?.email_unsubscribe_token;
+        if (!token) {
+          // Email is opt-out, so people with no preferences row get deals
+          // emails too. Make their row so the unsubscribe link has a token.
+          await admin
+            .from("customer_communication_preferences")
+            .upsert({ member_id: member.id, organization_id: campaign.organization_id }, { onConflict: "member_id", ignoreDuplicates: true });
+          const { data: fresh } = await admin
+            .from("customer_communication_preferences")
+            .select("email_unsubscribe_token,marketing_email_status")
+            .eq("member_id", member.id)
+            .maybeSingle();
+          token = fresh?.email_unsubscribe_token;
+          if (fresh?.marketing_email_status === "unsubscribed") throw new Error("Unsubscribed before this email went out.");
+        }
+        if (!token) throw new Error("No unsubscribe link could be made for this person, so the email was not sent.");
         const unsubscribeUrl = `${appBase}/unsubscribe?t=${token}`;
         const slug = ctx.org?.slug || "";
         const email = buildMarketingEmail({

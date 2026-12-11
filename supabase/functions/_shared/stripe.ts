@@ -65,7 +65,8 @@ export async function returnOrigin(admin: Admin | null, requested: unknown, orga
   return base;
 }
 
-export const today = () => new Date().toISOString().slice(0, 10);
+// The calendar day in Eastern time (plans start and bill by the company's day, not UTC).
+export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 const unixNoon = (isoDate: string) =>
   Math.floor(new Date(`${isoDate}T17:00:00Z`).getTime() / 1000);
 const isoFromUnix = (seconds?: number | null) =>
@@ -158,13 +159,14 @@ export async function notifyCompany(
   body: string | null,
   memberId: string | null,
   dedupe: string,
+  section = "Agreements",
 ) {
   const { error } = await admin.from("admin_notifications").insert({
     organization_id: organizationId,
     event_type: event,
     title,
     body,
-    section: "Agreements",
+    section,
     member_id: memberId,
     dedupe_key: dedupe,
   });
@@ -245,14 +247,16 @@ export async function completeCardSetup(admin: Admin, accountId: string, session
     updated_at: new Date().toISOString(),
   };
 
-  // Card update on a plan that is already billing: switch the card and retry
-  // anything unpaid.
-  if (billing.stripe_subscription_id) {
-    await stripe.subscriptions.update(
-      billing.stripe_subscription_id,
-      { default_payment_method: paymentMethodId },
-      opts,
-    );
+  // Card update on a plan that is already billing (or whose first payment was
+  // declined, which may have no subscription at all): switch the card and
+  // retry anything unpaid.
+  if (billing.stripe_subscription_id || ["past_due", "active"].includes(billing.status)) {
+    if (billing.stripe_subscription_id)
+      await stripe.subscriptions.update(
+        billing.stripe_subscription_id,
+        { default_payment_method: paymentMethodId },
+        opts,
+      );
     const open = await stripe.invoices.list(
       { customer: billing.stripe_customer_id, status: "open", limit: 10 },
       opts,
@@ -289,6 +293,7 @@ export async function completeCardSetup(admin: Admin, accountId: string, session
     );
 
     // First payment, charged now.
+    let firstFailed = false;
     if (plan.setupCents > 0) {
       const invoice: any = await stripe.invoices.create(
         {
@@ -314,10 +319,12 @@ export async function completeCardSetup(admin: Admin, accountId: string, session
         { ...opts, idempotencyKey: `rewash-setup-item-${agreementId}-${setupIntent.id}` },
       );
       await stripe.invoices.finalizeInvoice(invoice.id, { auto_advance: true }, opts);
-      await stripe.invoices.pay(invoice.id, { payment_method: paymentMethodId }, opts).catch((e: any) =>
-        // A decline is recorded by the invoice.payment_failed webhook.
-        console.error("first payment declined", invoice.id, e?.message),
-      );
+      await stripe.invoices.pay(invoice.id, { payment_method: paymentMethodId }, opts).catch((e: any) => {
+        // The payment row is recorded by the invoice.payment_failed webhook;
+        // the plan must still end up past due (not "active") below.
+        firstFailed = true;
+        console.error("first payment declined", invoice.id, e?.message);
+      });
     }
 
     // Recurring plan.
@@ -350,7 +357,7 @@ export async function completeCardSetup(admin: Admin, accountId: string, session
       );
     }
 
-    const status = subscription ? billingStatusFromStripe(subscription.status) : "active";
+    const status = firstFailed ? "past_due" : subscription ? billingStatusFromStripe(subscription.status) : "active";
     await admin
       .from("agreement_billing")
       .update({
