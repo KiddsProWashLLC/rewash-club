@@ -125,7 +125,7 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   .ds-tabbar .ds-icon { transition: transform .12s ease; }
 
   /* Top bar: no hamburger (More is in the tab bar); back arrow below the tabs. */
-  .app-shell .ds-topbar .admin-menu-button { display: none !important; }
+  html body:has(.ds-tabbar) .app-shell .ds-topbar .admin-menu-button { display: none !important; }
   .app-shell .ds-topbar { -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); transition: box-shadow .2s ease; }
   .app-shell .ds-topbar.is-scrolled { box-shadow: 0 1px 0 var(--ds-line) !important; }
   .app-shell .ds-topbar:not(.is-scrolled) { border-bottom-color: transparent !important; }
@@ -226,11 +226,18 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   html body .app-shell .content {
     padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
   }
-  /* The top bar keeps the full width; the page leaves a lane for the pill. */
-  html body .app-shell .page { margin: 0 calc(70px + env(safe-area-inset-right)) 0 0 !important; max-width: none !important; }
+  /* The Duo keeps a column on the right for the clock and battery (its
+   * right safe area, about 83pt on the outer screen). The pill sits in that
+   * column under the clock, like the App Store and Facebook, so the page
+   * runs right up to it. The top bar stays full width and only pads its
+   * buttons clear of the column. When there is no such column, the page
+   * leaves a 70pt lane for the pill instead. */
+  html body .app-shell.app-shell { padding-right: 0; }
+  html body .app-shell .page { margin: 0 max(70px, env(safe-area-inset-right)) 0 0 !important; max-width: none !important; }
+  html body .app-shell .ds-topbar { padding-right: calc(12px + env(safe-area-inset-right)) !important; }
   html body .ds-tabbar {
     left: auto; top: auto;
-    right: max(10px, env(safe-area-inset-right));
+    right: max(10px, calc((env(safe-area-inset-right) - 58px) / 2));
     bottom: calc(14px + env(safe-area-inset-bottom));
     display: flex; flex-direction: column; align-items: center; gap: 4px;
     width: 58px; padding: 6px 0;
