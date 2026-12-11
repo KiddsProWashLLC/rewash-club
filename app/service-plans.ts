@@ -6,7 +6,7 @@
 // A plan describes its visits in its own order (visit 1, visit 2 …) and this
 // file maps them onto calendar quarters for a given start date.
 
-import { tierFor } from "../supabase/functions/_shared/sales-math.mjs";
+import { cleanTiers, tierFor, tierLabel } from "../supabase/functions/_shared/sales-math.mjs";
 import { agreementPlanColumns, clampVisits, serviceVisits, spacingMonths, type PlanShape } from "../supabase/functions/_shared/plan-schedule.mjs";
 
 export { clampVisits, planSchedule, planSnapshot, serviceVisits, spacingMonths, visitQuarters } from "../supabase/functions/_shared/plan-schedule.mjs";
@@ -31,7 +31,8 @@ export type ServicePlan = {
   billing_frequency: "monthly" | "quarterly" | "semiannual" | "annual";
   recurring_amount: number | string | null;
   setup_amount: number | string;
-  size_tiers: { min: number; max: number | null; monthly: number | null }[];
+  /** Home sizes with a MONTHLY price each (like the main plan's size chart). */
+  size_tiers: { min: number | string | null; max: number | string | null; monthly: number | string | null }[];
   active: boolean;
   sort_order?: number;
 };
@@ -69,10 +70,7 @@ export function blankPlan(): ServicePlan {
 /** The agreement price for a home, or null when the plan needs a quote for this size. */
 export function planPrice(plan: ServicePlan, squareFeet?: number | string | null): number | null {
   if (plan.pricing === "discount") return planCharges(plan, squareFeet).recurring;
-  if (plan.pricing === "size") {
-    const tier = tierFor(squareFeet, plan.size_tiers);
-    return tier?.monthly ?? null;
-  }
+  if (plan.pricing === "size") return planCharges(plan, squareFeet).recurring;
   const amount = Number(plan.recurring_amount);
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
@@ -119,7 +117,9 @@ export function planCharges(plan: ServicePlan, squareFeet?: number | string | nu
     const setup = typed !== null && typed !== undefined && typed !== "" ? dollars(typed) : round2(firstVisit);
     return { recurring: valueYear > 0 ? round2((valueYear * off) / perYear) : null, setup, prepayMonths: 0, valueYear, discountPercent, perYear };
   }
-  const recurring = plan.pricing === "size" ? (tierFor(squareFeet, plan.size_tiers)?.monthly ?? null) : dollars(plan.recurring_amount) || null;
+  // Size tiers are monthly prices; other billing charges that many months at a time.
+  const monthly = plan.pricing === "size" ? (tierFor(squareFeet, plan.size_tiers)?.monthly ?? null) : null;
+  const recurring = plan.pricing === "size" ? (monthly == null ? null : round2((monthly * 12) / perYear)) : dollars(plan.recurring_amount) || null;
   const months = plan.billing_frequency === "monthly" ? Math.max(0, Math.round(prepayMonths)) : 0;
   const setup = recurring == null ? 0 : round2(months ? recurring * months : recurring);
   return { recurring, setup, prepayMonths: months, valueYear: 0, discountPercent: 0, perYear };
@@ -145,7 +145,13 @@ export function planProblem(plan: ServicePlan): string | null {
   } else if (plan.pricing === "flat") {
     const amount = Number(plan.recurring_amount);
     if (!Number.isFinite(amount) || amount <= 0) return "Enter the plan price.";
-  } else if (!plan.size_tiers.some((t) => Number(t.monthly) > 0)) return "Enter a price for at least one home size.";
+  } else {
+    const tiers = cleanTiers(plan.size_tiers);
+    if (!tiers.some((t) => Number(t.monthly) > 0)) return "Enter a monthly price for at least one home size.";
+    for (let i = 1; i < tiers.length; i++)
+      if (tiers[i - 1].max === null || tiers[i].min <= (tiers[i - 1].max as number))
+        return `The home sizes overlap: ${tierLabel(tiers[i - 1])} and ${tierLabel(tiers[i])}.`;
+  }
   if (!(Number(plan.setup_amount || 0) >= 0)) return "The setup charge can't be negative.";
   return null;
 }
@@ -175,7 +181,7 @@ export function planRow(plan: ServicePlan, organizationId: string) {
     setup_amount: 0,
     discount_percent: plan.pricing === "discount" ? Number(plan.discount_percent) || 0 : 0,
     first_charge: plan.pricing === "discount" && plan.first_charge !== "" && plan.first_charge != null ? Number(plan.first_charge) : null,
-    size_tiers: plan.pricing === "size" ? plan.size_tiers : [],
+    size_tiers: plan.pricing === "size" ? cleanTiers(plan.size_tiers).map((t) => ({ min: t.min, max: t.max, monthly: t.monthly })) : [],
     active: plan.active,
     updated_at: new Date().toISOString(),
   };

@@ -20,7 +20,7 @@ import {
   serviceVisits,
   type ServicePlan,
 } from "./service-plans";
-import { DEFAULT_SIZE_TIERS, cleanTiers, servicePricing, tierLabel } from "../supabase/functions/_shared/sales-math.mjs";
+import { DEFAULT_SIZE_TIERS, cleanTiers, servicePricing } from "../supabase/functions/_shared/sales-math.mjs";
 import { useCatalog, useSalesSettings } from "./sales-shared";
 
 const money = (n: number) =>
@@ -38,7 +38,7 @@ export function priceText(plan: ServicePlan): string {
     if (!prices.length) return "Price by home size";
     const lo = Math.min(...prices),
       hi = Math.max(...prices);
-    return `${lo === hi ? money(lo) : `${money(lo)}–${money(hi)}`}/${per} by home size`;
+    return `${lo === hi ? money(lo) : `${money(lo)}–${money(hi)}`}/month by home size`;
   }
   return `${money(Number(plan.recurring_amount || 0))}/${per}`;
 }
@@ -112,7 +112,7 @@ export default function PlansAdmin({
         title="Plans"
         subtitle="The service plans you sell. Pick one when you start a plan for a customer or add it to an estimate."
         actions={
-          <button className="ds-btn ds-btn-primary" type="button" disabled={needsSql} onClick={() => setEditing(blankPlan())}>
+          <button className="ds-btn ds-btn-primary" type="button" disabled={needsSql} onClick={() => setEditing({ ...blankPlan(), pricing: "size", size_tiers: cleanTiers(sizeChart).map((t: any) => ({ min: t.min, max: t.max, monthly: t.monthly })) })}>
             <Icon name="plus" size={16} /> New plan
           </button>
         }
@@ -181,7 +181,7 @@ export default function PlansAdmin({
             </article>
           ))}
           {!plans.length && !needsSql && (
-            <button className="ds-card plan-card plan-card-add" type="button" onClick={() => setEditing(blankPlan())}>
+            <button className="ds-card plan-card plan-card-add" type="button" onClick={() => setEditing({ ...blankPlan(), pricing: "size", size_tiers: cleanTiers(sizeChart).map((t: any) => ({ min: t.min, max: t.max, monthly: t.monthly })) })}>
               <Icon name="plus" size={20} />
               <b>Add another plan</b>
               <small>Like a twice-a-year house wash or a yearly roof cleaning.</small>
@@ -264,7 +264,7 @@ function PlanEditor({
   const toggleSeason = (q: number) =>
     set({ seasons: plan.seasons.includes(q) ? plan.seasons.filter((x) => x !== q) : [...plan.seasons, q].sort() });
   const setTier = (i: number, key: string, value: string) =>
-    set({ size_tiers: plan.size_tiers.map((t, j) => (j === i ? { ...t, [key]: value === "" ? null : Number(value) } : t)) });
+    set({ size_tiers: plan.size_tiers.map((t, j) => (j === i ? { ...t, [key]: value === "" ? null : value } : t)) as ServicePlan["size_tiers"] });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const issue = planProblem(plan);
@@ -429,13 +429,13 @@ function PlanEditor({
                     services: pricing === "discount" ? withBookPrices(plan.services) : plan.services,
                     size_tiers:
                       pricing === "size" && !plan.size_tiers.length
-                        ? cleanTiers(sizeChart).map((t: any) => ({ min: t.min, max: t.max, monthly: null }))
+                        ? cleanTiers(sizeChart).map((t: any) => ({ min: t.min, max: t.max, monthly: t.monthly }))
                         : plan.size_tiers,
                   });
                 }}
               >
-                <option value="flat">Set price, same for every home</option>
-                <option value="size">Set price by home size</option>
+                <option value="size">Monthly price by home size (like your main plan)</option>
+                <option value="flat">Same price for every home</option>
                 <option value="discount">Discount off one-time prices</option>
               </select>
             </label>
@@ -476,17 +476,42 @@ function PlanEditor({
             )}
           </div>
           {plan.pricing === "discount" ? (
-            <p className="ds-note plan-charges">
-              {charges.valueYear > 0 ? (
-                <>
-                  Booked one time: <b>{money(charges.valueYear)}</b> a year. On the plan ({charges.discountPercent}% off):{" "}
-                  <b>{money(charges.valueYear * (1 - charges.discountPercent / 100))}</b> a year. The customer pays <b>{money(charges.setup)}</b> for the first
-                  cleaning when they sign, then <b>{money(charges.recurring || 0)}</b> every {per} starting next {per}.
-                </>
-              ) : (
-                "Enter each service's one-time price. The plan takes your discount off the year and splits it into payments."
-              )}
-            </p>
+            charges.valueYear > 0 ? (
+              <div className="plan-math">
+                <div className="plan-math-row">
+                  <span>Booked one time, a year</span>
+                  <b>{money(charges.valueYear)}</b>
+                </div>
+                <div className="plan-math-row">
+                  <span>On the plan ({charges.discountPercent}% off), a year</span>
+                  <b>{money(charges.valueYear * (1 - charges.discountPercent / 100))}</b>
+                </div>
+                <div className="plan-math-row is-key">
+                  <span>First payment when they sign (pays the first visit)</span>
+                  <b>{money(charges.setup)}</b>
+                </div>
+                <div className="plan-math-row is-key">
+                  <span>Then every {per}, starting next {per}</span>
+                  <b>{money(charges.recurring || 0)}</b>
+                </div>
+                <p className="plan-math-note">By the next visit they&apos;ve paid for it in full. Other ways to bill it:</p>
+                <div className="plan-math-freqs" role="group" aria-label="Billing options">
+                  {(["monthly", "quarterly", "semiannual", "annual"] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      className={`ds-chip ${plan.billing_frequency === f ? "is-on" : ""}`}
+                      aria-pressed={plan.billing_frequency === f}
+                      onClick={() => set({ billing_frequency: f })}
+                    >
+                      {money(planCharges({ ...plan, billing_frequency: f }, null, prepayMonths).recurring || 0)} / {PERIOD[f]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="ds-note plan-charges">Enter each service&apos;s one-time price above. The app takes your discount off and works out the payments.</p>
+            )
           ) : (
             <p className="ds-note plan-charges">
               First payment, like your main plan:{" "}
@@ -498,14 +523,69 @@ function PlanEditor({
           )}
           {plan.pricing === "size" && (
             <div className="plan-tiers">
-              <small className="ds-help">Price per {PERIOD[plan.billing_frequency]} for each home size. Leave a price blank to quote that size yourself.</small>
-              {plan.size_tiers.map((t, i) => (
-                <div className="plan-tier" key={i}>
-                  <span>{tierLabel(cleanTiers([t])[0]) || "Home size"}</span>
-                  <input aria-label={`Price for ${tierLabel(cleanTiers([t])[0])}`} type="number" inputMode="decimal" min="0" step=".01" placeholder="Quote" value={t.monthly ?? ""} onChange={(e) => setTier(i, "monthly", e.target.value)} />
-                </div>
-              ))}
-              <small className="ds-help">Sizes come from your size chart in Settings › Price book.</small>
+              <small className="ds-help">
+                Type your home sizes and a monthly price for each, like your main plan. Leave &quot;To&quot; blank for &quot;and up&quot;, and the price blank to quote that size yourself.
+              </small>
+              <div className="ds-table-wrap">
+                <table className="ds-table plan-tier-table">
+                  <thead>
+                    <tr>
+                      <th>From (sq ft)</th>
+                      <th>To (sq ft)</th>
+                      <th>Monthly</th>
+                      <th>First payment</th>
+                      <th>Per {per}</th>
+                      <th aria-label="Remove" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plan.size_tiers.map((t, i) => {
+                      const monthly = Number(t.monthly) || 0;
+                      const c = monthly ? planCharges({ ...plan, size_tiers: [{ min: 0, max: null, monthly }] }, 1, prepayMonths) : null;
+                      return (
+                        <tr key={i}>
+                          <td>
+                            <input aria-label="From square feet" inputMode="numeric" value={t.min ?? ""} onChange={(e) => setTier(i, "min", e.target.value.replace(/[^\d]/g, ""))} />
+                          </td>
+                          <td>
+                            <input aria-label="To square feet" inputMode="numeric" placeholder="and up" value={t.max ?? ""} onChange={(e) => setTier(i, "max", e.target.value.replace(/[^\d]/g, ""))} />
+                          </td>
+                          <td>
+                            <input aria-label="Monthly price" inputMode="decimal" placeholder="Quote" value={t.monthly ?? ""} onChange={(e) => setTier(i, "monthly", e.target.value.replace(/[^\d.]/g, ""))} />
+                          </td>
+                          <td className="plan-tier-calc">{c ? money(c.setup) : "Quote"}</td>
+                          <td className="plan-tier-calc">{c ? money(c.recurring || 0) : "–"}</td>
+                          <td>
+                            <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost ds-icon-btn" aria-label="Remove this size" onClick={() => set({ size_tiers: plan.size_tiers.filter((_, j) => j !== i) })}>
+                              <Icon name="close" size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="plan-tier-actions">
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-sm"
+                  onClick={() => {
+                    const last = cleanTiers(plan.size_tiers).slice(-1)[0];
+                    const from = last ? (last.max === null ? last.min + 500 : last.max + 1) : 0;
+                    set({ size_tiers: [...plan.size_tiers, { min: from, max: null, monthly: null }] });
+                  }}
+                >
+                  <Icon name="plus" size={14} /> Add size
+                </button>
+                <button
+                  type="button"
+                  className="ds-btn ds-btn-sm ds-btn-ghost"
+                  onClick={() => set({ size_tiers: cleanTiers(sizeChart).map((t: any) => ({ min: t.min, max: t.max, monthly: t.monthly })) })}
+                >
+                  Copy sizes and prices from my main plan
+                </button>
+              </div>
             </div>
           )}
 

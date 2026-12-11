@@ -40,3 +40,13 @@
 }
 html body .plan-editor .plan-service .plan-service-price { width: auto; }
 html body .plan-editor .plan-service .plan-service-price input { width: 110px !important; min-width: 0; flex: none; }
+.plan-editor .plan-tier-table input { width: 100%; min-width: 72px; }
+.plan-editor .plan-tier-calc { white-space: nowrap; color: var(--ds-ink-2, #5b6b78); }
+.plan-editor .plan-tier-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-editor .plan-math { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--ds-line, #dfe5ea); border-radius: var(--ds-radius-sm, 10px); background: var(--ds-surface-2, #f6f8fa); display: flex; flex-direction: column; gap: 8px; }
+.plan-editor .plan-math-row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.plan-editor .plan-math-row.is-key { font-size: 15px; }
+.plan-editor .plan-math-row.is-key b { color: var(--ds-brand, #0797b4); }
+.plan-editor .plan-math-note { margin: 4px 0 0; font-size: 13px; color: var(--ds-ink-2, #5b6b78); }
+.plan-editor .plan-math-freqs { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-editor .plan-math-freqs .ds-chip.is-on { background: var(--ds-brand, #0797b4); color: #fff; border-color: transparent; }
