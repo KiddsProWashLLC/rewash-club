@@ -35,7 +35,7 @@ export default function TenantLegal({
       </nav>
       <article className="legal-main">
         <p className="legal-kicker">{company.toUpperCase()}</p>
-        <h1>{type === "privacy" ? "Privacy Policy" : "SMS Terms"}</h1>
+        <h1>{type === "privacy" ? "Privacy Policy" : "SMS Terms and Conditions"}</h1>
         <p className="legal-updated">Effective August 16, 2026</p>
         {type === "privacy" ? (
           <Privacy company={company} support={support} />

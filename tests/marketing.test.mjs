@@ -126,6 +126,8 @@ test("new registrations cover service texts and marketing", () => {
 test("a combined campaign for older service-only registrations", () => {
   const form = buildMixedCampaignForm({ brandSid: "BN1", company: "Kidds ProWash", slug: "kidds-prowash", settings: { contact_phone: "+16785551234" } });
   assert.equal(form.get("UsAppToPersonUsecase"), "MIXED");
+  assert.equal(form.get("PrivacyPolicyUrl"), "https://rewashclub.com/legal/kidds-prowash/privacy");
+  assert.equal(form.get("TermsAndConditionsUrl"), "https://rewashclub.com/legal/kidds-prowash/sms-terms");
   const samples = form.getAll("MessageSamples");
   assert.ok(samples.length >= 2 && samples.length <= 5);
   assert.ok(samples.some((s) => /save 15%/.test(s)));

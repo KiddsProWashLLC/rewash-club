@@ -41,6 +41,10 @@ export function buildMixedCampaignForm({ brandSid, company, slug, settings }) {
   const form = new URLSearchParams();
   form.set("BrandRegistrationSid", brandSid);
   form.set("UsAppToPersonUsecase", "MIXED");
+  // Required for every new Usa2p campaign since June 30, 2026; carriers open
+  // these to check the pages exist (the links in MessageFlow don't count).
+  form.set("PrivacyPolicyUrl", payload.privacyPolicyUrl);
+  form.set("TermsAndConditionsUrl", payload.termsAndConditionsUrl);
   form.set("Description", payload.useCaseDescription);
   form.set("MessageFlow", payload.useCaseOptInDescription);
   for (const key of Object.keys(payload).filter((k) => k.startsWith("useCaseSampleMessage")).slice(0, 5))
