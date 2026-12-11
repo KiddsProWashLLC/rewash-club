@@ -1,4 +1,5 @@
 "use client";
+import PortalDeals from "./portal-deals";
 import MemberAgreements from "./member-agreements";
 import DrawerBack from "./drawer-back";
 import { FALLBACK_BRAND, initials, type TenantBrand } from "./tenant-brand";
@@ -557,6 +558,7 @@ export default function LiveMemberPortal({
               onChange={onMemberChange}
               show={show}
               signOut={signOut}
+              companyName={brand.name}
             />
           )}
         </div>
@@ -1202,7 +1204,7 @@ function Rewards({ brand, member, referrals, rewards, show }: any) {
     </div>
   );
 }
-function Profile({ member, onChange, show, signOut }: any) {
+function Profile({ member, onChange, show, signOut, companyName }: any) {
   const p = member.properties?.[0],
     [form, setForm] = useState({
       first_name: member.first_name,
@@ -1289,6 +1291,7 @@ function Profile({ member, onChange, show, signOut }: any) {
               </label>
             </div>
           </section>
+          <PortalDeals memberId={member.id} companyName={companyName} show={show} />
           <section className="ds-card">
             <div className="ds-card-head"><h2>Password</h2><span className="ds-card-meta">At least 8 characters</span></div>
             <div className="ds-card-body"><div className="ds-form-grid">

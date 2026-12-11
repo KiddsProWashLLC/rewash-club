@@ -138,6 +138,31 @@ export function TenantSmsOptIn({ slug, brand }: { slug: string; brand: any }) {
             required to approve.&quot;
           </p>
         </section>
+        <section className="legal-section sms-evidence-card">
+          <h2>Deals and seasonal reminders (marketing texts)</h2>
+          <p>
+            Marketing texts have their own consent, separate from service texts.
+            On an estimate, a service agreement or in the customer portal,
+            customers see a second, optional box that is unchecked by default:
+          </p>
+          <label className="sms-evidence-consent">
+            <input type="checkbox" disabled />
+            <span>
+              Optional: text me occasional deals and seasonal reminders from{" "}
+              {company}. Up to 4 msgs/mo. Message and data rates may apply.
+              Reply STOP to opt out. Consent is not a condition of purchase.
+            </span>
+          </label>
+          <p>
+            Customers who already agreed to service texts may get one
+            invitation: &quot;{company}: Want occasional deals and seasonal
+            reminders by text? Reply Y to join. Up to 4 msgs/mo. Msg &amp; data
+            rates may apply. Reply STOP to opt out.&quot; Only customers who
+            reply Y get marketing texts. Every marketing text starts with{" "}
+            {company}&apos;s name, ends with &quot;Reply STOP to opt out,&quot;
+            and is sent between 8 AM and 9 PM.
+          </p>
+        </section>
       </article>
       <footer className="legal-footer">
         <small>© 2026 {company}. Powered by ReWash Club.</small>
@@ -223,7 +248,8 @@ function Terms({
   return (
     <>
       <p className="legal-summary">
-        These terms govern service-related text messages sent by {company} to
+        These terms govern service-related text messages, and marketing text
+        messages for customers who separately chose them, sent by {company} to
         customers who have expressly opted in.
       </p>
       <section className="legal-section">
@@ -233,6 +259,17 @@ function Terms({
           technician arrival notices, work-started and completion updates,
           service-report links, and replies to support questions. Consent is not
           a condition of purchase.
+        </p>
+      </section>
+      <section className="legal-section">
+        <h2>Deals and seasonal reminders</h2>
+        <p>
+          Customers who separately opt in to marketing texts (by ticking the
+          optional deals box or replying Y to our invitation) may also receive
+          occasional promotional offers and seasonal service reminders, up to 4
+          messages per month. Marketing consent is separate from service texts,
+          is never required to buy, and can be turned off any time by replying
+          STOP or in the customer portal.
         </p>
       </section>
       <section className="legal-section">
