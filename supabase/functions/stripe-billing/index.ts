@@ -18,6 +18,7 @@
 //                      (cash/check), so adding a card only starts the plan
 //                      price (owners/admins)
 //   undo_setup_paid -> removes that record while no card is on file yet
+//   retry           -> charges a failed plan payment again now (owners/admins)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { billingPlan } from "../_shared/billing-schedule.mjs";
@@ -226,6 +227,43 @@ Deno.serve(async (req) => {
       return fail(`${org.name} isn't taking card payments online yet.`, 409, "payments_off");
     if (agreement.status !== "accepted")
       return fail("Accept the agreement before adding a card.", 409);
+
+    // 3c. Try a failed plan payment again now (owners/admins). Stripe also
+    // retries on its own; this just doesn't wait. The webhook records the result.
+    if (action === "retry") {
+      if (via !== "staff" || !["owner", "admin"].includes(staffRole))
+        return fail("Only the company owner or an admin can retry payments.", 403);
+      const { data: billing } = await admin
+        .from("agreement_billing")
+        .select("status,stripe_account_id,stripe_subscription_id")
+        .eq("agreement_id", agreement.id)
+        .maybeSingle();
+      if (!billing?.stripe_subscription_id) return fail("This plan has no card billing to retry.", 409);
+      const stripe = stripeClient();
+      const opts = { stripeAccount: billing.stripe_account_id };
+      const open: any = await stripe.invoices.list({ subscription: billing.stripe_subscription_id, status: "open", limit: 5 }, opts);
+      const invoice = open.data?.[0];
+      if (!invoice) return fail("There's no unpaid payment to retry. It may have already gone through.", 409);
+      try {
+        const paid: any = await stripe.invoices.pay(invoice.id, {}, opts);
+        await admin.from("service_agreement_events").insert({
+          agreement_id: agreement.id,
+          event_type: "payment_retry",
+          actor_type: "admin",
+          note: `Payment of ${dollarsText(invoice.amount_due)} retried: ${paid.status === "paid" ? "it went through" : paid.status}.`,
+        });
+        return json({ paid: paid.status === "paid", amount_cents: invoice.amount_due });
+      } catch (error: any) {
+        const reason = error?.raw?.message || error?.message || "The card was declined.";
+        await admin.from("service_agreement_events").insert({
+          agreement_id: agreement.id,
+          event_type: "payment_retry",
+          actor_type: "admin",
+          note: `Payment of ${dollarsText(invoice.amount_due)} retried and failed: ${reason}`.slice(0, 500),
+        });
+        return json({ paid: false, amount_cents: invoice.amount_due, reason });
+      }
+    }
 
     // 4. Finish card setup after Checkout.
     if (action === "confirm") {
