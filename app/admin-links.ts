@@ -40,6 +40,7 @@ export function alertTarget(r: {
   event_type: string | null;
 }): OpenTarget {
   const memberId = r.member_id;
+  if (r.section === "Leads") return { section: "Leads" };
   if (r.section === "Operations")
     return { section: "Operations", memberId, tab: r.event_type === "member_message" ? "Messages" : "Touch-Ups" };
   if (r.section === "Schedule") return { section: "Members", memberId, tab: "Visits" };

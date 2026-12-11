@@ -20,6 +20,7 @@ export const ADMIN_EVENTS: { key: string; label: string; hint: string }[] = [
   { key: "tech_job_completed", label: "Technician finished a job", hint: "A technician marks a visit or touch-up complete." },
   { key: "tech_problem", label: "Technician flagged a problem", hint: "A technician reports a problem on a job." },
   { key: "tech_reschedule_request", label: "Technician can't make a job", hint: "A technician asks to move a job. Approve it in Schedule." },
+  { key: "lead_received", label: "New quote request", hint: "Someone fills in your online quote request form." },
   { key: "estimate_viewed", label: "Estimate opened", hint: "A customer opens an estimate link." },
   { key: "estimate_approved", label: "Estimate approved", hint: "A customer picks an option and signs an estimate." },
   { key: "estimate_declined", label: "Estimate declined", hint: "A customer declines an estimate." },

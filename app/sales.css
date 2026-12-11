@@ -288,3 +288,15 @@
   .sales-preview #sales-preview-title { width: 100%; font-size: 15px; }
   .sales-preview-sizes { margin-left: 0; }
 }
+
+/* Deposit to book (estimate editor) */
+.sales-deposit-row { display: flex; gap: 8px; align-items: center; }
+.sales-deposit-row select { flex: 1 1 auto; min-width: 0; }
+.sales-deposit-row input { flex: 0 0 96px; width: 96px; }
+.sales-deposit-unit { color: var(--ds-muted, #60777d); font-weight: 700; }
+/* Deposit due box (customer estimate page, job drawer) */
+.pe-deposit { display: grid; gap: 10px; margin: 16px 0 0; padding: 16px; border-radius: 14px; background: var(--ds-surface-2, #f3f8f9); border: 1px solid var(--ds-line, #dce7e9); text-align: left; }
+.pe-deposit b { font-size: 1.05rem; }
+.pe-deposit p { margin: 0; color: var(--ds-muted, #60777d); font-size: .92rem; line-height: 1.5; }
+.pe-deposit .ds-btn { justify-self: start; }
+.pe-deposit.is-paid { background: #e7f6ee; border-color: #bfe5cf; }

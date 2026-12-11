@@ -15,7 +15,8 @@ import { isMissed } from "./schedule-helpers";
 import { openReschedule, useScheduleChanged } from "./reschedule";
 import { TechnicianSelect } from "./technicians";
 import { salesCall } from "./sales-shared";
-import { formatMoney, invoiceTotals } from "../supabase/functions/_shared/sales-math.mjs";
+import { depositOwedCents, formatMoney, invoiceTotals } from "../supabase/functions/_shared/sales-math.mjs";
+import { RecordPaymentDialog } from "./invoices-admin";
 import {
   CustomerPicker,
   ItemsEditor,
@@ -175,7 +176,13 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
                       </td>
                       <td className="ds-num">
                         {money(j.total)}
-                        {invoice && <span className="ds-cell-sub">Invoice #{invoice.number}</span>}
+                        {invoice ? (
+                          <span className="ds-cell-sub">Invoice #{invoice.number}</span>
+                        ) : depositOwedCents(j) > 0 ? (
+                          <span className="ds-cell-sub">{formatMoney(depositOwedCents(j))} deposit due</span>
+                        ) : Number(j.deposit_paid) > 0 ? (
+                          <span className="ds-cell-sub">Deposit paid</span>
+                        ) : null}
                       </td>
                       <td>{isMissed(j) ? <StatusPill status="missed" label="Missed" tone="bad" /> : <StatusPill status={j.status} />}</td>
                     </tr>
@@ -227,7 +234,8 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
     technician_name: initial.technician_name || "",
   }));
   const draft = useFormDraft(["completed", "cancelled"].includes(initial.status) ? null : draftKey("job", organizationId), form, initial);
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(""),
+    [recordingDeposit, setRecordingDeposit] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
@@ -358,6 +366,36 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
               </button>
             </div>
           )}
+          {Number(initial.deposit_due) > 0 && initial.status !== "cancelled" && (
+            <div className="ds-callout sales-callout">
+              <Icon name="money" size={16} />
+              <div>
+                <b>
+                  Deposit {money(initial.deposit_due)} ·{" "}
+                  {depositOwedCents(initial) > 0
+                    ? Number(initial.deposit_paid) > 0
+                      ? `${formatMoney(depositOwedCents(initial))} still owed`
+                      : "not paid yet"
+                    : `paid ${shortDate(initial.deposit_paid_at)}`}
+                </b>
+                <p>
+                  {depositOwedCents(initial) > 0
+                    ? "The customer can pay it by card from their estimate link. It comes off the invoice when the job is done."
+                    : invoice
+                      ? "Credited on the invoice."
+                      : "It will come off the invoice when the job is done."}
+                  {depositOwedCents(initial) > 0 && (
+                    <>
+                      {" "}
+                      <button className="ds-link" onClick={() => setRecordingDeposit(true)}>
+                        Record cash or check
+                      </button>
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
           {invoice && (
             <div className="ds-callout sales-callout">
               <Icon name="agreement" size={16} />
@@ -470,6 +508,21 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
           </div>
         </div>
       </aside>
+      {recordingDeposit && (
+        <RecordPaymentDialog
+          title="Record a deposit"
+          intro={`${initial.title} · ${formatMoney(depositOwedCents(initial))} deposit owed. Card deposits paid from the customer's estimate link are recorded automatically.`}
+          owedCents={depositOwedCents(initial)}
+          button="Record deposit"
+          close={() => setRecordingDeposit(false)}
+          submit={(body: any) => salesCall({ action: "record_deposit", job_id: initial.id, ...body })}
+          done={async (message: string) => {
+            setRecordingDeposit(false);
+            showToast(message);
+            await onSaved(initial.id);
+          }}
+        />
+      )}
     </div>
   );
 }
