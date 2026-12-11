@@ -1,0 +1,10 @@
+.addr-input { position: relative; display: block; width: 100%; }
+.addr-input.is-open { z-index: 8; }
+.addr-input > input { width: 100%; }
+.addr-list { position: absolute; z-index: 90; top: calc(100% + 4px); left: 0; right: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--ds-line, #dfe5ea); border-radius: var(--ds-radius-sm, 10px); box-shadow: var(--ds-shadow-lg, 0 12px 32px rgba(15, 30, 42, .16)); overflow: hidden; }
+.addr-option { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; cursor: pointer; text-align: left; font: 400 14px var(--ds-font, inherit); color: var(--ds-ink, #0f1e2a); }
+.addr-option b { font-weight: 600; }
+.addr-option small { color: var(--ds-ink-2, #5b6b78); font-size: 12.5px; }
+.addr-option.is-active, .addr-option:hover { background: var(--ds-surface-2, #f3f6f8); }
+.addr-credit { padding: 6px 12px; font-size: 11px; color: var(--ds-faint, #8a97a2); text-align: right; border-top: 1px solid var(--ds-line-soft, #eef2f5); }
+@media (max-width: 900px) { .addr-input { scroll-margin-top: calc(72px + env(safe-area-inset-top)); } }

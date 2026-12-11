@@ -1,6 +1,7 @@
 "use client";
 // New plan: create (or pick) the customer and their property, set the plan
 // price, and send the agreement, all from one screen.
+import AddressInput from "./address-input";
 import "./agreement-detail.css";
 import { useEffect, useMemo, useState } from "react";
 import { draftKey, readDraft, useFormDraft } from "./form-draft";
@@ -285,7 +286,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
               )}
               <label className="ds-field ds-wide">
                 Property address
-                <input required autoComplete="off" value={form.address} onChange={(e) => set({ address: e.target.value })} />
+                <AddressInput required value={String(form.address || "")} onChange={(text) => set({ address: text })} onPick={(a) => set({ address: a.line1, city: a.city || form.city, state: a.state || form.state, zip: a.zip || form.zip })} />
               </label>
               <label className="ds-field">
                 City
