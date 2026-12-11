@@ -303,27 +303,7 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
  * - The screen title sits in the middle of the top bar.
  * - Forms: Cancel (and other buttons) on the left, Save on the right.
  */
-.ds-drawer-back { display: none; }
-@media (max-width: 700px), (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
-  html body .ds-drawer > .ds-drawer-close {
-    position: sticky !important; top: 0 !important; left: 0 !important; right: auto !important; z-index: 6;
-    display: flex !important; align-items: center; justify-content: flex-start;
-    width: 100% !important; height: calc(52px + env(safe-area-inset-top)) !important; min-height: 0 !important;
-    margin: 0 !important; padding: env(safe-area-inset-top) 12px 0 6px !important;
-    border: 0 !important; border-bottom: 1px solid var(--ds-line-soft, var(--ds-line)) !important; border-radius: 0 !important;
-    background: color-mix(in srgb, #fff 92%, transparent) !important; box-shadow: none !important;
-    -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
-    color: var(--brand-700, var(--brand)) !important;
-  }
-  html body .ds-drawer > .ds-drawer-close .ds-drawer-x { display: none; }
-  html body .ds-drawer > .ds-drawer-close .ds-drawer-back { display: inline-flex; align-items: center; gap: 0; font: 500 17px/1 var(--ds-font); }
-  html body .ds-drawer > .ds-drawer-close:active .ds-drawer-back { opacity: .5; }
-  /* The drawer's own body starts under the back bar. */
-  html body .ds-drawer:has(> .ds-drawer-close) { padding-top: 0 !important; }
-  html body .ds-drawer > .ds-drawer-close + .ds-drawer-body,
-  html body .ds-drawer > .ds-drawer-close ~ .ds-drawer-body { padding-top: 12px !important; }
-  html body .ds-drawer .ds-drawer-head { padding-right: 0 !important; padding-top: 0 !important; }
-}
+/* The drawer "‹ Back" bar is in touch.css (shared with the member portal). */
 @media (max-width: 900px) {
   /* Title in the middle of the top bar (it still waits until the page's big
    * title scrolls away, like iPhone apps). */

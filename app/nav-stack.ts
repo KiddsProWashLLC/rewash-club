@@ -38,6 +38,22 @@ export function handleSubpagePop(): boolean {
   return true;
 }
 
+// One listener for the whole app, ahead of any page's own: a back step that
+// closes a page on top stops there, so the screen underneath stays put. The
+// admin page, member portal and technician app all get this for free.
+let installed = false;
+function install() {
+  if (installed || typeof window === "undefined") return;
+  installed = true;
+  window.addEventListener(
+    "popstate",
+    (event) => {
+      if (handleSubpagePop()) event.stopImmediatePropagation();
+    },
+    true,
+  );
+}
+
 /** The page on top that isn't a full-screen drawer, for the top bar's back button. */
 export function useTopSubpage(): Entry | undefined {
   return useSyncExternalStore(
@@ -65,6 +81,7 @@ export function useSubpage(label: string, close: () => void, { overlay = false, 
   });
   useEffect(() => {
     if (!active || typeof window === "undefined") return;
+    install();
     // React may unmount and mount again straight away (development): keep
     // the same history entry instead of stepping back and forward.
     if (pending.current) {

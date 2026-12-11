@@ -43,6 +43,7 @@ import { Icon } from "../theme/icons";
 import "../theme/design-system.css";
 import "../theme/auth.css";
 import "../theme/phone.css";
+import "../theme/touch.css";
 import { PageHead } from "../theme/ui";
 import FeatureSettings from "../feature-settings";
 import {
@@ -54,7 +55,7 @@ import {
   tabsFor,
   type BusinessFeatures,
 } from "../business-features";
-import { handleSubpagePop, useTopSubpage } from "../nav-stack";
+import { useTopSubpage } from "../nav-stack";
 
 // The menu lives in business-features.ts: which screens show depends on
 // whether the company sells service plans, one-time jobs or both.
@@ -288,8 +289,6 @@ export default function AdminPage() {
       foreignHash ? undefined : sectionUrl(current),
     );
     const onPop = (event: PopStateEvent) => {
-      // A member page, drawer or pop-up on top closes first.
-      if (handleSubpagePop()) return;
       const target = event.state?.rwSection;
       if (typeof target !== "string" || !ADMIN_SECTIONS.has(target)) return;
       scrollMemory.current[sectionRef.current] = window.scrollY;
