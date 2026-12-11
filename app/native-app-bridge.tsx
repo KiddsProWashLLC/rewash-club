@@ -45,6 +45,11 @@ export default function NativeAppBridge() {
   useEffect(() => {
     if (!isNativeApp()) return;
     document.documentElement.classList.add("rw-native-app");
+    // An app doesn't zoom like a web page: no pinch zoom, no zooming in on a
+    // tapped field, and it stays at 100% when the Duo is opened or closed.
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (meta && !/user-scalable=no/.test(meta.content))
+      meta.content = meta.content.replace(/,?\s*maximum-scale=[^,]*/g, "") + ", maximum-scale=1, user-scalable=no";
     // An older app build may not have a plugin yet: skip what isn't there.
     const hasPush = Capacitor.isPluginAvailable("PushNotifications");
     const hasApp = Capacitor.isPluginAvailable("App");
