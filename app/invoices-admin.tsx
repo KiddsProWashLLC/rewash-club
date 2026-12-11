@@ -4,6 +4,7 @@
 // paid by card from a private link or marked paid by cash/check. Plan
 // payments that Stripe charges automatically are listed on their own tab.
 import { useEffect, useState } from "react";
+import DrawerBack from "./drawer-back";
 import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
@@ -370,7 +371,7 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
       <button className="ds-modal-backdrop" aria-label="Close invoice" onClick={() => close(true)} />
       <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="invoice-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close invoice" onClick={() => close()}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={() => close()} />
         </button>
         <div className="ds-drawer-body">
           <div className="ds-drawer-head">

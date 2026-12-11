@@ -5,6 +5,7 @@
 // savings vs booking those services one time. Send it by email/text; the
 // customer approves one option from a private link.
 import { useEffect, useRef, useState } from "react";
+import DrawerBack from "./drawer-back";
 import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
@@ -489,7 +490,7 @@ function EstimateEditor({
       <button className="ds-modal-backdrop" aria-label="Close estimate" onClick={() => close(true)} />
       <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="estimate-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close estimate" onClick={() => close()}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={() => close()} />
         </button>
         <div className="ds-drawer-body">
           <div className="ds-drawer-head">

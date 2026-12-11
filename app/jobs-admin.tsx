@@ -4,6 +4,7 @@
 // the same Reschedule panel as visits; technicians see them on My day. When a
 // job is marked done its invoice is drafted (or sent, if auto-send is on).
 import { useEffect, useState } from "react";
+import DrawerBack from "./drawer-back";
 import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
@@ -69,9 +70,14 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
+    // "Schedule job" on a customer's page: a new job for that customer.
+    const forMember = sessionStorage.getItem("rewash:new-job-member");
     // Bring back a job that was left unsaved.
     const draft = readDraft(draftKey("job", organizationId));
-    if (draft) {
+    if (forMember) {
+      sessionStorage.removeItem("rewash:new-job-member");
+      setEditing({ items: [], tax_rate: settings.tax_rate, member_id: forMember });
+    } else if (draft) {
       setEditing(resumeFrom(draft));
       showToast("Picked up the job you were working on.");
     }
@@ -318,7 +324,7 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
       <button className="ds-modal-backdrop" aria-label="Close job" onClick={() => close(true)} />
       <aside className="ds-drawer sales-drawer" role="dialog" aria-modal="true" aria-labelledby="job-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close job" onClick={() => close()}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={() => close()} />
         </button>
         <div className="ds-drawer-body">
           <div className="ds-drawer-head">

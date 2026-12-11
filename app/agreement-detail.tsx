@@ -1,6 +1,7 @@
 "use client";
 // Agreement detail drawer: everything about one agreement and every action on it.
 import "./agreement-detail.css";
+import DrawerBack from "./drawer-back";
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
@@ -146,7 +147,7 @@ export default function AgreementDetail({ agreement: a, shownStatus, programName
       <button className="ds-modal-backdrop" aria-label="Close agreement" onClick={onClose} />
       <aside className="ds-drawer ad-drawer" role="dialog" aria-modal="true" aria-labelledby="agreement-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close agreement" onClick={onClose}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={onClose} />
         </button>
         <div className="ds-drawer-body">
           <div className="ds-drawer-head">

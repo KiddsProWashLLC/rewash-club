@@ -53,6 +53,7 @@ import {
   tabsFor,
   type BusinessFeatures,
 } from "../business-features";
+import { handleSubpagePop, useTopSubpage } from "../nav-stack";
 
 // The menu lives in business-features.ts: which screens show depends on
 // whether the company sells service plans, one-time jobs or both.
@@ -261,6 +262,7 @@ export default function AdminPage() {
   };
   // Where each screen was scrolled to, so going back lands where you left off.
   const scrollMemory = useRef<Record<string, number>>({});
+  const subpage = useTopSubpage();
   const pendingScroll = useRef<number | null>(null);
   const sectionRef = useRef(section);
   useEffect(() => {
@@ -277,6 +279,8 @@ export default function AdminPage() {
       foreignHash ? undefined : sectionUrl(current),
     );
     const onPop = (event: PopStateEvent) => {
+      // A member page, drawer or pop-up on top closes first.
+      if (handleSubpagePop()) return;
       const target = event.state?.rwSection;
       if (typeof target !== "string" || !ADMIN_SECTIONS.has(target)) return;
       scrollMemory.current[sectionRef.current] = window.scrollY;
@@ -321,6 +325,11 @@ export default function AdminPage() {
   }, []);
   const go = (name: string) => {
     setMenu(false);
+    if (name === section && subpage) {
+      // Tapping the tab you're on closes a member page opened on top of it.
+      subpage.close();
+      return;
+    }
     if (name === section) {
       // Tapping the screen you're on scrolls back to the top, like a phone app.
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -723,7 +732,7 @@ export default function AdminPage() {
         </div>
       </aside>
       <section className="content">
-        <header className={`topbar ds-topbar${scrolled ? " is-scrolled" : ""}${TAB_ROUTES.has(section) ? "" : " has-back"}`}>
+        <header className={`topbar ds-topbar${scrolled ? " is-scrolled" : ""}${TAB_ROUTES.has(section) && !subpage ? "" : " has-back"}`}>
           <button
             className="admin-menu-button"
             aria-label="Open admin navigation"
@@ -732,13 +741,18 @@ export default function AdminPage() {
           >
             <Icon name="menu" size={20} />
           </button>
-          {!TAB_ROUTES.has(section) && (
-            // Every screen below the tabs gets a labeled back button, like an
-            // iPhone app: it names the screen you came from, or Home when the
-            // app opened straight onto this screen.
-            <button className="ds-phone-back" onClick={goBack} aria-label={`Back to ${backLabel}`}>
+          {(subpage || !TAB_ROUTES.has(section)) && (
+            // Every screen below the tabs, and every page opened on top of a
+            // screen (a member, say), gets a labeled back button like an
+            // iPhone app: it names where it goes, or Home when the app opened
+            // straight onto this screen. The main tabs never show one.
+            <button
+              className="ds-phone-back"
+              onClick={subpage ? subpage.close : goBack}
+              aria-label={`Back to ${subpage ? subpage.label : backLabel}`}
+            >
               <Icon name="back" size={22} />
-              <span>{backLabel}</span>
+              <span>{subpage ? subpage.label : backLabel}</span>
             </button>
           )}
           <div className="mobile-brand">
