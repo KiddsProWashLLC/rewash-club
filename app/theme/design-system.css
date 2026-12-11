@@ -691,7 +691,7 @@ html select:not([multiple]):not([size]):invalid, html select:not([multiple]):not
 @media (max-width: 800px) {
   .ds-inbox3 { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
   /* Money and counts shrink a little instead of running past the card. */
   .ds-stat { padding: 14px; }
   .ds-stat b { font-size: clamp(18px, 6.4vw, 26px); }
@@ -713,19 +713,19 @@ html select:not([multiple]):not([size]):invalid, html select:not([multiple]):not
   /* Month grid "+2 more" fits a narrow day cell. */
   .app-shell .ds-more { white-space: normal !important; line-height: 1.15; text-align: center; }
 }
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
   /* Texting setup steps wrap instead of scrolling off the card. */
   .app-shell .admin-settings .comm-progress { flex-wrap: wrap; overflow-x: visible; }
   .app-shell .admin-settings .comm-progress button { flex: 1 1 96px; min-width: 0; }
 }
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
   /* Service-by-visit checkbox grids: narrow visit columns so the grid fits. */
   .ds-table th.ds-center { white-space: normal; padding: 8px 4px; font-size: 11px; }
   .ds-table td.ds-center { padding: 8px 4px; }
   .app-shell .ds-table th.ds-center small { font-size: 10px !important; line-height: 1.2; }
   .ds-matrix td:first-child { min-width: 6.5rem; }
 }
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
   .app-shell .admin-settings .comm-progress button span { white-space: normal; line-height: 1.2; }
 }
 @media (max-width: 360px) {
