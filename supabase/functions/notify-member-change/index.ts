@@ -11,6 +11,7 @@ import {
   DUPLICATE_WINDOW_MINUTES,
 } from "../_shared/member-change-message.mjs";
 import { CUSTOMER_EVENTS, customerSettings } from "../_shared/customer-notifications.mjs";
+import { isOneTimeCustomer } from "../_shared/sales-math.mjs";
 
 // Texts and emails a member about a change staff made to their service: a
 // visit's date, window, technician or status, a service added, removed or
@@ -40,7 +41,7 @@ Deno.serve(async (req) => {
     const { data: member } = await admin
       .from("members")
       .select(
-        "id,organization_id,first_name,last_name,email,phone,notification_email,organizations!inner(name,slug,logo_url,primary_color,support_email),properties(address_line1)",
+        "id,organization_id,customer_type,first_name,last_name,email,phone,notification_email,organizations!inner(name,slug,logo_url,primary_color,support_email),properties(address_line1)",
       )
       .eq("id", memberId)
       .maybeSingle();
@@ -62,7 +63,9 @@ Deno.serve(async (req) => {
       : { sms: true, email: true };
 
     const origin = String(input.origin || "https://app.rewashclub.com").replace(/\/$/, "");
-    const portalUrl = `${origin}/portal/${organization.slug}`;
+    // One-time customers have no portal login, so they never get a portal link.
+    const hasPortal = !isOneTimeCustomer(member);
+    const portalUrl = hasPortal ? `${origin}/portal/${organization.slug}` : "";
     const copy = buildMemberChangeMessage({
       organizationName: organization.name,
       firstName: member.first_name,
@@ -104,7 +107,7 @@ Deno.serve(async (req) => {
       const fromAddress = configuredFrom.match(/<([^>]+)>/)?.[1] || configuredFrom;
       const color = organization.primary_color || "#087f95";
       const property: any = Array.isArray(member.properties) ? member.properties[0] : member.properties;
-      const html = `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><div style="max-width:590px;margin:34px auto;background:#fff;border:1px solid #dce7e9;border-radius:20px;overflow:hidden"><div style="height:8px;background:${escape(color)}"></div><div style="padding:30px">${organization.logo_url ? `<img src="${escape(organization.logo_url)}" alt="${escape(organization.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:20px;font-weight:800;margin-bottom:24px">${escape(organization.name)}</div>`}<h1 style="font-size:26px;line-height:1.2;margin:0 0 14px">${escape(copy.headline)}</h1><p style="font-size:16px;line-height:1.6;color:#4f686f">${escape(copy.greeting)}</p>${copy.body ? `<p style="font-size:16px;line-height:1.6;color:#4f686f">${escape(copy.body)}</p>` : ""}${property?.address_line1 ? `<p style="font-size:13px;color:#7a8e94">${escape(property.address_line1)}</p>` : ""}<a href="${escape(portalUrl)}" style="display:inline-block;background:${escape(color)};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-weight:800">Open member portal</a><p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">You can manage email notifications from your member profile.</p></div></div></body></html>`;
+      const html = `<!doctype html><html><body style="margin:0;background:#f3f7f8;font-family:Arial,sans-serif;color:#163f49"><div style="max-width:590px;margin:34px auto;background:#fff;border:1px solid #dce7e9;border-radius:20px;overflow:hidden"><div style="height:8px;background:${escape(color)}"></div><div style="padding:30px">${organization.logo_url ? `<img src="${escape(organization.logo_url)}" alt="${escape(organization.name)}" style="display:block;max-width:150px;max-height:76px;margin-bottom:24px">` : `<div style="font-size:20px;font-weight:800;margin-bottom:24px">${escape(organization.name)}</div>`}<h1 style="font-size:26px;line-height:1.2;margin:0 0 14px">${escape(copy.headline)}</h1><p style="font-size:16px;line-height:1.6;color:#4f686f">${escape(copy.greeting)}</p>${copy.body ? `<p style="font-size:16px;line-height:1.6;color:#4f686f">${escape(copy.body)}</p>` : ""}${property?.address_line1 ? `<p style="font-size:13px;color:#7a8e94">${escape(property.address_line1)}</p>` : ""}${portalUrl ? `<a href="${escape(portalUrl)}" style="display:inline-block;background:${escape(color)};color:#fff;text-decoration:none;border-radius:11px;padding:14px 20px;font-weight:800">Open member portal</a><p style="font-size:12px;line-height:1.5;color:#91a0a5;margin:28px 0 0">You can manage email notifications from your member profile.</p>` : `<p style="font-size:13px;line-height:1.5;color:#7a8e94;margin:22px 0 0">Questions? Just reply to this email.</p>`}</div></div></body></html>`;
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
