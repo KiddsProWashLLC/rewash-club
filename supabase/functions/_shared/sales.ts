@@ -185,6 +185,8 @@ export const smsNote = (sms: any) =>
         ? "No text: no phone number on file."
         : sms?.reason === "messaging_not_active"
           ? "No text: company texting isn't set up yet."
+        : sms?.reason === "texting_paused"
+          ? "No text: texting is paused for your company. Contact ReWash Club support."
           : sms?.reason
             ? `Text not sent: ${sms.reason}`
             : "";

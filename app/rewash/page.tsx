@@ -38,6 +38,16 @@ type Org = {
   created_at: string;
   pilot_status?: PilotStatus;
   last_sign_in_at?: string | null;
+  texting?: Texting;
+};
+type Texting = {
+  state: "closed" | "none" | "twilio_suspended" | "paused" | "main" | "subaccount";
+  label: string;
+  account_sid: string | null;
+  paused_reason: string | null;
+  paused_at: string | null;
+  can_pause: boolean;
+  can_resume: boolean;
 };
 export default function ReWashOwner() {
   const { session, loading } = useAuthSession();
@@ -57,6 +67,7 @@ export default function ReWashOwner() {
     [billingTarget, setBillingTarget] = useState<Org | null>(null),
     [planEdit, setPlanEdit] = useState<null | { key: string; name: string; description: string; monthly_price: string; member_limit: string; active: boolean; sort: number; isNew: boolean }>(null),
     [crmBusy, setCrmBusy] = useState(""),
+    [textingBusy, setTextingBusy] = useState(""),
     [error, setError] = useState("");
   const [form, setForm] = useState({
     name: "",
@@ -80,6 +91,20 @@ export default function ReWashOwner() {
     setOrgs(data?.companies || []);
     const billing = await crmOwner({ action: "owner_list" });
     if (billing.data) setCrm(billing.data);
+  };
+  const setTexting = async (org: Org, pause: boolean) => {
+    setTextingBusy(org.id);
+    setError("");
+    setNotice("");
+    const { error } = await pilotCall({ action: pause ? "texting_pause" : "texting_resume", organization_id: org.id });
+    setTextingBusy("");
+    if (error) return setError(error);
+    setNotice(
+      pause
+        ? `Texting paused for ${org.name}. No texts will go out from their number until you resume it.`
+        : `Texting is back on for ${org.name}.`,
+    );
+    await load();
   };
   const crmAction = async (key: string, body: Record<string, unknown>, done: string) => {
     setCrmBusy(key);
@@ -301,6 +326,7 @@ export default function ReWashOwner() {
                     <th>Company</th>
                     <th>Owner setup</th>
                     <th className="ds-hide-sm">Billing</th>
+                    <th className="ds-hide-sm">Texting</th>
                     <th aria-label="Actions" />
                   </tr>
                 </thead>
@@ -320,6 +346,9 @@ export default function ReWashOwner() {
                       <td className="ds-hide-sm">
                         <BillingState company={crmByOrg.get(org.id)} plans={crm?.plans || []} />
                       </td>
+                      <td className="ds-hide-sm">
+                        <TextingState texting={org.texting} />
+                      </td>
                       <td>
                         <div className="ds-item-actions ow-actions">
                           <button
@@ -329,6 +358,15 @@ export default function ReWashOwner() {
                           >
                             {resending === org.id ? "Sending…" : "Resend invite"}
                           </button>
+                          {(org.texting?.can_pause || org.texting?.can_resume) && (
+                            <button
+                              className="ds-btn ds-btn-sm"
+                              disabled={textingBusy === org.id}
+                              onClick={() => setTexting(org, Boolean(org.texting?.can_pause))}
+                            >
+                              {textingBusy === org.id ? "Saving…" : org.texting?.can_pause ? "Pause texting" : "Resume texting"}
+                            </button>
+                          )}
                           {crm && (
                             <button className="ds-btn ds-btn-sm" onClick={() => setBillingTarget(org)}>
                               Billing
@@ -741,6 +779,36 @@ function PilotState({ org }: { org: Org }) {
     <div className="ow-state">
       <span className={`ds-pill ds-pill-${labels[status][1]}`}>{labels[status][0]}</span>
       <small>{detail}</small>
+    </div>
+  );
+}
+
+function TextingState({ texting }: { texting?: Texting }) {
+  if (!texting) return <span className="ds-pill ds-pill-idle">—</span>;
+  const tone: Record<Texting["state"], string> = {
+    subaccount: "ok",
+    main: "info",
+    none: "idle",
+    paused: "warn",
+    twilio_suspended: "bad",
+    closed: "idle",
+  };
+  const detail =
+    texting.state === "subaccount"
+      ? `Twilio ${texting.account_sid?.slice(0, 6)}…${texting.account_sid?.slice(-4)}`
+      : texting.state === "main"
+        ? "Shares ReWash's main Twilio account"
+        : texting.state === "twilio_suspended"
+          ? "Twilio stopped this account. Only this company is affected."
+          : texting.state === "paused"
+            ? texting.paused_reason || "No texts go out until you resume"
+            : texting.state === "none"
+              ? "Gets its own Twilio account at setup"
+              : "";
+  return (
+    <div className="ow-state">
+      <span className={`ds-pill ds-pill-${tone[texting.state]}`}>{texting.label}</span>
+      {detail && <small>{detail}</small>}
     </div>
   );
 }

@@ -13,6 +13,7 @@ const SMS_REASONS: Record<string, string> = {
   consent_required: "no text consent on file for this member",
   messaging_not_active: "company texting isn't active yet (Settings > Communications)",
   missing_phone: "no mobile number on file",
+  texting_paused: "texting is paused for your company (contact ReWash Club support)",
   turned_off: "texts for this are off in Settings > Customer alerts",
 };
 const EMAIL_REASONS: Record<string, string> = {

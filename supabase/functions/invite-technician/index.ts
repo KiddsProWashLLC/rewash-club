@@ -9,10 +9,13 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
   adminClient,
   json,
+  mainTwilioCreds,
+  messagesPath,
   normalizePhone,
   twilioConfigured,
   twilioRequest,
 } from "../_shared/messaging.ts";
+import { orgTwilio } from "../_shared/twilio-accounts.ts";
 import { findAuthUserByEmail } from "../_shared/find-auth-user.mjs";
 
 const escape = (value: unknown) =>
@@ -147,10 +150,14 @@ Deno.serve(async (req) => {
         .select("status,outbound_enabled,messaging_service_sid")
         .eq("organization_id", tech.organization_id)
         .maybeSingle();
-      const service =
-        (settings?.outbound_enabled && settings.status === "active" ? settings.messaging_service_sid : "") ||
-        Deno.env.get("ADMIN_ALERTS_MESSAGING_SERVICE_SID") ||
-        "";
+      // Company number (its own Twilio subaccount) if live, else the platform number.
+      const companyTwilio =
+        settings?.outbound_enabled && settings.status === "active" && settings.messaging_service_sid
+          ? await orgTwilio(admin, tech.organization_id).catch(() => null)
+          : null;
+      const orgService = companyTwilio && !companyTwilio.paused ? settings!.messaging_service_sid : "";
+      const creds = orgService ? companyTwilio!.creds : mainTwilioCreds();
+      const service = orgService || Deno.env.get("ADMIN_ALERTS_MESSAGING_SERVICE_SID") || "";
       const fromNumber = Deno.env.get("ADMIN_ALERTS_FROM_NUMBER") || "";
       if (!twilioConfigured() || (!service && !fromNumber)) smsStatus = "not_configured";
       else {
@@ -161,10 +168,7 @@ Deno.serve(async (req) => {
           });
           if (service) params.set("MessagingServiceSid", service);
           else params.set("From", fromNumber);
-          await twilioRequest(`/2010-04-01/Accounts/${Deno.env.get("TWILIO_ACCOUNT_SID")}/Messages.json`, {
-            method: "POST",
-            body: params,
-          });
+          await twilioRequest(messagesPath(creds), { method: "POST", body: params }, creds);
           smsStatus = "sent";
         } catch {
           smsStatus = "failed";

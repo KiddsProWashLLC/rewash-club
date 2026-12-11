@@ -1,5 +1,11 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import {
+  closeSubaccount,
+  fetchSubaccount,
+  setSubaccountStatus,
+} from "../_shared/twilio-accounts.ts";
+import { textingAccountLabel } from "../_shared/twilio-account-plan.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -29,6 +35,27 @@ async function findUserByEmail(admin: any, email: string) {
     if (users.length < 1000) return null;
   }
   return null;
+}
+
+async function textingSummary(row: any) {
+  let twilioStatus: string | null = null;
+  if (row?.account_sid && !row.uses_main_account && !row.closed_at) {
+    try {
+      twilioStatus = (await fetchSubaccount(row.account_sid, true)).status;
+    } catch {
+      twilioStatus = "unknown";
+    }
+  }
+  const { state, label } = textingAccountLabel(row, twilioStatus);
+  return {
+    state,
+    label,
+    account_sid: row?.uses_main_account ? null : row?.account_sid || null,
+    paused_reason: row?.paused_reason || null,
+    paused_at: row?.paused_at || null,
+    can_pause: Boolean(row) && !row?.closed_at && !row?.texting_paused,
+    can_resume: Boolean(row?.texting_paused) && !row?.closed_at,
+  };
 }
 
 Deno.serve(async (req) => {
@@ -105,6 +132,15 @@ Deno.serve(async (req) => {
           .select("organization_id,auth_user_id,created_at")
           .eq("role", "owner"),
       ]);
+      // Each company's Twilio account (its own subaccount, or the main
+      // account for companies set up before subaccounts). Missing table =
+      // the subaccount SQL hasn't been run yet; show nothing.
+      const { data: twilioRows } = await admin
+        .from("organization_twilio_accounts")
+        .select("organization_id,account_sid,uses_main_account,texting_paused,paused_reason,paused_at,closed_at");
+      const twilioByOrganization = new Map(
+        (twilioRows || []).map((row: any) => [row.organization_id, row]),
+      );
       if (organizationsError || ownersError)
         return json({ error: "Pilot status could not be loaded." }, 400);
       const ownerByOrganization = new Map(
@@ -142,10 +178,62 @@ Deno.serve(async (req) => {
             created_at: org.created_at,
             pilot_status: status,
             last_sign_in_at: lastSignInAt,
+            texting: await textingSummary(twilioByOrganization.get(org.id) || null),
           };
         }),
       );
       return json({ companies });
+    }
+
+    if (body.action === "texting_pause" || body.action === "texting_resume") {
+      // Stops (or restarts) all texting for one company. For a company on
+      // its own subaccount this also suspends it at Twilio, so nothing can
+      // go out even by mistake. The main account is never suspended.
+      const organizationId = String(body.organization_id || "");
+      const pause = body.action === "texting_pause";
+      const { data: row, error: rowError } = await admin
+        .from("organization_twilio_accounts")
+        .select("organization_id,account_sid,uses_main_account,closed_at")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+      if (rowError)
+        return json({ error: "Run the Twilio subaccount SQL first." }, 400);
+      if (!row)
+        return json({ error: "This company hasn't set up texting yet." }, 400);
+      if (row.closed_at)
+        return json({ error: "This company's texting account is closed." }, 400);
+      if (row.account_sid && !row.uses_main_account) {
+        try {
+          await setSubaccountStatus(row.account_sid, pause ? "suspended" : "active");
+        } catch (error) {
+          return json(
+            {
+              error: `Twilio didn't accept the change: ${error instanceof Error ? error.message : "unknown error"}`,
+            },
+            502,
+          );
+        }
+      }
+      const now = new Date().toISOString();
+      const { error } = await admin
+        .from("organization_twilio_accounts")
+        .update({
+          texting_paused: pause,
+          paused_reason: pause ? String(body.reason || "").slice(0, 300) || null : null,
+          paused_at: pause ? now : null,
+          updated_at: now,
+        })
+        .eq("organization_id", organizationId);
+      if (error) return json({ error: error.message }, 400);
+      await admin.from("messaging_audit_events").insert({
+        organization_id: organizationId,
+        actor_auth_user_id: user.id,
+        event_type: pause ? "texting_paused_by_platform" : "texting_resumed_by_platform",
+        target_type: "organization",
+        target_id: organizationId,
+        metadata: { account_sid: row.account_sid || "main" },
+      });
+      return json({ ok: true });
     }
 
     if (body.action === "delete_company") {
@@ -177,6 +265,26 @@ Deno.serve(async (req) => {
           { error: "Type the exact company name to confirm deletion." },
           400,
         );
+
+      // Close the company's Twilio subaccount so its number is released and
+      // stops billing. Never touches the main account.
+      const { data: twilioRow } = await admin
+        .from("organization_twilio_accounts")
+        .select("account_sid,uses_main_account,closed_at")
+        .eq("organization_id", org.id)
+        .maybeSingle();
+      if (twilioRow?.account_sid && !twilioRow.uses_main_account && !twilioRow.closed_at) {
+        try {
+          await closeSubaccount(twilioRow.account_sid);
+        } catch (error) {
+          return json(
+            {
+              error: `The company's Twilio account couldn't be closed, so nothing was deleted: ${error instanceof Error ? error.message : "unknown error"}`,
+            },
+            502,
+          );
+        }
+      }
 
       const [
         { data: memberRows, error: memberError },
