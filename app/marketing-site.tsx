@@ -22,7 +22,7 @@ const steps = [
 
 export default function MarketingSite() {
   return (
-    <main className="mk" id="top">
+    <main className="mk rw-platform" id="top">
       <header className="mk-nav">
         <div className="mk-wrap mk-nav-row">
           <a className="mk-logo" href="#top" aria-label="ReWash Club home">
