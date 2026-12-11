@@ -35,6 +35,10 @@ const eslintConfig = defineConfig([
         version: "detect",
       },
     },
+    rules: {
+      // AddressInput renders a real <input> inside the label.
+      "jsx-a11y/label-has-associated-control": ["error", { controlComponents: ["AddressInput"], depth: 3 }],
+    },
   },
 ]);
 
