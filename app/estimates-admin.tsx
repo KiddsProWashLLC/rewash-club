@@ -16,6 +16,10 @@ import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { CARE_TERMS, DEFAULT_BENEFITS } from "./agreement-content";
 import { howOften, planCharges, planPrice, planSnapshot, serviceVisits, clampVisits, type ServicePlan } from "./service-plans";
 import {
+  cleanDeposit,
+  defaultDeposit,
+  depositCents,
+  depositLabel,
   estimateProblem,
   estimateShownStatus,
   FREQUENCIES,
@@ -286,6 +290,8 @@ function EstimateEditor({
     terms: initial.terms ?? settings.estimate_terms ?? "",
     internal_notes: initial.internal_notes || "",
     tax_rate: initial.tax_rate ?? settings.tax_rate ?? 0,
+    // A saved estimate keeps its own deposit; a new one starts from the company default.
+    ...(initial.id || initial.deposit_type ? cleanDeposit(initial) : defaultDeposit(settings)),
     options: initial.options?.length ? initial.options : [blankOption(1)],
     status: initial.status || "draft",
   }));
@@ -507,9 +513,12 @@ function EstimateEditor({
       options: form.options,
       plan_defaults: form.options.some((o: EstimateOption) => o.kind === "plan") ? planDefaults() : null,
       terms: String(form.terms ?? "").trim(),
+      ...cleanDeposit(form),
     };
-    const { data, error, missing } = await saveSalesRow("estimates", form.id, row, ["terms"]);
-    if (missing.length) showToast("Saved, but terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql).");
+    const { data, error, missing } = await saveSalesRow("estimates", form.id, row, ["terms", "deposit_type", "deposit_value"]);
+    if (missing.includes("deposit_type") && cleanDeposit(form).deposit_type !== "none")
+      showToast("Saved, but the deposit needs the database update (supabase/migrations/20270103140000_estimate_deposits.sql).");
+    else if (missing.includes("terms")) showToast("Saved, but terms need the database update (supabase/migrations/20261229100000_estimate_invoice_terms.sql).");
     setBusy("");
     if (error || !data) {
       showToast(`The estimate could not be saved: ${error?.message || "unknown error"}`);
@@ -548,7 +557,10 @@ function EstimateEditor({
       chosen_optional: [],
       chosen_kind: null,
       has_plan_agreement: false,
+      ...cleanDeposit(form),
     },
+    card_fee_percent: 0,
+    deposit: null,
   });
   const remove = async () => {
     if (!form.id || !window.confirm(`Delete estimate #${initial.number || ""}? This can't be undone.`)) return;
@@ -579,6 +591,8 @@ function EstimateEditor({
       title: form.title,
       message: form.message,
       tax_rate: form.tax_rate,
+      deposit_type: form.deposit_type,
+      deposit_value: form.deposit_value,
       options: form.options.map((o: EstimateOption) => ({ ...o, id: uid(), items: o.items.map((i) => ({ ...i, id: uid() })) })),
     });
   const shown = estimateShownStatus({ ...initial, status: form.status }, todayKey());
@@ -764,6 +778,7 @@ function EstimateEditor({
                   <input type="number" min="0" step="0.001" value={form.tax_rate} onChange={(e) => set({ tax_rate: e.target.value })} />
                   <small>On services marked taxable (one-time options only).</small>
                 </label>
+                <DepositField form={form} set={set} oneTimeOptions={oneTimeOptions} taxRate={Number(form.tax_rate) || 0} />
                 <label className="ds-field">
                   Private note (team only)
                   <input value={form.internal_notes || ""} onChange={(e) => set({ internal_notes: e.target.value })} />
@@ -1047,6 +1062,69 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
   );
 }
 
+/** "Deposit to book" on one-time options: none, a percent, or a fixed amount. */
+function DepositField({ form, set, oneTimeOptions, taxRate }: any) {
+  const d = cleanDeposit(form);
+  const type = form.deposit_type || "none";
+  const example = oneTimeOptions.find((o: EstimateOption) => oneTimeTotals(o, taxRate).total > 0);
+  const exampleTotal = example ? oneTimeTotals(example, taxRate).total : 0;
+  return (
+    <label className="ds-field">
+      Deposit to book
+      <span className="sales-deposit-row">
+        <select
+          value={type}
+          onChange={(e) => set({ deposit_type: e.target.value, deposit_value: e.target.value === "none" ? 0 : form.deposit_value || (e.target.value === "percent" ? 25 : 100) })}
+        >
+          <option value="none">No deposit</option>
+          <option value="percent">Percent of the job</option>
+          <option value="fixed">Fixed amount</option>
+        </select>
+        {type !== "none" && (
+          <input
+            type="number"
+            min="0"
+            max={type === "percent" ? 100 : undefined}
+            step={type === "percent" ? 1 : 0.01}
+            aria-label={type === "percent" ? "Deposit percent" : "Deposit dollars"}
+            value={form.deposit_value ?? ""}
+            onChange={(e) => set({ deposit_value: e.target.value })}
+          />
+        )}
+        {type !== "none" && <span className="sales-deposit-unit">{type === "percent" ? "%" : "$"}</span>}
+      </span>
+      <small>
+        {d.deposit_type === "none"
+          ? "Optional. Ask for a deposit by card when they approve a one-time option."
+          : !oneTimeOptions.length
+            ? "Only one-time options take a deposit. Plans never do."
+            : example
+              ? `${example.name || "Option"} (${formatMoney(exampleTotal)}): ${formatMoney(depositCents(d, exampleTotal))} due when they approve. It comes off the final invoice.`
+              : `${depositLabel(d)} due when they approve. It comes off the final invoice.`}
+      </small>
+    </label>
+  );
+}
+
+/** What's been paid toward the deposit on the job this estimate booked. */
+function DepositStatus({ jobId }: { jobId: string }) {
+  const [job, setJob] = useState<any>(null);
+  useEffect(() => {
+    // select("*") so a company without the deposits update just shows nothing.
+    db.from("jobs").select("*").eq("id", jobId).maybeSingle().then(({ data }) => setJob(data));
+  }, [jobId]);
+  if (!job || !(Number(job.deposit_due) > 0)) return null;
+  const owed = Math.max(0, Number(job.deposit_due) - Number(job.deposit_paid || 0));
+  return (
+    <>
+      <dt>Deposit</dt>
+      <dd>
+        {money(job.deposit_due)} · {owed > 0 ? (Number(job.deposit_paid) > 0 ? `${money(owed)} still owed` : "not paid yet") : `paid ${shortDate(job.deposit_paid_at)}`}
+      </dd>
+    </>
+  );
+}
+
 function LockedSummary({ estimate, navigate, onDuplicate }: any) {
   const chosen = (estimate.options || []).find((o: any) => o.id === estimate.chosen_option_id);
   return (
@@ -1062,6 +1140,7 @@ function LockedSummary({ estimate, navigate, onDuplicate }: any) {
             </dd>
           </>
         )}
+        {estimate.job_id && <DepositStatus jobId={estimate.job_id} />}
       </dl>
       <div className="sales-options">
         {(estimate.options || []).map((o: any) => (

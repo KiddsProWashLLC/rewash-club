@@ -14,6 +14,8 @@ import { StatusPill } from "../theme/ui";
 import { applyBrandColors } from "../tenant-brand";
 import { callFunction } from "../payments";
 import {
+  depositCents,
+  depositLabel,
   FREQUENCIES,
   formatMoney as moneyWithCents,
   lineCents,
@@ -71,7 +73,11 @@ export default function PublicEstimate() {
     [declining, setDeclining] = useState(false),
     [reason, setReason] = useState(""),
     [planUrl, setPlanUrl] = useState(""),
-    [preview, setPreview] = useState(false);
+    [preview, setPreview] = useState(false),
+    // Deposit just asked for at approval: { cents, card }.
+    [depositAsk, setDepositAsk] = useState<{ cents: number; card: boolean } | null>(null),
+    [depositNotice, setDepositNotice] = useState(""),
+    [paying, setPaying] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const value = params.get("token") || "";
@@ -79,6 +85,14 @@ export default function PublicEstimate() {
     setToken(value);
     setPreview(isPreview);
     void (async () => {
+      // Back from paying the deposit on Stripe: record it before loading.
+      const depositReturn = params.get("deposit");
+      const sessionId = params.get("session_id");
+      if (!isPreview && depositReturn === "done" && sessionId) {
+        const { data: paid } = await call({ action: "estimate_deposit_confirm", token: value, session_id: sessionId });
+        setDepositNotice(paid?.paid ? "Your deposit is paid. Thank you! A receipt is on its way from Stripe." : "We're confirming your deposit. Refresh in a minute if it still shows as owed.");
+      } else if (depositReturn === "cancelled") setDepositNotice("The deposit wasn't paid. You can try again below.");
+      if (depositReturn) window.history.replaceState(null, "", `${window.location.pathname}?token=${encodeURIComponent(value)}`);
       // Staff preview inside the app: the editor hands over the draft, nothing is fetched or marked viewed.
       const { data, error } = isPreview ? readPreview("estimate") : await call({ action: "estimate", token: value });
       if (error) setError(error);
@@ -133,8 +147,26 @@ export default function PublicEstimate() {
         () => window.location.assign(result.agreement_url),
         1800,
       );
-    } else setDone("approved");
+    } else {
+      if (result.deposit_due_cents > 0) setDepositAsk({ cents: result.deposit_due_cents, card: Boolean(result.deposit_can_pay_by_card) });
+      setDone("approved");
+    }
   };
+  const payDeposit = async () => {
+    if (preview) return setError("This is a preview. Your customer pays the deposit from their own link.");
+    setPaying(true);
+    setError("");
+    const { data: result, error } = await call({ action: "estimate_deposit_pay", token, origin: window.location.origin });
+    if (error || !result?.url) {
+      setPaying(false);
+      return setError(error || "The payment page could not be opened. Try again.");
+    }
+    window.location.assign(result.url);
+  };
+  const feeNote = (cents: number) =>
+    Number(data?.card_fee_percent) > 0
+      ? ` Paying by card adds a ${Number(data.card_fee_percent)}% card processing fee (${formatMoney(Math.round((cents * Number(data.card_fee_percent)) / 100))}).`
+      : "";
   const decline = async () => {
     if (preview) return setError("This is a preview. Your customer declines from their own link.");
     setBusy(true);
@@ -208,6 +240,30 @@ export default function PublicEstimate() {
         <a className="ds-auth-submit" href={planUrl}>
           Continue to your agreement
         </a>
+      </State>
+    );
+  if (done === "approved" && depositAsk)
+    return (
+      <State
+        tag="Approved"
+        title={`Thank you, ${c.first_name}! One last step.`}
+        copy={
+          depositAsk.card
+            ? `Pay your ${formatMoney(depositAsk.cents)} deposit to book. ${o.name} will then reach out to schedule your service. The deposit comes off your final invoice.${feeNote(depositAsk.cents)}`
+            : `${o.name} has your approval and will reach out to collect your ${formatMoney(depositAsk.cents)} deposit and schedule your service. The deposit comes off your final invoice.`
+        }
+      >
+        {depositAsk.card && (
+          <button className="ds-auth-submit" onClick={payDeposit} disabled={paying}>
+            {paying ? "Opening secure payment…" : `Pay ${formatMoney(depositAsk.cents)} deposit`}
+          </button>
+        )}
+        {error && <div className="ds-alert-bad">{error}</div>}
+        {o.support_email && (
+          <a className="ds-auth-secondary" href={`mailto:${o.support_email}`}>
+            Contact {o.name}
+          </a>
+        )}
       </State>
     );
   if (done === "approved")
@@ -315,6 +371,7 @@ export default function PublicEstimate() {
           </header>
           <div className="mp-doc-body pe-body">
             {preview && <p className="pe-preview-note">Preview: this is exactly what your customer will see. Buttons don&apos;t do anything here.</p>}
+            {depositNotice && <p className="pe-message">{depositNotice}</p>}
             {est.message && <p className="pe-message">{est.message}</p>}
             <section
               className="pe-section"
@@ -399,7 +456,37 @@ export default function PublicEstimate() {
                     : `This estimate expired on ${longDay(est.valid_until)}. Contact ${o.name} for an updated one.`}
               </span>
             </div>
-          ) : (
+          ) : null}
+          {!open && data.deposit && (
+            <div className="mp-sign">
+              {data.deposit.owed > 0 ? (
+                <div className="pe-deposit">
+                  <b>
+                    {formatMoney(Math.round(data.deposit.owed * 100))} deposit due to book
+                  </b>
+                  <p>
+                    {data.deposit.can_pay_by_card
+                      ? `It comes off your final invoice.${feeNote(Math.round(data.deposit.owed * 100))}`
+                      : `${o.name} will reach out to collect it. It comes off your final invoice.`}
+                  </p>
+                  {data.deposit.can_pay_by_card && (
+                    <button className="ds-btn ds-btn-primary" onClick={payDeposit} disabled={paying}>
+                      {paying ? "Opening secure payment…" : `Pay ${formatMoney(Math.round(data.deposit.owed * 100))} deposit`}
+                    </button>
+                  )}
+                  {error && <div className="ds-alert-bad">{error}</div>}
+                </div>
+              ) : (
+                <div className="pe-deposit is-paid">
+                  <b>
+                    <Icon name="check" size={14} /> Deposit of {formatMoney(Math.round(data.deposit.paid * 100))} paid
+                  </b>
+                  <p>It comes off your final invoice.</p>
+                </div>
+              )}
+            </div>
+          )}
+          {open && (
             <div className="mp-sign">
               <h2>
                 {chosen ? `Approve: ${chosen.name}` : "Pick an option above"}
@@ -437,7 +524,14 @@ export default function PublicEstimate() {
                           ).total,
                         )}
                       </b>
-                      . Pay after the work is done.
+                      .{" "}
+                      {(() => {
+                        const total = oneTimeTotals(chosen, est.tax_rate, addOns[chosen.id] || []).total;
+                        const dep = depositCents(est, total);
+                        return dep
+                          ? `A ${formatMoney(dep)} deposit (${depositLabel(est)}) is due when you approve to book. The rest is due after the work is done.`
+                          : "Pay after the work is done.";
+                      })()}
                       {Number(data.card_fee_percent) > 0 && ` Paying by card adds a ${Number(data.card_fee_percent)}% card processing fee; cash or check has no fee.`}
                     </>
                   )}

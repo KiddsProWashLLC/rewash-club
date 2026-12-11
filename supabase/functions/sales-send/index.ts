@@ -5,6 +5,7 @@
 //   approve_estimate{ estimate_id, option_id, optional_ids }  the customer said yes in person or by phone
 //   send_invoice    { invoice_id, delivery, origin }           -> { url, message }
 //   mark_paid       { invoice_id, method: cash|check|other, amount?, note? }
+//   record_deposit  { job_id, method: cash|check|other, amount?, note? }  deposit paid by hand
 // Called by the database when a job is completed and auto-send is on
 // (x-rewash-cron-secret header):
 //   auto_send_invoice { invoice_id }
@@ -14,7 +15,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, cors, json } from "../_shared/messaging.ts";
 import { companyUser, fail } from "../_shared/stripe.ts";
-import { balanceCents, estimateProblem, formatMoney, toCents } from "../_shared/sales-math.mjs";
+import { balanceCents, depositOwedCents, estimateProblem, formatMoney, toCents } from "../_shared/sales-math.mjs";
 import {
   approveEstimate,
   deliverEstimate,
@@ -24,6 +25,7 @@ import {
   MEMBER_FIELDS,
   ORG_FIELDS,
   recordInvoicePayment,
+  recordJobDeposit,
   smsNote,
   deliverJobStatus,
 } from "../_shared/sales.ts";
@@ -90,12 +92,13 @@ Deno.serve(async (req) => {
           byStaff: true,
           origin: String(body.origin || ""),
         });
+        const deposit = (result as any).deposit_due_cents || 0;
         return json({
           ...result,
           message:
             result.kind === "plan"
               ? "Approved. The service plan agreement was created. Send it to the customer from Agreements so they can sign and add a card."
-              : "Approved. The job is waiting for a date in Schedule > Needs attention.",
+              : `Approved. The job is waiting for a date in Schedule > Needs attention.${deposit ? ` A ${formatMoney(deposit)} deposit is due: send the customer their estimate link to pay by card, or record cash or check on the job.` : ""}`,
         });
       }
       const problem = estimateProblem(estimate);
@@ -158,6 +161,32 @@ Deno.serve(async (req) => {
       if (how !== "link" && out.email && !out.email.ok && !(out.sms as any)?.sent)
         return json({ url: link.url, warning: true, message: `${summary(out, how, invoice.members.email)} Copy the link below and send it yourself.` });
       return json({ url: link.url, message: summary(out, how, invoice.members.email) || "Sent." });
+    }
+
+    // A deposit paid by cash, check or another way, recorded on the job.
+    if (action === "record_deposit") {
+      const { data: job } = await admin.from("jobs").select("*").eq("id", String(body.job_id || "")).maybeSingle();
+      if (!job) return fail("Job not found.", 404);
+      const who = await companyUser(admin, req, job.organization_id);
+      if (!who) return fail("Please sign in again.", 401);
+      if (!STAFF.includes(who.role)) return fail("You do not have access to this company.", 403);
+      if (job.status === "cancelled") return fail("This job was cancelled.", 409);
+      const owed = depositOwedCents(job);
+      if (owed <= 0) return fail("There's no deposit owed on this job.", 409);
+      const method = ["cash", "check", "other"].includes(body.method) ? body.method : "cash";
+      const cents = body.amount ? Math.min(owed, toCents(body.amount)) : owed;
+      if (cents <= 0) return fail("Enter an amount above $0.", 400);
+      const result: any = await recordJobDeposit(admin, job, {
+        cents,
+        method,
+        note: body.note ? String(body.note).slice(0, 200) : method === "check" ? "Check" : method === "cash" ? "Cash" : null,
+      });
+      return json({
+        ...result,
+        message: owed - cents > 0
+          ? `${formatMoney(cents)} deposit recorded. ${formatMoney(owed - cents)} of the deposit is still owed.`
+          : `Deposit of ${formatMoney(cents)} recorded (${method}). It will come off the invoice.`,
+      });
     }
 
     // On my way / job done texts and emails for one-time jobs (office staff or the assigned tech).

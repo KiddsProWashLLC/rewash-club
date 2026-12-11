@@ -350,6 +350,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
   const [form, setForm] = useState<any>(null),
     [missing, setMissing] = useState(false),
     [feeMissing, setFeeMissing] = useState(false),
+    [depositMissing, setDepositMissing] = useState(false),
     [saving, setSaving] = useState(false);
   useEffect(() => {
     db.from("organization_sales_settings")
@@ -360,6 +361,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
         if (error) setMissing(true);
         // A saved row without the column means the card fee database update hasn't run.
         setFeeMissing(Boolean(data) && !("card_fee_percent" in data));
+        setDepositMissing(Boolean(data) && !("deposit_percent" in data));
         setForm({
           plan_discount_percent: 20,
           plan_billing_frequency: "monthly",
@@ -370,6 +372,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
           estimate_message: "",
           invoice_message: "",
           card_fee_percent: 0,
+          deposit_percent: 0,
           estimate_terms: "",
           invoice_terms: "",
           ...(data || {}),
@@ -397,6 +400,7 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
         estimate_message: String(form.estimate_message || "").trim() || null,
         invoice_message: String(form.invoice_message || "").trim() || null,
         ...(feeMissing ? {} : { card_fee_percent: cardFeePercent(form) }),
+        ...(depositMissing ? {} : { deposit_percent: Math.min(100, Math.max(0, Math.round((Number(form.deposit_percent) || 0) * 100) / 100)) }),
         updated_at: new Date().toISOString(),
       },
       { onConflict: "organization_id" },
@@ -412,7 +416,9 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
       return showToast(
         /card_fee_percent/.test(error.message || "")
           ? "The card fee needs a quick database update first: run supabase/migrations/20261230100000_card_fee.sql in Supabase, then save again."
-          : `Settings could not be saved: ${error.message}`,
+          : /deposit_percent/.test(error.message || "")
+            ? "Deposits need a quick database update first: run supabase/migrations/20270103140000_estimate_deposits.sql in Supabase, then save again."
+            : `Settings could not be saved: ${error.message}`,
       );
     showToast(
       termsMissing
@@ -477,6 +483,25 @@ function SalesDefaults({ organizationId, showToast }: { organizationId: string; 
                 : cardFeePercent(form)
                   ? `One-time customers paying an invoice by card pay ${cardFeePercent(form)}% more (${formatMoney(cardFeeCents(37500, cardFeePercent(form)))} on a $375 job). Plan members never pay it, and cash or check has no fee. Max ${MAX_CARD_FEE_PERCENT}%.`
                   : `0 = off. Plan members never pay a card fee. Max ${MAX_CARD_FEE_PERCENT}%.`}
+            </small>
+          </label>
+          <label className="ds-field">
+            Deposit to book one-time jobs (%)
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              disabled={depositMissing}
+              value={form.deposit_percent ?? 0}
+              onChange={(e) => set("deposit_percent", e.target.value)}
+            />
+            <small>
+              {depositMissing
+                ? "Needs the deposits database update (supabase/migrations/20270103140000_estimate_deposits.sql)."
+                : Number(form.deposit_percent) > 0
+                  ? `New estimates ask for ${Number(form.deposit_percent)}% by card when the customer approves a one-time option (${formatMoney(Math.round(37500 * Math.min(100, Number(form.deposit_percent)) / 100))} on a $375 job). It comes off the final invoice. You can change it on any estimate. Plans never take a deposit.`
+                  : "0 = no deposit. You can still ask for one on any estimate. Plans never take a deposit."}
             </small>
           </label>
           <label className="ds-check sales-check-cell">

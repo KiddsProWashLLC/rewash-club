@@ -5,7 +5,7 @@
 // Stripe Dashboard > Developers > Webhooks > Add endpoint
 //   URL:    https://<project>.supabase.co/functions/v1/stripe-webhook
 //   Listen: Events on Connected accounts
-//   Events: checkout.session.completed (card setups and invoice payments), invoice.paid, invoice.payment_failed,
+//   Events: checkout.session.completed (card setups, invoice payments and deposits), invoice.paid, invoice.payment_failed,
 //           invoice.voided, customer.subscription.updated,
 //           customer.subscription.deleted, account.updated, charge.refunded
 //
@@ -15,7 +15,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { adminClient, json } from "../_shared/messaging.ts";
 import { billingStatusFromStripe } from "../_shared/billing-schedule.mjs";
-import { completeInvoiceCheckout } from "../_shared/sales.ts";
+import { completeDepositCheckout, completeInvoiceCheckout } from "../_shared/sales.ts";
 import {
   type Admin,
   completeCardSetup,
@@ -153,6 +153,16 @@ async function recordRefund(admin: Admin, accountId: string, charge: any) {
     .eq("id", row.id);
   if (error) throw new Error(`refund not saved: ${error.message}`);
 
+  // A deposit not yet on an invoice: take the refund off what the job has paid.
+  if (row.job_id && !row.invoice_id) {
+    const { data: job } = await admin.from("jobs").select("id,deposit_paid").eq("id", row.job_id).maybeSingle();
+    if (job)
+      await admin
+        .from("jobs")
+        .update({ deposit_paid: Math.max(0, Math.round(Number(job.deposit_paid || 0) * 100) - newlyRefunded) / 100 })
+        .eq("id", job.id);
+  }
+
   if (row.invoice_id) {
     const { data: invoice } = await admin
       .from("invoices")
@@ -252,7 +262,9 @@ Deno.serve(async (req) => {
         result =
           object.mode === "payment" && object.metadata?.rewash_invoice_id
             ? await completeInvoiceCheckout(admin, accountId, object)
-            : await completeCardSetup(admin, accountId, object.id);
+            : object.mode === "payment" && object.metadata?.rewash_job_deposit_id
+              ? await completeDepositCheckout(admin, accountId, object)
+              : await completeCardSetup(admin, accountId, object.id);
         break;
       case "invoice.paid":
         result = await recordInvoice(admin, accountId, object, "paid");
