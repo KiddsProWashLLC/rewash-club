@@ -5,6 +5,8 @@
 //   status    -> { subscription, access, plans, active_members, ... }
 //   checkout  { plan_key, origin } -> { url }  Stripe Checkout, 21-day trial
 //   portal    { origin } -> { url }            Stripe Customer Portal (card, invoices, cancel)
+//   checkout  { ..., start_now: true }         no trial: billing starts today (unlocks texting setup)
+//   start_now                                  end the free trial early on an existing plan; charges today
 //   sync      { session_id }                   after returning from Checkout
 //   text_addon_checkout { origin }               Text marketing add-on ($29/mo) Checkout
 //   text_pack_checkout  { origin, packs }        prepaid texts (one-time Checkout)
@@ -27,7 +29,7 @@ import {
   subscriptionRow,
   syncCrmSubscription,
 } from "../_shared/crm-billing.ts";
-import { checkoutTrialEnd, crmAccess } from "../_shared/crm-access.mjs";
+import { checkoutTrialEnd, crmAccess, forStripeMode } from "../_shared/crm-access.mjs";
 import {
   ADDON_KIND,
   PACK_KIND,
@@ -56,14 +58,7 @@ const publicPlan = (p: any) => ({
   ready: Boolean(p.stripe?.[modeKey()]?.price),
 });
 
-/**
- * A subscription made in the other Stripe mode (a test plan after going live)
- * is not a real plan: show and judge the company as having no plan.
- */
-const forThisMode = (s: any) =>
-  s && s.stripe_subscription_id && Boolean(s.livemode) !== stripeLivemode()
-    ? { ...s, status: "incomplete", stripe_subscription_id: null, stripe_customer_id: null, card_brand: null, card_last4: null, monthly_amount: null, current_period_end: null, past_due_since: null }
-    : s;
+const forThisMode = (s: any) => forStripeMode(s, stripeLivemode());
 
 const publicSub = (s: any) =>
   s && {
@@ -366,7 +361,9 @@ Deno.serve(async (req) => {
       const priceId = ready.stripe[modeKey()].price;
       const customer = await crmCustomer(admin, organizationId, who.user.email);
       const origin = await returnOrigin(admin, body.origin, organizationId);
-      const trialEnd = checkoutTrialEnd(row?.trial_ends_at);
+      // start_now skips what's left of the free trial: texting number setup
+      // only opens on a paid plan, so some companies want to start paying today.
+      const trialEnd = body.start_now ? null : checkoutTrialEnd(row?.trial_ends_at);
       const meta = { organization_id: organizationId, kind: "rewash_crm", plan_key: plan.key };
       const session = await stripeClient().checkout.sessions.create({
         mode: "subscription",
@@ -385,6 +382,29 @@ Deno.serve(async (req) => {
         cancel_url: `${origin}/admin#billing`,
       } as any);
       return json({ url: session.url });
+    }
+
+    if (action === "start_now") {
+      // A company on its free trial with a plan already chosen starts paying
+      // today (Stripe charges the card now), which unlocks texting setup.
+      if (!canManage) return fail("Only the company owner or an admin can manage billing.", 403);
+      if (!stripeConfigured()) return fail("Billing isn't switched on yet. Contact ReWash Club.", 503);
+      const row = forThisMode(await subscriptionRow(admin, organizationId));
+      if (row?.exempt) return fail("Your workspace is complimentary. There's nothing to pay.");
+      if (!row?.stripe_subscription_id || row.status !== "trialing") return fail("Choose a plan first.");
+      try {
+        const updated = await stripeClient().subscriptions.update(row.stripe_subscription_id, {
+          trial_end: "now",
+          proration_behavior: "none",
+          // If the card is declined, change nothing: the trial keeps running.
+          payment_behavior: "error_if_incomplete",
+          expand: ["default_payment_method"],
+        } as any);
+        await syncCrmSubscription(admin, updated);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        return fail(`Your card couldn't be charged, so your trial keeps going. ${message}`.trim(), 402);
+      }
     }
 
     if (action === "portal") {

@@ -24,6 +24,7 @@ import {
 } from "../_shared/a2p-campaign.mjs";
 import type { TwilioCreds } from "../_shared/messaging.ts";
 import { addonAccess, addonLabel } from "../_shared/text-addon.mjs";
+import { crmAccess, forStripeMode, TEXTING_SETUP_LOCKED, textingSetupAccess } from "../_shared/crm-access.mjs";
 
 const campaignState = (status: string) => {
   const value = String(status || "").toUpperCase();
@@ -107,6 +108,20 @@ Deno.serve(async (req) => {
       json({ ok: false, error: { code: "texting_paused", message: textingPausedMessage } }, 409);
     const companyTwilio = async (create: boolean): Promise<OrgTwilio> =>
       create ? await ensureOrgTwilio(admin, organizationId) : await orgTwilio(admin, organizationId);
+    // Buying a number and filing carrier registration cost ReWash Club money
+    // right away, so a company on its free trial (or behind on payment) can't
+    // start them. Comped companies (Kidds) and paying ones can. Returns the
+    // refusal to send, or null to go ahead.
+    const setupLocked = async () => {
+      const { data, error } = await admin.from("crm_subscriptions").select("*").eq("organization_id", organizationId).maybeSingle();
+      if (error) {
+        console.error("crm_subscriptions", error.message);
+        return json({ ok: false, error: { code: TEXTING_SETUP_LOCKED, message: "We couldn't check your ReWash Club plan. Try again in a minute." } }, 503);
+      }
+      const livemode = /^(sk|rk)_live_/.test(Deno.env.get("STRIPE_SECRET_KEY") || "");
+      const gate = textingSetupAccess(crmAccess(forStripeMode(data, livemode)));
+      return gate.ok ? null : json({ ok: false, error: { code: TEXTING_SETUP_LOCKED, reason: gate.reason, message: gate.message } }, 402);
+    };
     if (action === "search_numbers") {
       const area = String(body.area_code || "");
       if (!/^\d{3}$/.test(area))
@@ -135,6 +150,8 @@ Deno.serve(async (req) => {
       });
     }
     if (action === "provision_number") {
+      const locked = await setupLocked();
+      if (locked) return locked;
       const { count } = await admin
         .from("organization_phone_numbers")
         .select("id", { count: "exact", head: true })
@@ -305,6 +322,8 @@ Deno.serve(async (req) => {
       return json({ ok: true, registration });
     }
     if (action === "start_brand_registration") {
+      const locked = await setupLocked();
+      if (locked) return locked;
       const { data: settings } = await admin
         .from("organization_messaging_settings")
         .select("*")
@@ -659,6 +678,8 @@ Deno.serve(async (req) => {
       return json({ ok: true, registration: updated });
     }
     if (action === "start_campaign_registration") {
+      const locked = await setupLocked();
+      if (locked) return locked;
       const twilio = await companyTwilio(false);
       if (twilio.paused) return paused();
       const [

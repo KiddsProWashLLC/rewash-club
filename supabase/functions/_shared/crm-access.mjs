@@ -94,3 +94,50 @@ export function checkoutTrialEnd(trialEndsAt, now = Date.now()) {
   if (end === null || end - now < 2 * DAY + 3600000) return null;
   return Math.floor(end / 1000);
 }
+
+/**
+ * A subscription made in the other Stripe mode (a test plan after going live)
+ * is not a real plan: judge the company as having no plan.
+ * @param {any} sub @param {boolean} livemode
+ */
+export function forStripeMode(sub, livemode) {
+  return sub && sub.stripe_subscription_id && Boolean(sub.livemode) !== Boolean(livemode)
+    ? { ...sub, status: "incomplete", stripe_subscription_id: null, stripe_customer_id: null, card_brand: null, card_last4: null, monthly_amount: null, current_period_end: null, past_due_since: null }
+    : sub;
+}
+
+/**
+ * Buying a texting number and filing carrier (A2P) registration cost ReWash
+ * Club real money the day they happen, so only companies that pay (or that the
+ * owner comped) can start them. A free trial, even with a card on file, can't:
+ * the company could walk away before paying anything. Already-set-up texting
+ * keeps working either way; this only guards new setup.
+ * @param {ReturnType<typeof crmAccess>} access
+ * @returns {{ ok: boolean, reason: "ok" | "trial" | "payment_failed" | "no_plan", message: string }}
+ */
+export function textingSetupAccess(access) {
+  if (!access || access.state === "exempt" || access.state === "active")
+    return { ok: true, reason: "ok", message: "" };
+  if (access.state === "trial")
+    return {
+      ok: false,
+      reason: "trial",
+      message: access.has_plan
+        ? "Your texting number can be set up once your free trial ends and your plan starts. Want it sooner? Start your plan today in Settings > Billing."
+        : "Your texting number can be set up once you're on a paid plan. Choose a plan in Settings > Billing and start it today to set up texting now.",
+    };
+  if (access.state === "grace")
+    return {
+      ok: false,
+      reason: "payment_failed",
+      message: "Texting number setup is paused while your last ReWash Club payment is unpaid. Update your card in Settings > Billing.",
+    };
+  return {
+    ok: false,
+    reason: "no_plan",
+    message: "Texting number setup is available on a paid plan. Choose a plan in Settings > Billing.",
+  };
+}
+
+/** Error code the texting setup endpoints return when textingSetupAccess says no. */
+export const TEXTING_SETUP_LOCKED = "subscription_required";

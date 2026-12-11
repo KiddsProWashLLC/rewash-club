@@ -25,3 +25,5 @@
 .crm-banner .ds-btn { flex: none; }
 .crm-locked { max-width: 860px; }
 .crm-locked .ds-page-head { margin-bottom: 16px; }
+
+.crm-start-toggle{display:flex;gap:10px;align-items:flex-start;margin:16px 0 4px;padding:12px 14px;border:1px solid var(--line, #dde6e8);border-radius:12px;line-height:1.5;cursor:pointer}.crm-start-toggle input{margin-top:4px;flex:none}.crm-start-now{margin-top:10px}
