@@ -8,3 +8,4 @@
 .addr-option.is-active, .addr-option:hover { background: var(--ds-surface-2, #f3f6f8); }
 .addr-credit { padding: 6px 12px; font-size: 11px; color: var(--ds-faint, #8a97a2); text-align: right; border-top: 1px solid var(--ds-line-soft, #eef2f5); }
 @media (max-width: 900px) { .addr-input { scroll-margin-top: calc(72px + env(safe-area-inset-top)); } }
+.addr-note { display: block; margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--ds-warn-ink, #8a5a00); font-weight: 400; }

@@ -32,3 +32,16 @@ test("suggestions keep id, main and secondary text", () => {
     [{ id: "abc", main: "1 Oak Ln", secondary: "Cary, NC" }],
   );
 });
+
+test("googleProblem names the Google Cloud fix", async () => {
+  const { googleProblem } = await import("../supabase/functions/_shared/address.mjs");
+  const disabled = googleProblem({ error: { code: 403, status: "PERMISSION_DENIED", message: "Places API (New) has not been used in project 1 before or it is disabled.", details: [{ reason: "SERVICE_DISABLED" }] } });
+  assert.match(disabled.setup, /Turn on "Places API \(New\)"/);
+  const referer = googleProblem({ error: { code: 403, message: "Requests from referer <empty> are blocked.", details: [{ reason: "API_KEY_HTTP_REFERRER_BLOCKED" }] } });
+  assert.match(referer.setup, /application restriction to None/);
+  const blocked = googleProblem({ error: { code: 403, message: "Requests to this API places.googleapis.com method google.maps.places.v1.Places.AutocompletePlaces are blocked.", details: [{ reason: "API_KEY_SERVICE_BLOCKED" }] } });
+  assert.match(blocked.setup, /API restrictions/);
+  const generic = googleProblem({ error: { code: 403, status: "PERMISSION_DENIED", message: "Permission denied on the service." } });
+  assert.match(generic.setup, /Places API \(New\)/);
+  assert.equal(googleProblem({ error: { code: 500, message: "Internal" } }).setup, "");
+});

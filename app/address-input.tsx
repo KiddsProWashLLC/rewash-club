@@ -9,8 +9,10 @@ import type { Address, Suggestion } from "../supabase/functions/_shared/address.
 
 export type { Address };
 
-// Once the lookup says it's off (no key) or fails hard, stop asking this visit.
+// Once the lookup says it's off (no key) or Google refuses the key, stop
+// asking this visit. `setupNote` says why, so the form can show it.
 let lookupsOff = false;
+let setupNote = "";
 
 const newSession = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()).slice(2);
@@ -26,7 +28,8 @@ export default function AddressInput({ value, onChange, onPick, className, ...re
   const [items, setItems] = useState<Suggestion[]>([]),
     [open, setOpen] = useState(false),
     wrap = useRef<HTMLSpanElement>(null),
-    [active, setActive] = useState(-1);
+    [active, setActive] = useState(-1),
+    [note, setNote] = useState("");
   const session = useRef(""),
     typed = useRef(false),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
@@ -50,6 +53,17 @@ export default function AddressInput({ value, onChange, onPick, className, ...re
       if (ask !== latest.current) return;
       if (data?.disabled || (error && /not found|404/i.test(String(error.message)))) {
         lookupsOff = true;
+        return setItems([]);
+      }
+      if (error) {
+        // Google refused the key (not turned on, wrong restriction...): say so
+        // once instead of failing silently, then stop asking.
+        const details = await (error as { context?: Response }).context?.json?.().catch(() => null);
+        if (details?.setup) {
+          lookupsOff = true;
+          setupNote = details.setup;
+          setNote(setupNote);
+        }
         return setItems([]);
       }
       const list: Suggestion[] = data?.suggestions || [];
@@ -94,6 +108,7 @@ export default function AddressInput({ value, onChange, onPick, className, ...re
         aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
         onChange={(e) => {
           typed.current = true;
+          if (setupNote && !note) setNote(setupNote);
           onChange(e.target.value);
         }}
         onFocus={() => items.length && setOpen(true)}
@@ -133,6 +148,11 @@ export default function AddressInput({ value, onChange, onPick, className, ...re
           ))}
           <span className="addr-credit">Suggestions by Google</span>
         </span>
+      )}
+      {note && (
+        <small className="addr-note" role="status">
+          Address suggestions are off. {note} You can still type the address.
+        </small>
       )}
     </span>
   );
