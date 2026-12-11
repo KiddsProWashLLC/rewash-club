@@ -9,6 +9,7 @@ import { publishVisitReport } from "./visit-report";
 import { describeDelivery } from "./member-alert";
 import { MoveDayDialog, openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord } from "./admin-links";
+import { TouchupFieldActions } from "./touchup-field";
 
 const EASTERN = "America/New_York";
 const TODAY_WORK_KEY = "rewash:today-work";
@@ -105,11 +106,33 @@ export default function TodayOperations({
       .lt("scheduled_start", end)
       .neq("status", "cancelled")
       .order("scheduled_start");
+    // Scheduled touch-ups run on the same route as visits.
+    const touchSelect = "*,members!inner(first_name,last_name,email,phone,organization_id),properties(address_line1,city,state,access_notes)";
+    const touchQuery = (select: string) =>
+      db
+        .from("touchup_requests")
+        .select(select)
+        .eq("members.organization_id", organizationId)
+        .gte("scheduled_start", start)
+        .lt("scheduled_start", end)
+        .not("status", "in", "(declined,cancelled)");
+    let touches = await touchQuery(`${touchSelect},photos(id,stage,caption,category)`);
+    if (touches.error) touches = await touchQuery(touchSelect);
+    const touchRows = ((touches.data || []) as any[]).map((t) => ({
+      ...t,
+      kind: "touchup",
+      title: `Touch-up: ${t.issue_type || "request"}`,
+      technician_name: t.assigned_staff_name,
+      visit_services: [],
+      photos: t.photos || [],
+    }));
     if (error) {
       showToast("Today’s jobs could not be loaded.");
-      setVisits([]);
+      setVisits(touchRows);
     } else {
-      const rows = data || [];
+      const rows = [...(data || []), ...touchRows].sort((a: any, b: any) =>
+        String(a.scheduled_start).localeCompare(String(b.scheduled_start)),
+      );
       setVisits(rows);
       const keep = preferred || selectedId;
       setSelectedId(rows.some((v) => v.id === keep) ? keep : rows[0]?.id || "");
@@ -355,11 +378,12 @@ export default function TodayOperations({
         .insert({
           member_id: selected.member_id,
           property_id: selected.property_id,
-          visit_id: selected.id,
+          visit_id: selected.kind === "touchup" ? null : selected.id,
+          touchup_id: selected.kind === "touchup" ? selected.id : null,
           storage_path: path,
           caption:
-            photoNote.trim() || `${statusLabel(photoStage)} service photo`,
-          category: "Service visit",
+            photoNote.trim() || `${statusLabel(photoStage)} ${selected.kind === "touchup" ? "touch-up" : "service"} photo`,
+          category: selected.kind === "touchup" ? "Touch-up" : "Service visit",
           stage: photoStage,
         });
       if (recordError) {
@@ -390,7 +414,7 @@ export default function TodayOperations({
         subtitle={isToday ? dateLabel(day) : "Work day"}
         actions={
           <div className="ds-day-picker">
-            {visits.some((v) => !["completed", "cancelled", "in_progress"].includes(v.status)) && (
+            {visits.some((v) => v.kind !== "touchup" && !["completed", "cancelled", "in_progress"].includes(v.status)) && (
               <button className="ds-btn ds-btn-sm" onClick={() => setMovingDay(true)}>
                 Rain day? Move this day
               </button>
@@ -477,6 +501,24 @@ export default function TodayOperations({
                 </div>
                 <StatusPill status={selected.status} />
               </div>
+              {selected.kind === "touchup" ? (
+                <TouchupFieldActions
+                  touchup={selected}
+                  showToast={showToast}
+                  onChanged={(changes) =>
+                    setVisits((current) =>
+                      current.map((v) => (v.id === selected.id ? { ...v, ...changes } : v)),
+                    )
+                  }
+                  extra={
+                    !["in_progress", "completed", "declined"].includes(selected.status) && (
+                      <button className="ds-btn" onClick={() => openReschedule({ kind: "touchup", id: selected.id })}>
+                        Reschedule
+                      </button>
+                    )
+                  }
+                />
+              ) : (
               <div className="ds-job-actions">
                 {!["on_the_way", "in_progress", "completed"].includes(selected.status) && (
                   <button className="ds-btn ds-btn-primary" disabled={working} onClick={() => setStatus("on_the_way")}>
@@ -527,6 +569,29 @@ export default function TodayOperations({
                   </button>
                 )}
               </div>
+              )}
+              {selected.kind === "touchup" && (selected.description || selected.member_note) && (
+                <div className="ds-callouts">
+                  {selected.description && (
+                    <div className="ds-callout">
+                      <Icon name="sparkle" size={16} />
+                      <div>
+                        <b>What the member reported</b>
+                        <p>{selected.description}</p>
+                      </div>
+                    </div>
+                  )}
+                  {selected.member_note && (
+                    <div className="ds-callout">
+                      <Icon name="inbox" size={16} />
+                      <div>
+                        <b>Note sent to the member</b>
+                        <p>{selected.member_note}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {(selected.properties?.access_notes || selected.preparation_instructions) && (
                 <div className="ds-callouts">
                   {selected.properties?.access_notes && (
@@ -549,6 +614,7 @@ export default function TodayOperations({
                   )}
                 </div>
               )}
+              {selected.kind !== "touchup" && (
               <div className="ds-job-section">
                 <div className="ds-job-section-head">
                   <h3>Checklist</h3>
@@ -582,6 +648,7 @@ export default function TodayOperations({
                   )}
                 </div>
               </div>
+              )}
               <div className="ds-job-section">
                 <div className="ds-job-section-head">
                   <h3>Photos</h3>
@@ -625,12 +692,21 @@ export default function TodayOperations({
                   </div>
                 )}
               </div>
+              {selected.kind === "touchup" ? (
+                <div className="ds-card-foot">
+                  <span className="ds-card-meta">Status, technician and notes for the member live in the touch-up.</span>
+                  <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Operations", touchupId: selected.id, memberId: selected.member_id, tab: "Touch-Ups" })}>
+                    Open touch-up
+                  </button>
+                </div>
+              ) : (
               <div className="ds-card-foot">
                 <span className="ds-card-meta">Notes, recommendations and the full report live in the visit.</span>
                 <button className="ds-btn ds-btn-sm" onClick={() => openRecord(navigate, { section: "Visits", visitId: selected.id, memberId: selected.member_id })}>
                   Open full visit
                 </button>
               </div>
+              )}
             </section>
           )}
         </div>
@@ -719,7 +795,7 @@ export default function TodayOperations({
       {movingDay && (
         <MoveDayDialog
           fromDay={day}
-          visits={visits}
+          visits={visits.filter((v) => v.kind !== "touchup")}
           organizationId={organizationId}
           showToast={showToast}
           close={() => setMovingDay(false)}

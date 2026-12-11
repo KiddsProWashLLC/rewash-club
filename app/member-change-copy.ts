@@ -191,6 +191,8 @@ export function touchupChangeCopy(before: TouchupSnapshot, after: TouchupSnapsho
         ? "Your touch-up is being rescheduled"
         : statusChanged && after.status === "on_the_way"
           ? "Your technician is on the way"
-          : "Your touch-up was updated";
+          : statusChanged && after.status === "in_progress"
+            ? "Work has started on your touch-up"
+            : "Your touch-up was updated";
   return { title, body: withNote(parts.join(" ")) };
 }

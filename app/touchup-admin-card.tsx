@@ -7,6 +7,7 @@ import { alertMember } from "./member-alert";
 import { touchupChangeCopy } from "./member-change-copy";
 import { careInputToIso, toCareInputValue } from "./local-date-time-input";
 import { openReschedule } from "./reschedule";
+import { touchupStatusError } from "./touchup-field";
 
 export const TOUCH_STATUSES = [
   "received",
@@ -114,7 +115,7 @@ export default function TouchupAdminCard({
           ? "This member already has an included touch-up this month."
           : /scheduled_(start|end)/.test(error.message)
             ? MISSING_COLUMNS
-            : `Touch-up could not be updated: ${error.message}`,
+            : touchupStatusError(error, form.status),
       );
     }
     const change = touchupChangeCopy(touchup, { ...touchup, ...changes });

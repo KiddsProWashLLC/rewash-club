@@ -159,3 +159,23 @@ test("staff can book a touch-up from a member's account and the member is told",
     "Touch-up: Spider webs. Date: Mon, Mar 8, 2027, 9:00 AM ET. Arrival window: 9:00 AM to 11:00 AM. Your technician: Sam. Note from your team: Gate code 1234 on file.",
   );
 });
+
+test("touch-ups run like jobs on Today and the Schedule", async () => {
+  const field = await source("app/touchup-field.tsx");
+  for (const step of ["On my way", "Start work", "Complete touch-up", "Finish touch-up", "Directions", "Undo last status"])
+    assert.ok(field.includes(step), `touch-up actions include ${step}`);
+  assert.match(field, /alertMember\(\{\s*event: "touchup_updates"/);
+  assert.match(field, /error\.code === "23514"/);
+  const today = await source("app/today-operations.tsx");
+  assert.match(today, /from\("touchup_requests"\)/);
+  assert.ok(today.includes("<TouchupFieldActions"));
+  assert.match(today, /touchup_id: selected\.kind === "touchup"/);
+  const schedule = await source("app/schedule-admin.tsx");
+  assert.ok(schedule.includes("<TouchupFieldActions"));
+  const sql = await source("supabase/migrations/20261227100000_touchup_field_statuses.sql");
+  assert.match(sql, /'on_the_way', 'in_progress'/);
+  const t = { issue_type: "Green algae", status: "scheduled", scheduled_start: "2027-03-08T14:00:00Z" };
+  assert.equal(touchupChangeCopy(t, { ...t, status: "on_the_way" }).title, "Your technician is on the way");
+  assert.equal(touchupChangeCopy(t, { ...t, status: "in_progress" }).title, "Work has started on your touch-up");
+  assert.equal(touchupChangeCopy(t, { ...t, status: "completed" }).title, "Your touch-up is complete");
+});
