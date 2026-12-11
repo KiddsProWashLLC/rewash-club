@@ -36,7 +36,7 @@ const money = (n: number) =>
   );
 const monthly = (a: any) =>
   Number(a.recurring_amount || 0) *
-  ({ monthly: 1, quarterly: 1 / 3, annual: 1 / 12 }[
+  ({ monthly: 1, quarterly: 1 / 3, semiannual: 1 / 6, annual: 1 / 12 }[
     a.billing_frequency as "monthly"
   ] || 1);
 const annual = (a: any) =>
@@ -489,6 +489,7 @@ export default function AgreementsAdmin({
                   >
                     <option value="monthly">Monthly</option>
                     <option value="quarterly">Quarterly</option>
+                    <option value="semiannual">Twice a year</option>
                     <option value="annual">Annual</option>
                   </select>
                 </label>

@@ -14,7 +14,7 @@ import { HouseMeasureCard, MeasurementsContext } from "./property-measure";
 import type { Measurement } from "./measure-math";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { CARE_TERMS, DEFAULT_BENEFITS } from "./agreement-content";
-import { howOften, planPrice, planSnapshot, serviceVisits, clampVisits, type ServicePlan } from "./service-plans";
+import { howOften, planCharges, planPrice, planSnapshot, serviceVisits, clampVisits, type ServicePlan } from "./service-plans";
 import {
   estimateProblem,
   estimateShownStatus,
@@ -393,15 +393,24 @@ function EstimateEditor({
   };
   /** Price, billing and services of a saved plan for this home. */
   const savedPlanFields = (plan: ServicePlan) => {
-    const price = planPrice(plan, squareFeet);
-    const setup = Number(plan.setup_amount || 0);
+    const c = planCharges(plan, squareFeet, settings.plan_prepay_months ?? 3);
+    const n = clampVisits(plan.visits_per_year);
+    // Discount plans carry their own one-time prices, so the customer sees
+    // what the services cost booked one time and what they save.
+    const items =
+      plan.pricing === "discount"
+        ? (plan.services || [])
+            .filter((x) => String(x.name || "").trim())
+            .map((x) => ({ ...newItem(undefined, true), name: x.name.trim(), unit_price: Number(x.price) || 0, times_per_year: serviceVisits(x, n).length }))
+        : planItems(savedPlanServices(plan));
     return {
-      items: planItems(savedPlanServices(plan)),
+      items,
       billing_frequency: plan.billing_frequency || "monthly",
-      price_override: price ?? "",
-      setup_amount: setup > 0 ? setup : "",
-      // A sign-up fee replaces the months-up-front first payment.
-      prepay_months: setup > 0 || plan.billing_frequency !== "monthly" ? 0 : (settings.plan_prepay_months ?? 3),
+      price_override: c.recurring ?? "",
+      plan_discount_percent: plan.pricing === "discount" ? c.discountPercent : settings.plan_discount_percent,
+      // CARE-style monthly: months up front. Otherwise one charge when they sign.
+      prepay_months: c.prepayMonths,
+      setup_amount: c.prepayMonths ? "" : c.setup || "",
       square_feet: squareFeet,
       value_year: "",
       service_plan: planSnapshot(plan as any),
@@ -418,7 +427,6 @@ function EstimateEditor({
           name: plan.name,
           description: plan.description || howOften(plan),
           recommended: true,
-          plan_discount_percent: settings.plan_discount_percent,
           ...fields,
         },
       ],
@@ -880,6 +888,7 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
               <select value={option.billing_frequency || "monthly"} onChange={(e) => change({ billing_frequency: e.target.value })}>
                 <option value="monthly">Monthly</option>
                 <option value="quarterly">Quarterly</option>
+                <option value="semiannual">Twice a year</option>
                 <option value="annual">Once a year</option>
               </select>
             </label>
@@ -900,8 +909,9 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
             </label>
             {!(Number(option.prepay_months) > 0 && (option.billing_frequency || "monthly") === "monthly") && (
               <label className="ds-field">
-                Sign-up fee ($)
+                {fromSaved ? "First payment ($)" : "Sign-up fee ($)"}
                 <input type="number" min="0" step="0.01" value={option.setup_amount ?? ""} placeholder="None" onChange={(e) => change({ setup_amount: e.target.value })} />
+                {fromSaved && <small>Pays the first visit. Regular billing starts the next period.</small>}
               </label>
             )}
           </div>

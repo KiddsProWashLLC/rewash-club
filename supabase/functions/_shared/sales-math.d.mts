@@ -1,5 +1,5 @@
 export type Unit = "flat" | "each" | "sqft" | "linear_ft" | "hour";
-export type Frequency = "monthly" | "quarterly" | "annual";
+export type Frequency = "monthly" | "quarterly" | "semiannual" | "annual";
 export type EstimateItem = {
   id: string;
   catalog_id?: string | null;

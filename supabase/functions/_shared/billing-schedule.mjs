@@ -4,6 +4,7 @@
 export const CADENCES = {
   monthly: { interval: "month", interval_count: 1, months: 1, label: "month" },
   quarterly: { interval: "month", interval_count: 3, months: 3, label: "quarter" },
+  semiannual: { interval: "month", interval_count: 6, months: 6, label: "6 months" },
   annual: { interval: "year", interval_count: 1, months: 12, label: "year" },
 };
 

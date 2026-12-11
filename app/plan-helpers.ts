@@ -36,6 +36,7 @@ export type BillingSummary = {
 const CADENCE: Record<string, { label: string; period: string; perYear: number }> = {
   monthly: { label: "Monthly", period: "month", perYear: 12 },
   quarterly: { label: "Quarterly", period: "quarter", perYear: 4 },
+  semiannual: { label: "Twice a year", period: "6 months", perYear: 2 },
   annual: { label: "Annual", period: "year", perYear: 1 },
 };
 

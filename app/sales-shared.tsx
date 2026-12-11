@@ -43,7 +43,7 @@ export const addDays = (key: string, days: number) => {
 
 export type SalesSettings = {
   plan_discount_percent: number;
-  plan_billing_frequency: "monthly" | "quarterly" | "annual";
+  plan_billing_frequency: "monthly" | "quarterly" | "semiannual" | "annual";
   tax_rate: number;
   estimate_valid_days: number;
   invoice_due_days: number;

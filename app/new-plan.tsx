@@ -10,11 +10,12 @@ import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { agreementLink, emailAgreement } from "./agreement-actions";
 import { billingSummary, cycleMonths, newPlanProblem, type NewPlanInput } from "./plan-helpers";
-import { agreementFromPlan, howOften, planPrice, type ServicePlan } from "./service-plans";
+import { agreementFromPlan, howOften, planCharges, type ServicePlan } from "./service-plans";
+import { useSalesSettings } from "./sales-shared";
 
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n || 0);
-const PER_YEAR: Record<string, number> = { monthly: 12, quarterly: 4, annual: 1 };
+const PER_YEAR: Record<string, number> = { monthly: 12, quarterly: 4, semiannual: 2, annual: 1 };
 
 type Props = {
   organizationId: string;
@@ -68,6 +69,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
   });
   // The company's other plans (Plans screen). "" = the default plan.
   const [plans, setPlans] = useState<ServicePlan[]>([]);
+  const { settings: salesSettings } = useSalesSettings(organizationId);
   useEffect(() => {
     let alive = true;
     void db
@@ -115,13 +117,14 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
   const pickPlan = (id: string) => {
     const next = plans.find((p) => p.id === id);
     if (!next) return set({ plan_id: "", title: `${programName} Plan` });
-    const price = planPrice(next, chosen?.properties?.[0]?.square_feet);
+    // CARE-style: months up front pay the first visit. Discount: the first cleaning.
+    const c = planCharges(next, chosen?.properties?.[0]?.square_feet, salesSettings.plan_prepay_months ?? 3);
     set({
       plan_id: id,
       title: next.name,
       billing_frequency: next.billing_frequency,
-      recurring_amount: price == null ? "" : String(price),
-      setup_amount: Number(next.setup_amount || 0) ? String(next.setup_amount) : "",
+      recurring_amount: c.recurring == null ? "" : String(c.recurring),
+      setup_amount: c.setup ? String(c.setup) : "",
     });
   };
   const filtered = members
@@ -357,6 +360,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
                 <select value={form.billing_frequency} onChange={(e) => set({ billing_frequency: e.target.value })}>
                   <option value="monthly">Monthly</option>
                   <option value="quarterly">Quarterly</option>
+                  <option value="semiannual">Twice a year</option>
                   <option value="annual">Annual</option>
                 </select>
               </label>
@@ -366,7 +370,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
               </label>
               <label className="ds-field">
                 <span>
-                  Setup charge ($) <small>(optional)</small>
+                  {plan ? "First payment ($)" : "Setup charge ($)"} <small>{plan ? "(pays the first visit)" : "(optional)"}</small>
                 </span>
                 <input type="number" min="0" step=".01" value={form.setup_amount} onChange={(e) => set({ setup_amount: e.target.value })} />
               </label>
@@ -379,7 +383,7 @@ export default function NewPlan({ initialMemberId, organizationId, programName, 
             </div>
             <p className="ds-note np-summary">
               {money(billing.recurring)} {billing.cadence.toLowerCase()}
-              {billing.setup ? ` plus ${money(billing.setup)} setup` : ""} · {money(billing.annual)} a year. {plan ? `Services come from the ${plan.name} plan; benefits and terms come from your template.` : "Services, benefits and terms come from your template."}
+              {billing.setup ? (plan ? ` · first payment ${money(billing.setup)} when they sign, then billing starts next ${billing.periodLabel}` : ` plus ${money(billing.setup)} setup`) : ""} · {money(billing.annual)} a year. {plan ? `Services come from the ${plan.name} plan; benefits and terms come from your template.` : "Services, benefits and terms come from your template."}
             </p>
           </section>
 

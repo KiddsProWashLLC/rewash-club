@@ -13,19 +13,25 @@ import {
   clampVisits,
   defaultSeasons,
   howOften,
+  planCharges,
   planProblem,
   planRow,
   serviceVisits,
   type ServicePlan,
 } from "./service-plans";
 import { DEFAULT_SIZE_TIERS, cleanTiers, tierLabel } from "../supabase/functions/_shared/sales-math.mjs";
+import { useCatalog, useSalesSettings } from "./sales-shared";
 
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: n % 1 ? 2 : 0 }).format(n || 0);
-const PERIOD: Record<string, string> = { monthly: "month", quarterly: "quarter", annual: "year" };
+const PERIOD: Record<string, string> = { monthly: "month", quarterly: "quarter", semiannual: "6 months", annual: "year" };
 
 export function priceText(plan: ServicePlan): string {
   const per = PERIOD[plan.billing_frequency] || "month";
+  if (plan.pricing === "discount") {
+    const c = planCharges(plan);
+    return c.recurring == null ? "Discount plan" : `${money(c.recurring)}/${per} · ${c.discountPercent}% off one-time`;
+  }
   if (plan.pricing === "size") {
     const prices = cleanTiers(plan.size_tiers).map((t: any) => t.monthly).filter((n: any) => n != null) as number[];
     if (!prices.length) return "Price by home size";
@@ -54,6 +60,8 @@ export default function PlansAdmin({
     [counts, setCounts] = useState<Record<string, number>>({}),
     [sizeChart, setSizeChart] = useState<any[]>(DEFAULT_SIZE_TIERS),
     [editing, setEditing] = useState<ServicePlan | null>(null);
+  const catalog = useCatalog(organizationId);
+  const { settings: salesSettings } = useSalesSettings(organizationId);
 
   const load = async () => {
     const [p, t, ag, sales] = await Promise.all([
@@ -184,6 +192,8 @@ export default function PlansAdmin({
         <PlanEditor
           initial={editing}
           sizeChart={sizeChart}
+          catalog={catalog}
+          prepayMonths={salesSettings.plan_prepay_months ?? 3}
           suggestions={defaultServices}
           onClose={() => setEditing(null)}
           onSave={save}
@@ -196,12 +206,16 @@ export default function PlansAdmin({
 function PlanEditor({
   initial,
   sizeChart,
+  catalog,
+  prepayMonths,
   suggestions,
   onClose,
   onSave,
 }: {
   initial: ServicePlan;
   sizeChart: any[];
+  catalog: any[];
+  prepayMonths: number;
   suggestions: string[];
   onClose: () => void;
   onSave: (plan: ServicePlan) => Promise<string | null>;
@@ -221,7 +235,16 @@ function PlanEditor({
     setProblem("");
     setPlan((p) => ({ ...p, ...changes }));
   };
-  const setService = (i: number, changes: Partial<{ name: string; visits: number[] }>) =>
+  /** One-time price of a service from the price book, or blank. */
+  const bookPrice = (name: string) => {
+    const hit = catalog.find((c: any) => String(c.name || "").trim().toLowerCase() === name.trim().toLowerCase());
+    return hit && Number(hit.base_price_cents) > 0 ? Number(hit.base_price_cents) / 100 : "";
+  };
+  const withBookPrices = (services: ServicePlan["services"]) =>
+    services.map((x) => (x.price === undefined || x.price === null || x.price === "" ? { ...x, price: bookPrice(x.name) } : x));
+  const charges = planCharges(plan, null, prepayMonths);
+  const per = PERIOD[plan.billing_frequency] || "month";
+  const setService = (i: number, changes: Partial<{ name: string; visits: number[]; price: number | string | null }>) =>
     set({ services: plan.services.map((s, j) => (j === i ? { ...s, ...changes } : s)) });
   const toggleVisit = (i: number, v: number) => {
     const current = serviceVisits(plan.services[i], n);
@@ -332,7 +355,28 @@ function PlanEditor({
           <div className="plan-services">
             {plan.services.map((s, i) => (
               <div className="plan-service" key={i}>
-                <input aria-label={`Service ${i + 1}`} value={s.name} placeholder="House soft wash" onChange={(e) => setService(i, { name: e.target.value })} />
+                <input
+                  aria-label={`Service ${i + 1}`}
+                  value={s.name}
+                  placeholder="House soft wash"
+                  onChange={(e) => setService(i, { name: e.target.value })}
+                  onBlur={() => plan.pricing === "discount" && (s.price === undefined || s.price === "" || s.price === null) && setService(i, { price: bookPrice(s.name) })}
+                />
+                {plan.pricing === "discount" && (
+                  <label className="plan-service-price">
+                    <span>$</span>
+                    <input
+                      aria-label={`One-time price for ${s.name || `service ${i + 1}`}`}
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step=".01"
+                      placeholder="One-time"
+                      value={s.price ?? ""}
+                      onChange={(e) => setService(i, { price: e.target.value })}
+                    />
+                  </label>
+                )}
                 {n > 1 && (
                   <div className="plan-service-visits" role="group" aria-label={`Visits for ${s.name || `service ${i + 1}`}`}>
                     {Array.from({ length: n }, (_, k) => k + 1).map((v) => (
@@ -362,7 +406,7 @@ function PlanEditor({
                   type="button"
                   className="ds-chip plan-idea"
                   key={idea}
-                  onClick={() => set({ services: [...plan.services.filter((x) => x.name.trim()), { name: idea, visits: [] }] })}
+                  onClick={() => set({ services: [...plan.services.filter((x) => x.name.trim()), { name: idea, visits: [], price: plan.pricing === "discount" ? bookPrice(idea) : undefined }] })}
                 >
                   + {idea}
                 </button>
@@ -380,6 +424,7 @@ function PlanEditor({
                   const pricing = e.target.value as ServicePlan["pricing"];
                   set({
                     pricing,
+                    services: pricing === "discount" ? withBookPrices(plan.services) : plan.services,
                     size_tiers:
                       pricing === "size" && !plan.size_tiers.length
                         ? cleanTiers(sizeChart).map((t: any) => ({ min: t.min, max: t.max, monthly: null }))
@@ -387,8 +432,9 @@ function PlanEditor({
                   });
                 }}
               >
-                <option value="flat">Same price for every home</option>
-                <option value="size">Price by home size</option>
+                <option value="flat">Set price, same for every home</option>
+                <option value="size">Set price by home size</option>
+                <option value="discount">Discount off one-time prices</option>
               </select>
             </label>
             <label className="ds-field">
@@ -396,6 +442,7 @@ function PlanEditor({
               <select value={plan.billing_frequency} onChange={(e) => set({ billing_frequency: e.target.value as ServicePlan["billing_frequency"] })}>
                 <option value="monthly">Monthly</option>
                 <option value="quarterly">Quarterly</option>
+                <option value="semiannual">Twice a year</option>
                 <option value="annual">Yearly</option>
               </select>
             </label>
@@ -405,11 +452,48 @@ function PlanEditor({
                 <input type="number" inputMode="decimal" min="0" step=".01" value={plan.recurring_amount ?? ""} onChange={(e) => set({ recurring_amount: e.target.value })} />
               </label>
             )}
-            <label className="ds-field">
-              Setup charge <small>Optional, charged once</small>
-              <input type="number" inputMode="decimal" min="0" step=".01" value={plan.setup_amount ?? ""} onChange={(e) => set({ setup_amount: e.target.value })} />
-            </label>
+            {plan.pricing === "discount" && (
+              <>
+                <label className="ds-field">
+                  Plan discount (%)
+                  <input type="number" inputMode="decimal" min="0" max="90" step="1" value={plan.discount_percent ?? ""} onChange={(e) => set({ discount_percent: e.target.value })} />
+                </label>
+                <label className="ds-field">
+                  First charge ($) <small>The first cleaning, charged when they sign</small>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step=".01"
+                    placeholder={charges.setup ? charges.setup.toFixed(2) : ""}
+                    value={plan.first_charge ?? ""}
+                    onChange={(e) => set({ first_charge: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
           </div>
+          {plan.pricing === "discount" ? (
+            <p className="ds-note plan-charges">
+              {charges.valueYear > 0 ? (
+                <>
+                  Booked one time: <b>{money(charges.valueYear)}</b> a year. On the plan ({charges.discountPercent}% off):{" "}
+                  <b>{money(charges.valueYear * (1 - charges.discountPercent / 100))}</b> a year. The customer pays <b>{money(charges.setup)}</b> for the first
+                  cleaning when they sign, then <b>{money(charges.recurring || 0)}</b> every {per} starting next {per}.
+                </>
+              ) : (
+                "Enter each service's one-time price. The plan takes your discount off the year and splits it into payments."
+              )}
+            </p>
+          ) : (
+            <p className="ds-note plan-charges">
+              First payment, like your main plan:{" "}
+              {plan.billing_frequency === "monthly"
+                ? `${prepayMonths} months of the price when they sign`
+                : `one ${per} of the price when they sign`}
+              . It pays for the first visit, and regular billing starts the next {per}.
+            </p>
+          )}
           {plan.pricing === "size" && (
             <div className="plan-tiers">
               <small className="ds-help">Price per {PERIOD[plan.billing_frequency]} for each home size. Leave a price blank to quote that size yourself.</small>

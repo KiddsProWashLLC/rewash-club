@@ -108,7 +108,7 @@ export function estimateEmail(org: any, estimate: any, member: any, url: string)
 <div style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:${color};margin-bottom:6px">Our recommendation</div>
 <div style="font-size:19px;font-weight:800;color:#123e49;margin-bottom:8px">${escape(plan.name)}</div>
 <div style="font-size:34px;font-weight:800;color:#123e49;line-height:1">${money(t.periodCents)}<span style="font-size:15px;font-weight:600;color:#60777d">/${escape(FREQUENCIES[t.frequency as "monthly"].label)}</span></div>
-${t.prepayMonths ? `<div style="font-size:13px;color:#72868c;margin-top:6px">First payment ${money(t.firstPaymentCents)} (${t.prepayMonths} months), then monthly</div>` : ""}
+${t.prepayMonths ? `<div style="font-size:13px;color:#72868c;margin-top:6px">First payment ${money(t.firstPaymentCents)} (${t.prepayMonths} months), then monthly</div>` : plan.service_plan && t.setup ? `<div style="font-size:13px;color:#72868c;margin-top:6px">First payment ${money(t.setup)} for your first visit, then every ${escape(FREQUENCIES[t.frequency as "monthly"].label)}</div>` : ""}
 ${savings ? `<div style="margin-top:14px;padding:11px 13px;border-radius:10px;background:#e7f6ee;color:#1d7a4c;font-size:15px;font-weight:700">You save ${money(savings)} a year vs booking it all one time</div>` : ""}
 <div style="font-size:13px;color:#60777d;margin-top:14px;line-height:1.7">${t.lines
         .slice(0, 12)
@@ -312,7 +312,7 @@ export async function approveEstimate(
       ...(option.service_plan
         ? agreementPlanColumns(option.service_plan, new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }))
         : {}),
-      internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment is ${t.prepayMonths} months of the plan price; monthly billing starts the next month.` : ""}`,
+      internal_notes: `From estimate #${estimate.number}${option.square_feet ? ` (${Number(option.square_feet).toLocaleString("en-US")} sq ft home)` : ""}. One-time value ${formatMoney(t.oneTimeYear)}/yr; customer saves ${formatMoney(t.savingsYear)}/yr.${t.prepayMonths ? ` First payment is ${t.prepayMonths} months of the plan price; monthly billing starts the next month.` : option.service_plan && t.setup ? ` First payment ${formatMoney(t.setup)} pays the first visit; billing starts the next period.` : ""}`,
     };
     const insertAgreement = (r: Record<string, unknown>) =>
       admin.from("service_agreements").insert(r).select("id,title").single();
@@ -354,7 +354,7 @@ export async function approveEstimate(
     await notify(
       admin, org.id, "estimate_approved",
       `${personName(member)} chose the service plan on estimate #${estimate.number}`,
-      `${option.name}: ${formatMoney(t.periodCents)} per ${t.frequency === "monthly" ? "month" : t.frequency === "quarterly" ? "quarter" : "year"}. They were sent on to sign the agreement and add a card.`,
+      `${option.name}: ${formatMoney(t.periodCents)} per ${t.frequency === "monthly" ? "month" : t.frequency === "quarterly" ? "quarter" : t.frequency === "semiannual" ? "6 months" : "year"}. They were sent on to sign the agreement and add a card.`,
       "Agreements", member.id, `estimate_approved:${estimate.id}`,
     );
     return { kind: "plan", agreement_id: agreement.id, agreement_url: `${appOrigin(org, o.origin)}/agreement?token=${encodeURIComponent(token)}` };
