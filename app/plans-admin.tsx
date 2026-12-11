@@ -3,6 +3,7 @@
 // Plans: the company's default plan (Settings > Service templates) and any
 // other plans it sells, like "House wash, twice a year".
 import "./plans-admin.css";
+import DrawerBack from "./drawer-back";
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
@@ -256,7 +257,7 @@ function PlanEditor({
       <button className="ds-modal-backdrop" aria-label="Close plan" onClick={() => !busy && onClose()} />
       <aside className="ds-drawer plan-editor" role="dialog" aria-modal="true" aria-labelledby="plan-editor-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close plan" onClick={onClose} disabled={busy}>
-          <Icon name="close" size={18} />
+          <DrawerBack close={() => !busy && onClose()} />
         </button>
         <form onSubmit={submit} className="ds-drawer-body plan-editor-body">
           <div className="ds-drawer-head">

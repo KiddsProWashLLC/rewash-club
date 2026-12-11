@@ -1,5 +1,6 @@
 "use client";
 import MemberAgreements from "./member-agreements";
+import DrawerBack from "./drawer-back";
 import { FALLBACK_BRAND, initials, type TenantBrand } from "./tenant-brand";
 import { memberRewards as mergeMemberRewards } from "./reward-defaults";
 import MemberPhotos from "./member-photos";
@@ -8,6 +9,7 @@ import ServiceMovementHistory from "./service-movement-history";
 import { formatCareDateTime } from "./local-date-time-input";
 import { useEffect, useMemo, useState } from "react";
 import "./theme/design-system.css";
+import "./theme/touch.css";
 import "./theme/portal.css";
 import { Icon, type IconName } from "./theme/icons";
 import { Stat, StatusPill } from "./theme/ui";
@@ -1313,7 +1315,7 @@ function Notices({ items, close, reload }: any) {
     <div className="ds-drawer-layer">
       <button className="ds-modal-backdrop" aria-label="Close notifications" onClick={close} />
       <aside className="ds-drawer" role="dialog" aria-modal="true" aria-labelledby="notifications-title">
-        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close notifications" onClick={close}><Icon name="close" size={18} /></button>
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close notifications" onClick={close}><DrawerBack close={close} /></button>
         <div className="ds-drawer-body">
           <div className="ds-drawer-head"><h2 id="notifications-title">Notifications</h2></div>
           {items.length ? (
@@ -1393,7 +1395,7 @@ function Messages({ member, session, items, close, reload, show }: any) {
     <div className="ds-drawer-layer">
       <button className="ds-modal-backdrop" aria-label="Close messages" onClick={close} />
       <aside className="ds-drawer mp-chat-drawer" role="dialog" aria-modal="true" aria-labelledby="concierge-title">
-        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close messages" onClick={close}><Icon name="close" size={18} /></button>
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close messages" onClick={close}><DrawerBack close={close} /></button>
         <div className="ds-drawer-head mp-chat-head"><h2 id="concierge-title">Message your team</h2><p>Replies show up here and under Messages.</p></div>
         <div className="ds-thread">
           {items.length ? (
