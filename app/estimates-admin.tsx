@@ -13,6 +13,7 @@ import { HouseMeasureCard, MeasurementsContext } from "./property-measure";
 import type { Measurement } from "./measure-math";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { CARE_TERMS, DEFAULT_BENEFITS } from "./agreement-content";
+import { howOften, planPrice, planSnapshot, serviceVisits, clampVisits, type ServicePlan } from "./service-plans";
 import {
   estimateProblem,
   estimateShownStatus,
@@ -285,6 +286,7 @@ function EstimateEditor({
     [sending, setSending] = useState(false),
     [approveFor, setApproveFor] = useState<string>(""),
     [template, setTemplate] = useState<any>(null),
+    [savedPlans, setSavedPlans] = useState<ServicePlan[]>([]),
     [homeSize, setHomeSize] = useState<string>(restored?.homeSize ?? "");
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const draft = useFormDraft(locked ? null : draftKey("estimate", organizationId), { form, homeSize }, initial);
@@ -309,6 +311,16 @@ function EstimateEditor({
       .eq("organization_id", organizationId)
       .maybeSingle()
       .then(({ data }) => setTemplate(data || {}));
+  }, [organizationId]);
+  // The company's other plans (Plans screen). Before that update is run the
+  // table is missing and only the standard plan is offered.
+  useEffect(() => {
+    db.from("service_plans")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .eq("active", true)
+      .order("sort_order")
+      .then(({ data }) => setSavedPlans((data as ServicePlan[]) || []));
   }, [organizationId]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && !sending && close();
@@ -352,8 +364,8 @@ function EstimateEditor({
     return DEFAULT_PLAN_SERVICES;
   };
   /** Plan services priced from the price book (to show the one-time value) or from this estimate's one-time options. */
-  const planItems = () =>
-    includedServices().map((svc) => {
+  const planItems = (services = includedServices()) =>
+    services.map((svc) => {
       const key = svc.name.trim().toLowerCase();
       const fromOptions = oneTimeOptions.flatMap((o: EstimateOption) => o.items || []).find((i: any) => i.name?.trim().toLowerCase() === key);
       if (fromOptions) return { ...fromOptions, id: uid(), optional: false, times_per_year: svc.times_per_year };
@@ -371,6 +383,48 @@ function EstimateEditor({
     square_feet: squareFeet,
     value_year: tier?.value ?? "",
   });
+  /** A saved plan's services, with how many times a year each is done. */
+  const savedPlanServices = (plan: ServicePlan) => {
+    const n = clampVisits(plan.visits_per_year);
+    return (plan.services || [])
+      .filter((s) => String(s.name || "").trim())
+      .map((s) => ({ name: s.name.trim(), times_per_year: serviceVisits(s, n).length }));
+  };
+  /** Price, billing and services of a saved plan for this home. */
+  const savedPlanFields = (plan: ServicePlan) => {
+    const price = planPrice(plan, squareFeet);
+    const setup = Number(plan.setup_amount || 0);
+    return {
+      items: planItems(savedPlanServices(plan)),
+      billing_frequency: plan.billing_frequency || "monthly",
+      price_override: price ?? "",
+      setup_amount: setup > 0 ? setup : "",
+      // A sign-up fee replaces the months-up-front first payment.
+      prepay_months: setup > 0 || plan.billing_frequency !== "monthly" ? 0 : (settings.plan_prepay_months ?? 3),
+      square_feet: squareFeet,
+      value_year: "",
+      service_plan: planSnapshot(plan as any),
+    };
+  };
+  const addSavedPlan = (plan: ServicePlan) => {
+    const fields = savedPlanFields(plan);
+    set({
+      options: [
+        ...form.options.map((o: EstimateOption) => ({ ...o, recommended: false })),
+        {
+          id: uid(),
+          kind: "plan",
+          name: plan.name,
+          description: plan.description || howOften(plan),
+          recommended: true,
+          plan_discount_percent: settings.plan_discount_percent,
+          ...fields,
+        },
+      ],
+    });
+    if (fields.price_override === "")
+      showToast(plan.pricing === "size" ? (squareFeet ? "This plan has no price for a home this size. Enter the plan price." : "Add the home size to price this plan.") : "Enter the plan price.");
+  };
   const addPlan = () => {
     const sized = Boolean(tier?.monthly);
     set({
@@ -571,8 +625,15 @@ function EstimateEditor({
                     oneTimeOptions={oneTimeOptions}
                     tier={tier}
                     squareFeet={squareFeet}
-                    applySize={() => setOption(o.id, { ...sizePricing(), items: planItems() })}
-                    refreshServices={() => setOption(o.id, { items: planItems() })}
+                    savedPlan={o.service_plan ? savedPlans.find((x) => x.id === o.service_plan?.id) || null : undefined}
+                    applySize={() => {
+                      const saved = o.service_plan && savedPlans.find((x) => x.id === o.service_plan?.id);
+                      setOption(o.id, saved ? savedPlanFields(saved) : { ...sizePricing(), items: planItems() });
+                    }}
+                    refreshServices={() => {
+                      const saved = o.service_plan && savedPlans.find((x) => x.id === o.service_plan?.id);
+                      setOption(o.id, saved ? { items: planItems(savedPlanServices(saved)), service_plan: planSnapshot(saved as any) } : { items: planItems() });
+                    }}
                     change={(changes: Partial<EstimateOption>) => setOption(o.id, changes)}
                     move={(by: number) => move(index, by)}
                     remove={() => set({ options: form.options.filter((x: EstimateOption) => x.id !== o.id) })}
@@ -594,10 +655,36 @@ function EstimateEditor({
                   <Icon name="plus" size={16} />
                   One-time option
                 </button>
-                <button className="ds-btn" onClick={addPlan}>
-                  <Icon name="sparkle" size={16} />
-                  Service plan option
-                </button>
+                {savedPlans.length ? (
+                  <select
+                    className="ds-btn sales-plan-pick"
+                    aria-label="Add a service plan option"
+                    value=""
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      if (id === "standard") addPlan();
+                      else {
+                        const plan = savedPlans.find((x) => x.id === id);
+                        if (plan) addSavedPlan(plan);
+                      }
+                    }}
+                  >
+                    <option value="" disabled>
+                      + Service plan option…
+                    </option>
+                    <option value="standard">{programName} (standard plan)</option>
+                    {savedPlans.map((plan) => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <button className="ds-btn" onClick={addPlan}>
+                    <Icon name="sparkle" size={16} />
+                    Service plan option
+                  </button>
+                )}
               </div>
 
               <div className="ds-form-grid" style={{ marginTop: 18 }}>
@@ -681,8 +768,10 @@ function EstimateEditor({
   );
 }
 
-function OptionEditor({ option, index, count, taxRate, catalog, settings, change, move, remove, copy, tier, squareFeet, applySize, refreshServices }: any) {
+function OptionEditor({ option, index, count, taxRate, catalog, settings, change, move, remove, copy, tier, squareFeet, applySize, refreshServices, savedPlan }: any) {
   const plan = option.kind === "plan";
+  const fromSaved = plan && Boolean(option.service_plan);
+  const savedPrice = savedPlan ? planPrice(savedPlan, squareFeet) : null;
   const one = !plan ? oneTimeTotals(option, taxRate, option.items.filter((i: any) => i.optional).map((i: any) => i.id)) : null;
   const base = !plan ? oneTimeTotals(option, taxRate) : null;
   const p = plan ? planTotals(option, settings) : null;
@@ -718,7 +807,29 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
           <input value={option.description || ""} onChange={(e) => change({ description: e.target.value })} />
         </label>
       </div>
-      {plan && (
+      {fromSaved && (
+        <div className="sales-size-note">
+          <span>
+            {savedPlan
+              ? `${howOften(savedPlan)}. ${
+                  savedPlan.pricing === "size"
+                    ? squareFeet
+                      ? savedPrice != null
+                        ? `${Number(squareFeet).toLocaleString("en-US")} sq ft home: ${formatMoney(Math.round(savedPrice * 100))}/month from this plan's sizes.`
+                        : "No size price in this plan covers this home. Set the plan price below."
+                      : "Add the home size above to price this plan."
+                    : "Price comes from the plan."
+                }`
+              : "This plan was turned off or deleted on the Plans screen. The estimate keeps what it had."}
+          </span>
+          {savedPlan && savedPrice != null && Number(option.price_override) !== savedPrice ? (
+            <button type="button" className="ds-btn ds-btn-sm" onClick={applySize}>
+              Use plan price
+            </button>
+          ) : null}
+        </div>
+      )}
+      {plan && !fromSaved && (
         <div className="sales-size-note">
           <span>
             {squareFeet
@@ -738,13 +849,24 @@ function OptionEditor({ option, index, count, taxRate, catalog, settings, change
       )}
       {plan ? (
         <div className="sales-plan-services">
-          <span>
-            <b>Includes your standard plan ({option.items.length} services).</b> The customer sees the services and how often. You set them once in Settings &gt;
-            Price book &gt; What the plan includes.
-          </span>
-          <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={refreshServices}>
-            Refresh from Settings
-          </button>
+          {fromSaved ? (
+            <span>
+              <b>
+                Includes {option.service_plan.name} ({option.items.length} services).
+              </b>{" "}
+              The customer sees the services and how often. Change them on the Plans screen.
+            </span>
+          ) : (
+            <span>
+              <b>Includes your standard plan ({option.items.length} services).</b> The customer sees the services and how often. You set them once in Settings &gt;
+              Price book &gt; What the plan includes.
+            </span>
+          )}
+          {(!fromSaved || savedPlan) && (
+            <button type="button" className="ds-btn ds-btn-sm ds-btn-ghost" onClick={refreshServices}>
+              {fromSaved ? "Refresh from plan" : "Refresh from Settings"}
+            </button>
+          )}
         </div>
       ) : (
         <ItemsEditor items={option.items} onChange={(items: any) => change({ items })} catalog={catalog} mode="one_time" />

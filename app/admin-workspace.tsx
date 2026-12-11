@@ -12,7 +12,7 @@ import "./photo-sections.css";
 import { HouseMeasureCard } from "./property-measure";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
-import { pickPhotoVisit, planQuarter } from "./plan-helpers";
+import { pickPhotoVisit, visitOrderQuarters } from "./plan-helpers";
 import { alertMember, alertMemberWhenSettled } from "./member-alert";
 import { planStatusCopy, visitAddedCopy, visitChangeCopy, type VisitSnapshot } from "./member-change-copy";
 import { openReschedule, useScheduleChanged } from "./reschedule";
@@ -643,15 +643,21 @@ function MemberWorkspace({
       `${emailChanged ? "Member profile and sign-in email updated." : "Member profile updated."} ${delivery}`.trim(),
     );
   };
+  // A plan can have fewer than 4 visits a year (a twice-a-year plan has 2).
+  const signedPlan = memberAgreements.find((a: any) => a.status === "accepted");
+  const planVisits = signedPlan ? visitOrderQuarters(signedPlan.service_schedule, signedPlan.starts_on || "").length : 4;
+  const visitSlots = Array.from({ length: Math.max(planVisits, ...visits.map((x: any) => Number(x.quarter) || 0)) }, (_, i) => i + 1);
   const addVisit = async (q: number) => {
     if (!property) return;
+    const plan = memberAgreements.find((a: any) => a.status === "accepted");
+    const visitQuarter = plan?.starts_on ? visitOrderQuarters(plan.service_schedule, plan.starts_on)[q - 1] : undefined;
     const { data: v } = await db
       .from("visits")
       .insert({
         member_id: member.id,
         property_id: property.id,
         quarter: q,
-        title: QUARTERS[q - 1],
+        title: (visitQuarter && plan?.service_schedule?._labels?.[visitQuarter - 1]?.trim()) || QUARTERS[q - 1],
         status: "unscheduled",
       })
       .select()
@@ -659,11 +665,10 @@ function MemberWorkspace({
     // Use the member's signed plan: visit q gets the services of its calendar
     // quarter (an April start does Q2 on visit 1). Older members without a
     // plan keep the built-in list.
-    const plan = memberAgreements.find((a: any) => a.status === "accepted"),
-      planServices =
-        plan?.service_schedule && plan.starts_on
+    const planServices =
+        plan?.service_schedule && visitQuarter
           ? Object.entries(plan.service_schedule)
-              .filter(([name, quarters]) => name !== "_labels" && Array.isArray(quarters) && quarters.includes(planQuarter(plan.starts_on, q)))
+              .filter(([name, quarters]) => name !== "_labels" && Array.isArray(quarters) && quarters.includes(visitQuarter))
               .map(([name]) => name)
           : [];
     if (v && planServices.length) {
@@ -1127,7 +1132,7 @@ function MemberWorkspace({
       {tab === "Visits" && (
         <Card title="Visits this plan year" meta="Dates, technician, status and checklist">
           <div className="ds-list">
-            {[1, 2, 3, 4].map((q) => {
+            {visitSlots.map((q) => {
               const v = visits.find((x) => x.quarter === q);
               return (
                 <div className="ds-visit-edit" key={q}>

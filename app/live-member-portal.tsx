@@ -13,7 +13,7 @@ import { Icon, type IconName } from "./theme/icons";
 import { Stat, StatusPill } from "./theme/ui";
 import type { Session } from "@supabase/supabase-js";
 import { supabase as db } from "./supabase";
-import { currentMembership } from "./plan-helpers";
+import { currentMembership, visitOrderQuarters } from "./plan-helpers";
 const NAV: [string, string, IconName, string][] = [
   ["Dashboard", "Overview", "home", "Your plan"],
   ["Visits", "Visits", "calendar", "Your plan"],
@@ -112,7 +112,8 @@ export default function LiveMemberPortal({
     [toast, setToast] = useState(""),
     [menu, setMenu] = useState(false),
     [panels, setPanels] = useState({ messages: false, notices: false }),
-    [planActive, setPlanActive] = useState(false);
+    [planActive, setPlanActive] = useState(false),
+    [planVisits, setPlanVisits] = useState(4);
   const property = member.properties?.[0],
     membership = currentMembership(member.memberships);
   useEffect(() => {
@@ -128,7 +129,7 @@ export default function LiveMemberPortal({
           .single(),
         db
           .from("service_agreements")
-          .select("id,status")
+          .select("id,status,starts_on,accepted_at,service_schedule")
           .eq("member_id", member.id),
         // Server blanks unpublished notes and checklists (see
         // supabase/migrations/20261208180000_member_visibility_rules.sql).
@@ -210,6 +211,9 @@ export default function LiveMemberPortal({
       );
     if (current.data) onMemberChange(current.data);
     setPlanActive(hasAcceptedAgreement);
+    // A plan can have fewer than 4 visits a year (a twice-a-year plan has 2).
+    const signed = (agreements.data || []).find((a: any) => a.status === "accepted");
+    setPlanVisits(signed ? visitOrderQuarters(signed.service_schedule, signed.starts_on || String(signed.accepted_at || "").slice(0, 10)).length : 4);
     setVisits(visitRows);
     setSelected((openVisit: any) =>
       openVisit
@@ -483,6 +487,7 @@ export default function LiveMemberPortal({
               referrals={referrals}
               brand={brand}
               planActive={planActive}
+              planVisits={planVisits}
               go={go}
               openVisit={(v: any) => {
                 if (page !== "Visits")
@@ -647,6 +652,7 @@ function Dashboard({
   referrals,
   brand,
   planActive,
+  planVisits = 4,
   go,
   openVisit,
 }: any) {
@@ -715,7 +721,7 @@ function Dashboard({
         <section className="ds-card">
           <div className="ds-card-head"><h2>This year&apos;s visits</h2><span className="ds-card-meta">Year {displayedYear}</span><div className="ds-card-actions"><button className="ds-link" onClick={() => go("Visits")}>All visits <Icon name="chevron" size={14} /></button></div></div>
           <div className="mp-quarters">
-            {[1, 2, 3, 4].map((q) => {
+            {Array.from({ length: planVisits }, (_, i) => i + 1).map((q) => {
               const v = visits.find((x: any) => (x.service_year || 1) === displayedYear && x.quarter === q);
               const st = v ? visitStatus(v) : "";
               return (
