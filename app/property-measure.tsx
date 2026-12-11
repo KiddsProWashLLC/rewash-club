@@ -320,7 +320,7 @@ function MeasureTool({
   /* ---- the shape being drawn or edited ---- */
   const syncFromActive = () => {
     const shape = activeRef.current;
-    if (!shape) return;
+    if (!shape?.getPath()) return;
     const arr = shape.getPath().getArray().map((p: any) => [p.lat(), p.lng()] as LatLng);
     setEditing((e) => (e ? { ...e, path: arr } : e));
   };
@@ -329,16 +329,20 @@ function MeasureTool({
       map = mapRef.current;
     activeRef.current?.setMap(null);
     const opts = { map, editable: true, strokeColor: color, strokeWeight: 3, zIndex: 5 };
-    const pts = path.map(([lat, lng]) => ({ lat, lng }));
+    // Our own list of corners. A polygon made from an empty list has no
+    // path at all in Google Maps, so new areas couldn't take any corners.
+    const mvc = new google.maps.MVCArray(path.map(([lat, lng]) => new google.maps.LatLng(lat, lng)));
     const shape =
       kind === "area"
-        ? new google.maps.Polygon({ ...opts, paths: pts, fillColor: color, fillOpacity: 0.3 })
-        : new google.maps.Polyline({ ...opts, path: pts, strokeWeight: 5 });
-    const mvc = shape.getPath();
+        ? new google.maps.Polygon({ ...opts, paths: new google.maps.MVCArray([mvc]), fillColor: color, fillOpacity: 0.3 })
+        : new google.maps.Polyline({ ...opts, path: mvc, strokeWeight: 5 });
     ["insert_at", "set_at", "remove_at"].forEach((ev) => mvc.addListener(ev, syncFromActive));
-    // Taps on the shape itself still add corners while drawing.
     shape.addListener("click", (e: any) => {
-      if (modeRef.current === "drawing" && e.vertex == null && e.edge == null) addPoint(e.latLng);
+      if (modeRef.current !== "drawing") return;
+      // Tapping the first corner again closes the area.
+      if (kind === "area" && e.vertex === 0 && mvc.getLength() >= 3) return finishRef.current();
+      // Taps on the shape itself still add corners.
+      if (e.vertex == null && e.edge == null) addPoint(e.latLng);
     });
     activeRef.current = shape;
   };
@@ -369,6 +373,10 @@ function MeasureTool({
     if (editing.path.length < need) return showToast(editing.kind === "area" ? "Tap at least 3 corners." : "Tap at least 2 points.");
     setMode("editing");
   };
+  const finishRef = useRef(finishDrawing);
+  useEffect(() => {
+    finishRef.current = finishDrawing;
+  });
   const select = (m: Measurement) => {
     const index = list.findIndex((x) => x.id === m.id);
     setEditing({ id: m.id, kind: m.kind, label: m.label, path: m.path, isNew: false });
@@ -581,7 +589,7 @@ function MeasureTool({
               {editing.kind === "area"
                 ? editing.path.length < 3
                   ? `Tap the corners of the ${editing.label.toLowerCase()} on the map. Pinch to zoom in close.`
-                  : "Keep tapping corners, or drag a dot to fix it. Tap Done when it's traced."
+                  : "Keep tapping corners or drag a dot to fix one. Tap the first corner again, or Finish, to close the shape."
                 : editing.path.length < 2
                   ? "Tap the start, then each bend, then the end."
                   : "Keep tapping, or drag a dot to fix it. Tap Done when it's traced."}
@@ -594,7 +602,7 @@ function MeasureTool({
                 Cancel
               </button>
               <button type="button" className="ds-btn ds-btn-primary" onClick={finishDrawing} disabled={editing.path.length < (editing.kind === "area" ? 3 : 2)}>
-                Done
+                {editing.kind === "area" ? "Finish area" : "Finish line"}
               </button>
             </div>
           </>
