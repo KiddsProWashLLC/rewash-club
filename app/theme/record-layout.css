@@ -1,0 +1,109 @@
+/*
+ * One record's page (record-layout.tsx): compact header, quick actions,
+ * section tabs that never wrap, and a tap-in list on phones and the Duo.
+ * Rules start with html body so they beat design-system.css / phone.css
+ * whatever order the build loads them in.
+ */
+
+/* ---------- Header ---------- */
+html body .rl-head { display: grid; gap: 14px; }
+html body .rl-id { display: flex; align-items: center; gap: 14px; min-width: 0; }
+html body .rl-avatar { flex: 0 0 52px; width: 52px; height: 52px; font-size: 17px; }
+html body .rl-title { flex: 1; min-width: 0; }
+html body .rl-name-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+html body .rl-title h1 { min-width: 0; margin: 0; overflow: hidden; font: 700 26px/1.2 var(--ds-font); letter-spacing: -.01em; color: var(--ds-ink); text-overflow: ellipsis; white-space: nowrap; }
+html body .rl-name-row .ds-pill { flex: none; }
+html body .rl-title p { margin: 3px 0 0; overflow: hidden; font: 400 14px/1.4 var(--ds-font); color: var(--ds-muted); text-overflow: ellipsis; white-space: nowrap; }
+html body .rl-menu { position: relative; flex: none; align-self: flex-start; }
+html body .rl-menu-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+
+html body .rl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+html body .rl-action {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 6px;
+  border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface);
+  font: 550 13.5px var(--ds-font); color: var(--ds-ink); text-decoration: none; cursor: pointer;
+}
+html body .rl-action:hover { border-color: var(--brand-200); background: var(--brand-50); }
+html body .rl-action:disabled { opacity: .45; cursor: default; }
+html body .rl-action-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--brand-50); color: var(--brand-ink); }
+
+/* Pop-up menus (⋯ and More). */
+html body .rl-backdrop { position: fixed; inset: 0; z-index: 40; border: 0; background: transparent; cursor: default; }
+html body .rl-pop { position: absolute; z-index: 41; top: calc(100% + 6px); right: 0; display: grid; gap: 1px; min-width: 220px; padding: 6px; border: 1px solid var(--ds-line); border-radius: 12px; background: var(--ds-surface); box-shadow: var(--ds-shadow-lg); }
+html body .rl-pop.rl-pop-left { right: auto; left: 0; min-width: 260px; }
+html body .rl-pop button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; font: 500 14px var(--ds-font); color: var(--ds-ink); cursor: pointer; }
+html body .rl-pop button:hover:not(:disabled) { background: var(--brand-50); }
+html body .rl-pop button:disabled { opacity: .45; cursor: default; }
+html body .rl-pop button.is-danger { color: var(--ds-bad); }
+html body .rl-pop button.is-active { background: var(--brand-50); color: var(--brand-ink); font-weight: 600; }
+html body .rl-pop button .ds-icon { color: var(--ds-faint); }
+html body .rl-pop button small { margin-left: auto; font-size: 12.5px; color: var(--ds-muted); }
+
+/* ---------- Tabs (computer) ---------- */
+html body .app-shell .rl-tabs {
+  position: sticky; top: 60px; z-index: 15; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px;
+  margin: 2px 0 0; padding: 6px 0; overflow: visible; border-bottom: 1px solid var(--ds-line); background: var(--ds-bg);
+}
+html body .app-shell .rl-tabs > button, html body .app-shell .rl-more > button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: transparent; font: 500 14px var(--ds-font); color: var(--ds-muted); white-space: nowrap; cursor: pointer;
+}
+html body .app-shell .rl-tabs > button:hover, html body .app-shell .rl-more > button:hover { background: var(--ds-surface); color: var(--ds-ink); }
+html body .app-shell .rl-tabs > button.active, html body .app-shell .rl-more > button.active { background: var(--ds-surface); color: var(--ds-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--ds-line); }
+html body .rl-count { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--ds-idle-bg); font: 600 11.5px/1.5 var(--ds-font); color: var(--ds-ink-2); text-align: center; }
+html body .rl-tabs > button.active .rl-count { background: var(--brand-50); color: var(--brand-ink); }
+html body .rl-more { position: relative; }
+
+/* ---------- Phone and Duo ---------- */
+html body .rl-list { display: grid; padding: 0; overflow: hidden; }
+html body .rl-list > button {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 16px; align-items: center; gap: 12px;
+  min-height: 56px; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--ds-line-soft); background: transparent; text-align: left; cursor: pointer;
+}
+html body .rl-list > button:last-child { border-bottom: 0; }
+html body .rl-list > button:active { background: var(--ds-surface-2); }
+html body .rl-list-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--brand-50); color: var(--brand-ink); }
+html body .rl-list b { font: 550 15px var(--ds-font); color: var(--ds-ink); }
+html body .rl-list small { overflow: hidden; font: 400 13.5px var(--ds-font); color: var(--ds-muted); text-overflow: ellipsis; white-space: nowrap; }
+html body .rl-list > button > .ds-icon:last-child { color: var(--ds-faint); }
+html body .rl-section-title { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font: 650 19px var(--ds-font); color: var(--ds-ink); }
+html body .rl-section-title .ds-icon { color: var(--brand-ink); }
+
+@media (max-width: 900px) {
+  html body .rl-avatar { flex-basis: 44px; width: 44px; height: 44px; font-size: 15px; }
+  html body .rl-title h1 { font-size: 22px; }
+  html body .rl-title p { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  /* Four round buttons across, like a phone's contact card. */
+  html body .rl-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  html body .rl-action { flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; padding: 8px 4px; border-radius: 14px; font-size: 12px; }
+  html body .rl-action-icon { width: 30px; height: 30px; }
+  /* The inline "All members" link duplicates the top bar's back. */
+  html body .member-workspace > .ds-back-inline { display: none; }
+}
+
+/* ---------- Contact rows ---------- */
+html body .rl-rows { display: grid; gap: 0; }
+html body .rl-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--ds-line-soft); }
+html body .rl-row:first-child { border-top: 0; padding-top: 0; }
+html body .rl-row-icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--ds-surface-2); color: var(--ds-muted); }
+html body .rl-row-text { display: grid; gap: 1px; min-width: 0; }
+html body .rl-row-text small { font: 500 12px var(--ds-font); color: var(--ds-muted); }
+html body .rl-row-text :is(b, a) { overflow: hidden; font: 500 15px var(--ds-font); color: var(--ds-ink); text-overflow: ellipsis; white-space: nowrap; overflow-wrap: anywhere; }
+html body .rl-row-text a { color: var(--brand-ink); text-decoration: none; }
+
+/* Beat global button / link / avatar styles. */
+html body .app-shell .rl-backdrop { background: transparent !important; box-shadow: none !important; border: 0 !important; min-height: 0 !important; padding: 0 !important; }
+html body .app-shell .rl-avatar { width: 52px !important; height: 52px !important; min-width: 52px; font-size: 17px !important; }
+html body .app-shell a.rl-action, html body .app-shell button.rl-action { color: var(--ds-ink) !important; font-weight: 550 !important; }
+@media (max-width: 900px) { html body .app-shell .rl-avatar { width: 44px !important; height: 44px !important; min-width: 44px; font-size: 15px !important; } }
+@media (max-width: 900px) {
+  html body .app-shell a.rl-action, html body .app-shell button.rl-action { font-size: 12.5px !important; line-height: 1.2 !important; min-height: 64px !important; white-space: nowrap; }
+  /* Long names wrap to a second line instead of being cut off. */
+  html body .rl-name-row { align-items: flex-start; }
+  html body .rl-title h1 { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
+@media (max-width: 900px) {
+  html body .rl-name-row { flex-wrap: wrap; row-gap: 4px; }
+  html body .rl-name-row h1 { flex: 1 1 100%; }
+  html body .rl-title h1 { font-size: 21px; overflow-wrap: anywhere; }
+}

@@ -56,7 +56,7 @@ export function MemberPortalCard({
     name = firstName || "This member";
   const summary =
     bucket === "no-login"
-      ? `${name} hasn't set up a portal login yet. "Send password setup" above emails them a link.`
+      ? `${name} hasn't set up a portal login yet. "Send password setup" in the ⋯ menu at the top emails them a link.`
       : bucket === "never"
         ? `${name} has a login but hasn't opened the portal since tracking started.`
         : bucket === "quiet"

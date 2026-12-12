@@ -34,6 +34,8 @@ import { openReschedule, useScheduleChanged } from "./reschedule";
 import { DontNotify, QUIET_DELIVERY } from "./dont-notify";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { useSubpage } from "./nav-stack";
+import { ContactRows, RecordHeader, RecordSectionList, RecordSections, RecordSectionTitle, prettyPhone, type RecordSection } from "./record-layout";
+import "./theme/record-layout.css";
 import { isOneTime, parseSquareFeet, saveSquareFeet } from "./sales-shared";
 import { MemberPortalCard, PortalCell } from "./portal-usage-admin";
 import PlanRequestsAdmin from "./plan-requests-admin";
@@ -1011,6 +1013,33 @@ function MemberWorkspace({
     "completed",
     "cancelled",
   ];
+  const openVisits = visits.filter((v: any) => !["completed", "cancelled"].includes(v.status)),
+    openTouchups = touchups.filter((t: any) => !["completed", "cancelled", "declined", "paid_service_recommended"].includes(String(t.status))),
+    signedAgreement = memberAgreements.find((a: any) => a.status === "accepted"),
+    nextVisit = [...openVisits].filter((v: any) => v.scheduled_start).sort((a: any, b: any) => String(a.scheduled_start).localeCompare(String(b.scheduled_start)))[0];
+  const sections: RecordSection[] = [
+    { key: "Overview", label: "Overview", icon: "user" },
+    {
+      key: "Visits",
+      label: "Visits",
+      icon: "drop",
+      count: openVisits.length,
+      summary: nextVisit
+        ? `Next ${new Date(nextVisit.scheduled_start).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}`
+        : openVisits.length
+          ? `${openVisits.length} to schedule`
+          : "None open",
+    },
+    { key: "Photos", label: "Photos", icon: "photo", count: photos.length, summary: photos.length ? `${photos.length} photo${photos.length === 1 ? "" : "s"}` : "None yet" },
+    { key: "Messages", label: "Messages", icon: "chat", count: messages.length, summary: messages.length ? `${messages.length} message${messages.length === 1 ? "" : "s"}` : "None yet" },
+    { key: "Agreements", label: "Agreements", icon: "agreement", more: true, summary: signedAgreement ? "Signed" : memberAgreements.length ? humanize(agreementStatusText(memberAgreements[0])) : "None yet" },
+    { key: "Health", label: "Home health", icon: "heart", more: true, summary: property?.home_health != null ? `${property.home_health} / 100` : "Not assessed" },
+    { key: "Touch-Ups", label: "Touch-ups", icon: "wrench", more: true, count: openTouchups.length, summary: openTouchups.length ? `${openTouchups.length} open` : "None open" },
+    { key: "Rewards", label: "Rewards", icon: "gift", more: true, summary: referrals.length ? `${referrals.length} referral${referrals.length === 1 ? "" : "s"}` : "No referrals yet" },
+  ];
+  function agreementStatusText(a: any) {
+    return ["sent", "viewed"].includes(a.status) && a.public_token_expires_at && new Date(a.public_token_expires_at) < new Date() ? "expired" : a.status;
+  }
   const agreementStatus = (a: any) =>
     ["sent", "viewed"].includes(a.status) &&
     a.public_token_expires_at &&
@@ -1022,50 +1051,53 @@ function MemberWorkspace({
       <button className="ds-back ds-back-inline" onClick={back}>
         <Icon name="back" size={16} /> All members
       </button>
-      <header className="ds-profile-head">
-        <div className="ds-avatar ds-avatar-lg">{initialsOf(member.first_name, member.last_name)}</div>
-        <div className="ds-profile-title">
-          <h1>
-            {member.first_name} {member.last_name}
-          </h1>
-          <p>
-            {[property?.address_line1, property?.city, property?.state].filter(Boolean).join(", ") ||
-              "No property yet"}
+      <RecordHeader
+        initials={initialsOf(member.first_name, member.last_name)}
+        name={`${member.first_name} ${member.last_name}`}
+        status={<StatusPill status={member.status} />}
+        subtitle={
+          <>
+            {[property?.address_line1, property?.city, property?.state].filter(Boolean).join(", ") || "No property yet"}
             {member.member_number ? ` · #${member.member_number}` : ""}
-          </p>
-        </div>
-        <StatusPill status={member.status} />
-        <button
-          className="ds-btn ds-btn-sm"
-          onClick={() => {
-            setTab("Touch-Ups");
-            setNewTouchup(true);
-          }}
-        >
-          <Icon name="calendar" size={16} /> Schedule touch-up
-        </button>
-      </header>
-      <nav className="ds-tabs" aria-label="Member sections">
-        {[
-          "Overview",
-          "Visits",
-          "Touch-Ups",
-          "Photos",
-          "Agreements",
-          "Health",
-          "Messages",
-          "Rewards",
-        ].map((x) => (
-          <button
-            className={tab === x ? "active" : ""}
-            aria-current={tab === x ? "page" : undefined}
-            key={x}
-            onClick={() => setTab(x)}
-          >
-            {x === "Touch-Ups" ? "Touch-ups" : x === "Health" ? "Home health" : x}
-          </button>
-        ))}
-      </nav>
+          </>
+        }
+        actions={[
+          { label: "Call", icon: "phone", href: member.phone ? `tel:${String(member.phone).replace(/[^\d+]/g, "")}` : undefined, disabled: !member.phone },
+          { label: "Message", icon: "chat", onClick: () => setTab("Messages") },
+          { label: "Email", icon: "mail", href: member.email ? `mailto:${member.email}` : undefined, disabled: !member.email },
+          {
+            label: "Touch-up",
+            icon: "calendar",
+            onClick: () => {
+              setTab("Touch-Ups");
+              setNewTouchup(true);
+            },
+          },
+        ]}
+        menu={[
+          {
+            label: "Edit contact",
+            onClick: () => {
+              setTab("Overview");
+              setEditing(true);
+            },
+          },
+          { label: sendingInvite ? "Sending password setup…" : "Send password setup", onClick: () => void resendInvite(), disabled: sendingInvite || member.status !== "active" },
+          { label: "Schedule a touch-up", onClick: () => { setTab("Touch-Ups"); setNewTouchup(true); } },
+          {
+            label: "Delete member",
+            danger: true,
+            onClick: () => {
+              setTab("Overview");
+              setEditing(false);
+              setTimeout(() => document.querySelector(".member-workspace .ds-danger-card")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+            },
+          },
+        ]}
+      />
+      <RecordSections sections={sections} active={tab} onChange={setTab} />
+      <RecordSectionTitle sections={sections} active={tab} />
+      {tab === "Overview" && !editing && <RecordSectionList sections={sections} onOpen={setTab} />}
       {tab === "Overview" && <PinnedNotes key={`pin-${member.id}-${pinKey}`} memberId={member.id} />}
       {tab === "Overview" && !editing && loaded && (
         <PlanRequestsAdmin memberId={member.id} visits={visits} showToast={showToast} />
@@ -1180,48 +1212,20 @@ function MemberWorkspace({
               <Card
                 title="Contact and plan"
                 actions={
-                  <>
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn-sm"
-                      disabled={sendingInvite || member.status !== "active"}
-                      title={
-                        member.status !== "active"
-                          ? "Available after the agreement is accepted"
-                          : undefined
-                      }
-                      onClick={resendInvite}
-                    >
-                      {sendingInvite ? "Sending…" : "Send password setup"}
-                    </button>
-                    <button type="button" className="ds-btn ds-btn-sm" onClick={() => setEditing(true)}>
-                      Edit
-                    </button>
-                  </>
+                  <button type="button" className="ds-btn ds-btn-sm" onClick={() => setEditing(true)}>
+                    Edit
+                  </button>
                 }
               >
-                <dl className="ds-kv ds-card-body">
-                  <div>
-                    <dt>Email</dt>
-                    <dd>{member.email}</dd>
-                  </div>
-                  <div>
-                    <dt>Phone</dt>
-                    <dd>{member.phone || "Not provided"}</dd>
-                  </div>
-                  <div>
-                    <dt>Plan</dt>
-                    <dd>{membership?.plan_name || "Service plan"}</dd>
-                  </div>
-                  <div>
-                    <dt>Member since</dt>
-                    <dd>{membership?.started_on || "—"}</dd>
-                  </div>
-                  <div>
-                    <dt>Home health</dt>
-                    <dd>{property?.home_health != null ? `${property.home_health} / 100` : "Not assessed"}</dd>
-                  </div>
-                </dl>
+                <ContactRows
+                  rows={[
+                    { icon: "mail", label: "Email", value: member.email || "Not provided", href: member.email ? `mailto:${member.email}` : undefined },
+                    { icon: "phone", label: "Mobile", value: member.phone ? prettyPhone(member.phone) : "Not provided", href: member.phone ? `tel:${String(member.phone).replace(/[^\d+]/g, "")}` : undefined },
+                    { icon: "sparkle", label: "Plan", value: membership?.plan_name || "Service plan" },
+                    { icon: "calendar", label: "Member since", value: membership?.started_on ? new Date(`${membership.started_on}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "—" },
+                    { icon: "heart", label: "Home health", value: property?.home_health != null ? `${property.home_health} / 100` : "Not assessed" },
+                  ]}
+                />
               </Card>
               <CustomerDetailsCard organizationId={organizationId} memberId={member.id} showToast={showToast} onSaved={() => void reload()} />
             </div>
