@@ -1,4 +1,5 @@
 "use client";
+import { markStaffDevice } from "../staff-device";
 import { setCompanyTimeZone } from "../company-time.mjs";
 import "../admin-settings.css";
 import { useEffect, useRef, useState } from "react";
@@ -67,6 +68,7 @@ import {
 } from "../business-features";
 import { useTopSubpage } from "../nav-stack";
 import { CustomerFieldSettings } from "../customer-profile";
+import { ToastStack, useToasts } from "../toast";
 
 // The menu lives in business-features.ts: which screens show depends on
 // whether the company sells service plans, one-time jobs or both.
@@ -110,7 +112,7 @@ export default function AdminPage() {
     [password, setPassword] = useState(""),
     [sent, setSent] = useState(false),
     [error, setError] = useState(""),
-    [toast, setToast] = useState(""),
+    toasts = useToasts(),
     [section, setSection] = useState(() => {
       if (typeof window === "undefined") return "Dashboard";
       const linked = SLUG_TO_SECTION.get(window.location.hash.slice(1));
@@ -224,6 +226,7 @@ export default function AdminPage() {
       const { data: zoneRow } = await supabase.from("organizations").select("time_zone").eq("id", organizationId).maybeSingle();
       setCompanyTimeZone((zoneRow as { time_zone?: string } | null)?.time_zone);
       if (data) setBrand(data as TenantBrand);
+      markStaffDevice(organizationId);
       if (error)
         setError("Your company branding could not be loaded: " + error.message);
       else if (!data)
@@ -299,8 +302,7 @@ export default function AdminPage() {
   const [settingsSaved, setSettingsSaved] = useState(0);
   const showToast = (message: string) => {
     if (isSavedToast(message)) setSettingsSaved((n) => n + 1);
-    setToast(message);
-    setTimeout(() => setToast(""), 2600);
+    toasts.push(message);
   };
   useEffect(() => {
     try {
@@ -309,8 +311,7 @@ export default function AdminPage() {
     } catch {
       return;
     }
-    setToast("You opened another company in a different tab, so this tab switched to it too.");
-    setTimeout(() => setToast(""), 6000);
+    toasts.push("You opened another company in a different tab, so this tab switched to it too.", "info", 6000);
   }, []);
   // Where each screen was scrolled to, so going back lands where you left off.
   const scrollMemory = useRef<Record<string, number>>({});
@@ -893,12 +894,7 @@ export default function AdminPage() {
           section={section}
         />
       )}
-      {toast && (
-        <div className="toast" role="status" aria-live="polite">
-          <Icon name="check" size={16} />
-          {toast}
-        </div>
-      )}
+      <ToastStack toasts={toasts} />
     </main>
   );
 }

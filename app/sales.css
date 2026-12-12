@@ -275,20 +275,37 @@
 .pe-terms h2 { margin: 0 0 6px; font: 600 12px var(--ds-font); letter-spacing: .06em; text-transform: uppercase; color: var(--ds-faint); }
 .pe-terms p { margin: 0; font: 400 13px/1.55 var(--ds-font); color: var(--ds-muted); }
 .pe-preview-note { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--ds-radius-sm); background: var(--ds-warn-bg); color: var(--ds-warn); font: 600 13px/1.4 var(--ds-font); }
-/* Customer preview. ".ds-modal.sales-preview" so the base dialog styles,
-   which can load after this file, don't shrink it back to 480px. */
-.ds-modal.sales-preview { width: min(1100px, 100%); height: min(92vh, 1100px); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.ds-modal.sales-preview .sales-preview-head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 60px 12px 16px; border-bottom: 1px solid var(--ds-line-soft); margin: 0; }
-.ds-modal.sales-preview #sales-preview-title { margin: 0; font-size: 16px; flex: 1 1 auto; min-width: 0; }
-.ds-modal.sales-preview .sales-preview-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ds-modal.sales-preview .sales-preview-sizes { display: flex; gap: 4px; }
-.ds-modal.sales-preview .sales-preview-close { position: absolute; top: 8px; right: 8px; margin: 0; }
-.ds-modal.sales-preview .sales-preview-frame { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; background: #e9eef0; overflow: hidden; }
-.ds-modal.sales-preview .sales-preview-device { flex: none; margin-left: auto; margin-right: auto; overflow: hidden; background: var(--ds-bg); }
-.ds-modal.sales-preview .sales-preview-device.is-phone { margin-top: 12px; border-radius: 18px; box-shadow: 0 0 0 1px var(--ds-line), 0 8px 24px rgba(15, 30, 42, .12); }
-.ds-modal.sales-preview .sales-preview-device iframe { display: block; max-width: none; border: 0; background: var(--ds-bg); transform-origin: 0 0; }
-@media (max-width: 560px) {
-  .ds-modal.sales-preview #sales-preview-title { flex-basis: 100%; font-size: 15px; }
+/* Customer preview: a full screen page over the app with Back and Send.
+   The customer's page shows at the screen's real width, never scaled. */
+html.sales-pv-open, html.sales-pv-open body { overflow: hidden; }
+.sales-pv { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; background: #f3f5f7; }
+.sales-pv-bar {
+  flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  min-height: 56px; box-sizing: border-box;
+  padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));
+  background: rgba(255, 255, 255, .96); border-bottom: 1px solid var(--ds-line-soft);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+html body .sales-pv .sales-pv-back {
+  justify-self: start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: 0; padding: 0 10px 0 4px;
+  border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--brand-ink, var(--brand)); font: 600 16px var(--ds-font); cursor: pointer;
+}
+html body .sales-pv .sales-pv-back:hover { background: var(--brand-50); }
+.sales-pv-title { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
+html body .sales-pv .sales-pv-title h2 { margin: 0; font: 680 16px/1.2 var(--ds-font); color: var(--ds-ink); }
+.sales-pv-title small { font: 400 12px/1.3 var(--ds-font); color: var(--ds-muted); white-space: nowrap; }
+.sales-pv-actions { justify-self: end; display: flex; align-items: center; gap: 10px; }
+html body .sales-pv .sales-pv-send { min-height: 40px; padding: 0 16px; border-radius: 11px; }
+.sales-pv-sizes { display: flex; padding: 3px; border-radius: 10px; background: #eef1f3; }
+html body .sales-pv .sales-pv-sizes button { margin: 0; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--ds-muted); font: 600 13px var(--ds-font); cursor: pointer; }
+html body .sales-pv .sales-pv-sizes button.is-on { background: #fff; color: var(--ds-ink); box-shadow: 0 1px 3px rgba(16, 24, 40, .12); }
+.sales-pv-stage { flex: 1; min-height: 0; display: flex; justify-content: center; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.sales-pv-stage iframe { display: block; flex: 1 1 auto; width: 100%; max-width: none; height: 100%; border: 0; background: #f3f5f7; }
+.sales-pv-stage.is-phone { padding-top: 20px; padding-bottom: 20px; background: #e6eaed; }
+.sales-pv-stage.is-phone iframe { flex: 0 0 390px; width: 390px; border-radius: 28px; box-shadow: 0 0 0 1px var(--ds-line), 0 20px 50px -16px rgba(16, 24, 40, .35); }
+@media (max-width: 420px) {
+  .sales-pv-title small { display: none; }
+  html body .sales-pv .sales-pv-send { padding: 0 14px; }
 }
 
 /* Deposit to book (estimate editor) */

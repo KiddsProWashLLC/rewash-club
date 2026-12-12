@@ -64,7 +64,11 @@ async function cardFeeContext(admin: any, orgId: string, memberId: string) {
  * (or a platform owner): their views and previews never count as the
  * customer's "Viewed".
  */
-async function isStaffViewer(admin: any, req: Request, organizationId: string) {
+async function isStaffViewer(admin: any, req: Request, organizationId: string, body?: any) {
+  // A phone or browser where someone from this company has signed in before
+  // (set by the app), even if they're signed out now. Faking it only hides
+  // a "Viewed" mark, so it needs no proof.
+  if (Array.isArray(body?.staff_device) && body.staff_device.includes(organizationId)) return true;
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token || token === Deno.env.get("SUPABASE_ANON_KEY")) return false;
   try {
@@ -149,7 +153,7 @@ Deno.serve(async (req) => {
           .eq("member_id", member.id)
           .maybeSingle();
         const digits = String(member.phone || "").replace(/\D/g, "");
-        if (estimate.status === "sent" && !(await isStaffViewer(admin, req, org.id))) {
+        if (estimate.status === "sent" && !(await isStaffViewer(admin, req, org.id, body))) {
           await admin.from("estimates").update({ status: "viewed", viewed_at: new Date().toISOString() }).eq("id", estimate.id);
           await notify(admin, org.id, "estimate_viewed", `${personName(member)} opened estimate #${estimate.number}`, null, "Estimates", member.id, `estimate_viewed:${estimate.id}`);
           estimate.status = "viewed";
@@ -336,7 +340,7 @@ Deno.serve(async (req) => {
       const feePercent = invoiceCardFeePercent(feeCtx.settings, invoice, feeCtx.person);
 
       if (action === "invoice") {
-        if (invoice.status === "sent" && !(await isStaffViewer(admin, req, org.id))) {
+        if (invoice.status === "sent" && !(await isStaffViewer(admin, req, org.id, body))) {
           await admin.from("invoices").update({ status: "viewed", viewed_at: new Date().toISOString() }).eq("id", invoice.id);
           invoice.status = "viewed";
         }

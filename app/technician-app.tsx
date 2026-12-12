@@ -3,6 +3,7 @@
 // assigned to them. Everything goes through the care_tech_* database
 // functions, which check the job is theirs (see
 // supabase/migrations/20261214100000_technician_logins.sql).
+import { markStaffDevice } from "./staff-device";
 import "./reschedule.css";
 import "./technician-app.css";
 import { RouteMove, RouteTools, routeKeyOf, useRoutePlan } from "./route-plan";
@@ -13,6 +14,7 @@ import { Empty, StatusPill } from "./theme/ui";
 import { formatCareDateTime } from "./local-date-time-input";
 import { addDays, dayKeyOf, dayLabel, zonedIso } from "./schedule-helpers";
 import { FALLBACK_BRAND, initials, useTenantBrandDom, type TenantBrand } from "./tenant-brand";
+import { ToastStack, useToasts } from "./toast";
 
 type Job = {
   kind: "visit" | "touchup" | "job";
@@ -63,7 +65,7 @@ export default function TechnicianApp() {
     [loading, setLoading] = useState(true),
     [selected, setSelected] = useState(""),
     [working, setWorking] = useState(false),
-    [toast, setToast] = useState(""),
+    toasts = useToasts(),
     [sheet, setSheet] = useState<"" | "problem" | "move" | "complete">(""),
     [note, setNote] = useState(""),
     [noteDirty, setNoteDirty] = useState(false),
@@ -72,13 +74,14 @@ export default function TechnicianApp() {
     [uploading, setUploading] = useState(false);
 
   const showToast = (message: string) => {
-    setToast(message);
-    setTimeout(() => setToast(""), 3200);
+    toasts.push(message);
   };
   const brand: TenantBrand = me
     ? { ...FALLBACK_BRAND, ...me.organization, support_email: null }
     : FALLBACK_BRAND;
   useTenantBrandDom(brand, Boolean(me));
+  const myOrgId = me?.organization?.id;
+  useEffect(() => markStaffDevice(myOrgId), [myOrgId]);
 
   useEffect(() => {
     void db.rpc("care_tech_me").then(({ data }) => {
@@ -585,12 +588,7 @@ export default function TechnicianApp() {
           </section>
         </div>
       )}
-      {toast && (
-        <div className="toast" role="status" aria-live="polite">
-          <Icon name="check" size={16} />
-          {toast}
-        </div>
-      )}
+      <ToastStack toasts={toasts} />
     </main>
   );
 }
