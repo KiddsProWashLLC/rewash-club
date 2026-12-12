@@ -4,6 +4,7 @@ import { ToastStack, useToasts } from "./toast";
 import PortalDeals from "./portal-deals";
 import MemberAgreements from "./member-agreements";
 import DrawerBack from "./drawer-back";
+import SwipeRow from "./swipe-row";
 import { FALLBACK_BRAND, initials, type TenantBrand } from "./tenant-brand";
 import { memberRewards as mergeMemberRewards } from "./reward-defaults";
 import MemberServiceApprovals from "./member-service-approvals";
@@ -708,6 +709,7 @@ export default function LiveMemberPortal({
           items={notifications}
           close={() => setPanels({ ...panels, notices: false })}
           reload={load}
+          memberId={member.id}
         />
       )}{" "}
       {panels.messages && (
@@ -1443,13 +1445,30 @@ function Profile({ member, onChange, show, signOut, companyName, managePlan }: a
     </form>
   );
 }
-function Notices({ items, close, reload }: any) {
-  const mark = async (n: any) => {
-    if (!n.read_at)
-      await db
-        .from("notifications")
-        .update({ read_at: new Date().toISOString() })
-        .eq("id", n.id);
+// Marks the member's own notifications read or unread. The RPC (migration
+// 20270112100000_notification_reads.sql) works whatever the table's row rules
+// are; until that SQL is run it falls back to a plain update.
+async function setNoticesRead(memberId: string, ids: string[] | null, read: boolean) {
+  const { error } = await db.rpc("member_set_notifications_read", { p_ids: ids, p_read: read });
+  if (!error) return true;
+  if (error.code !== "PGRST202" && !/function|schema cache/i.test(error.message || "")) return false;
+  if (ids && !ids.length) return true;
+  let q = db.from("notifications").update({ read_at: read ? new Date().toISOString() : null }).eq("member_id", memberId);
+  q = ids ? q.in("id", ids) : q.is("read_at", null);
+  const { error: fallback } = await q;
+  return !fallback;
+}
+type Notice = { id: string; title: string; body?: string | null; created_at: string; read_at?: string | null };
+function Notices({ items, close, reload, memberId }: { items: Notice[]; close: () => void; reload: () => unknown; memberId: string }) {
+  // Shown read/unread right away; the reload brings the saved state back.
+  const [local, setLocal] = useState<Record<string, boolean>>({});
+  const isRead = (n: Notice) => (n.id in local ? local[n.id] : !!n.read_at);
+  const unread = items.filter((n) => !isRead(n));
+  const set = async (ids: string[], read: boolean, all = false) => {
+    if (!ids.length) return;
+    setLocal((current) => ({ ...current, ...Object.fromEntries(ids.map((id) => [id, read])) }));
+    const ok = await setNoticesRead(memberId, all ? null : ids, read);
+    if (!ok) setLocal((current) => { const next = { ...current }; ids.forEach((id) => delete next[id]); return next; });
     void reload();
   };
   return (
@@ -1458,16 +1477,46 @@ function Notices({ items, close, reload }: any) {
       <aside className="ds-drawer" role="dialog" aria-modal="true" aria-labelledby="notifications-title">
         <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close notifications" onClick={close}><DrawerBack close={close} /></button>
         <div className="ds-drawer-body">
-          <div className="ds-drawer-head"><h2 id="notifications-title">Notifications</h2></div>
-          {items.length ? (
-            <div className="ds-list ds-bordered">
-              {items.map((n: any) => (
-                <button className={`ds-route-pick mp-notice ${n.read_at ? "" : "unread"}`} key={n.id} onClick={() => mark(n)}>
-                  <span className="mp-dot" aria-hidden="true" />
-                  <span className="ds-item-body"><b>{n.title}</b><small>{n.body}</small><small>{fmt(n.created_at)}</small></span>
-                </button>
-              ))}
+          <div className="ds-drawer-head mp-notice-head">
+            <div>
+              <h2 id="notifications-title">Notifications</h2>
+              {items.length > 0 && <small>{unread.length ? `${unread.length} unread` : "All caught up"}</small>}
             </div>
+            {items.length > 0 && (
+              <button
+                className="ds-btn ds-btn-sm mp-notice-all"
+                disabled={!unread.length}
+                onClick={() => void set(unread.map((n) => n.id), true, true)}
+              >
+                <Icon name="check" size={14} /> Mark all read
+              </button>
+            )}
+          </div>
+          {items.length ? (
+            <>
+              <ul className="ds-list ds-bordered mp-notice-list">
+                {items.map((n) => {
+                  const done = isRead(n);
+                  return (
+                    <SwipeRow key={n.id} className={`mp-notice ${done ? "" : "unread"}`} label={done ? "Mark unread" : "Mark read"} onSwipe={() => void set([n.id], !done)}>
+                      <button className="mp-notice-open" onClick={() => { if (!done) void set([n.id], true); }}>
+                        <span className="mp-dot" aria-hidden="true" />
+                        <span className="ds-item-body"><b>{n.title}</b><small>{n.body}</small><small>{fmt(n.created_at)}</small></span>
+                      </button>
+                      <button
+                        className="rw-read-toggle"
+                        aria-label={done ? `Mark unread: ${n.title}` : `Mark read: ${n.title}`}
+                        title={done ? "Mark unread" : "Mark read"}
+                        onClick={() => void set([n.id], !done)}
+                      >
+                        {done ? <i className="rw-read-dot" /> : <Icon name="check" size={16} />}
+                      </button>
+                    </SwipeRow>
+                  );
+                })}
+              </ul>
+              <p className="mp-notice-hint">Tap the check to mark one read, or swipe it sideways.</p>
+            </>
           ) : (
             <Empty icon="alert" title="You're all caught up" copy="Updates about your visits and requests show up here." />
           )}

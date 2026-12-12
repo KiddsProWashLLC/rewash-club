@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { alertTarget, openRecord } from "./admin-links";
+import SwipeRow from "./swipe-row";
 
 type Row = {
   id: string;
@@ -93,13 +94,28 @@ export default function AdminNotificationBell({
   const markRead = async (ids: string[]) => {
     if (!ids.length) return;
     setRead((current) => new Set([...current, ...ids]));
-    await db
+    const { error } = await db
       .from("admin_notification_reads")
       .upsert(
         ids.map((id) => ({ notification_id: id, auth_user_id: userId })),
         { onConflict: "notification_id,auth_user_id", ignoreDuplicates: true },
       );
+    if (error) void load();
   };
+  const markUnread = async (id: string) => {
+    setRead((current) => {
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+    const { error } = await db
+      .from("admin_notification_reads")
+      .delete()
+      .eq("notification_id", id)
+      .eq("auth_user_id", userId);
+    if (error) void load();
+  };
+  const toggle = (id: string) => (read.has(id) ? markUnread(id) : markRead([id]));
 
   return (
     <div className="admin-bell" ref={box}>
@@ -117,51 +133,79 @@ export default function AdminNotificationBell({
         )}
       </button>
       {open && (
-        <div className="admin-bell-panel" role="dialog" aria-label="Notifications">
-          <header>
-            <b>Notifications</b>
-            <span>
-              {unread.length > 0 && (
-                <button onClick={() => void markRead(unread.map((r) => r.id))}>
-                  Mark all read
+        <>
+          <button className="admin-bell-scrim" aria-label="Close notifications" onClick={() => setOpen(false)} />
+          <div className="admin-bell-panel" role="dialog" aria-label="Notifications">
+            <header>
+              <div>
+                <b>Notifications</b>
+                <small>{unread.length ? `${unread.length} unread` : "All caught up"}</small>
+              </div>
+              <span>
+                <button
+                  className="admin-bell-all"
+                  disabled={!unread.length}
+                  onClick={() => void markRead(unread.map((r) => r.id))}
+                >
+                  <Icon name="check" size={14} /> Mark all read
                 </button>
-              )}
-              <button
-                onClick={() => {
-                  setOpen(false);
-                  navigate("Notifications");
-                }}
-              >
-                Settings
-              </button>
-            </span>
-          </header>
-          {rows.length === 0 ? (
-            <p className="admin-bell-empty">
-              Nothing yet. New agreements, messages, touch-ups and more will
-              show up here.
-            </p>
-          ) : (
-            <ul>
-              {rows.map((r) => (
-                <li key={r.id} className={read.has(r.id) ? "" : "unread"}>
-                  <button
-                    onClick={() => {
-                      void markRead([r.id]);
-                      setOpen(false);
-                      if (r.member_id) openRecord(navigate, alertTarget(r));
-                      else if (r.section) navigate(r.section);
-                    }}
-                  >
-                    <b>{r.title}</b>
-                    {r.body && <span>{r.body}</span>}
-                    <small>{ago(r.created_at)}</small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+                <button
+                  className="admin-bell-settings"
+                  aria-label="Notification settings"
+                  onClick={() => {
+                    setOpen(false);
+                    navigate("Notifications");
+                  }}
+                >
+                  <Icon name="settings" size={16} />
+                </button>
+              </span>
+            </header>
+            {rows.length === 0 ? (
+              <p className="admin-bell-empty">
+                Nothing yet. New agreements, messages, touch-ups and more will
+                show up here.
+              </p>
+            ) : (
+              <ul>
+                {rows.map((r) => {
+                  const isRead = read.has(r.id);
+                  return (
+                    <SwipeRow
+                      key={r.id}
+                      className={isRead ? "" : "unread"}
+                      label={isRead ? "Mark unread" : "Mark read"}
+                      onSwipe={() => void toggle(r.id)}
+                    >
+                      <button
+                        className="admin-bell-open"
+                        onClick={() => {
+                          void markRead([r.id]);
+                          setOpen(false);
+                          if (r.member_id) openRecord(navigate, alertTarget(r));
+                          else if (r.section) navigate(r.section);
+                        }}
+                      >
+                        <b>{r.title}</b>
+                        {r.body && <span>{r.body}</span>}
+                        <small>{ago(r.created_at)}</small>
+                      </button>
+                      <button
+                        className="rw-read-toggle"
+                        aria-label={isRead ? `Mark unread: ${r.title}` : `Mark read: ${r.title}`}
+                        title={isRead ? "Mark unread" : "Mark read"}
+                        onClick={() => void toggle(r.id)}
+                      >
+                        {isRead ? <i className="rw-read-dot" /> : <Icon name="check" size={16} />}
+                      </button>
+                    </SwipeRow>
+                  );
+                })}
+              </ul>
+            )}
+            {rows.length > 0 && <p className="admin-bell-hint">Tap the check to mark one read, or swipe it sideways.</p>}
+          </div>
+        </>
       )}
     </div>
   );

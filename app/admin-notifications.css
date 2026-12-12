@@ -15,33 +15,70 @@
 .admin-bell-panel header {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 12px 14px; border-bottom: 1px solid var(--ds-line-soft, #eef1f3);
-  position: sticky; top: 0; background: var(--ds-surface, #fff);
+  position: sticky; top: 0; z-index: 2; background: var(--ds-surface, #fff);
 }
-.admin-bell-panel header span { display: flex; gap: 10px; }
+.admin-bell-panel header > div { display: grid; gap: 1px; min-width: 0; }
+.admin-bell-panel header > div small { color: var(--ds-muted, #7a8a90); font-size: 12px; }
+.admin-bell-panel header span { display: flex; align-items: center; gap: 6px; flex: none; }
 .admin-bell-panel header button,
 .notification-table th button {
   background: none; border: 0; padding: 0; color: var(--brand-700, var(--brand));
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
-.admin-bell-panel ul { list-style: none; margin: 0; padding: 0; }
-.admin-bell-panel li button {
-  display: grid; gap: 3px; width: 100%; text-align: left; padding: 11px 14px;
-  background: none; border: 0; border-bottom: 1px solid var(--ds-line-soft, #eef1f3);
-  font: inherit; color: var(--ds-ink, #1d2a30); cursor: pointer;
+.admin-bell-panel header .admin-bell-all {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--ds-line, #e3e7ea); border-radius: 999px; white-space: nowrap;
 }
-.admin-bell-panel li button:hover { background: var(--ds-surface-2, #f6f8f9); }
-.admin-bell-panel li.unread button { background: var(--brand-50, #eef8fa); }
+.admin-bell-panel header .admin-bell-all:disabled { color: var(--ds-muted, #7a8a90); cursor: default; opacity: .7; }
+.admin-bell-panel header .admin-bell-all:not(:disabled):hover { background: var(--brand-50, #eef8fa); }
+.admin-bell-panel header .admin-bell-settings {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; color: var(--ds-ink-2, #4a5a61);
+}
+.admin-bell-panel header .admin-bell-settings:hover { background: var(--ds-surface-2, #f6f8f9); }
+.admin-bell-panel ul { list-style: none; margin: 0; padding: 0; }
+.admin-bell-panel li { border-bottom: 1px solid var(--ds-line-soft, #eef1f3); }
+.admin-bell-panel .rw-swipe-body { display: flex; align-items: stretch; background: var(--ds-surface, #fff); }
+.admin-bell-panel li.unread .rw-swipe-body { background: var(--brand-50, #eef8fa); }
+.admin-bell-panel li .admin-bell-open {
+  display: grid; gap: 3px; flex: 1; min-width: 0; text-align: left; padding: 11px 6px 11px 14px;
+  background: none; border: 0; font: inherit; color: var(--ds-ink, #1d2a30); cursor: pointer;
+}
+.admin-bell-panel li .admin-bell-open:hover { background: color-mix(in srgb, var(--ds-ink, #1d2a30) 4%, transparent); }
 .admin-bell-panel li.unread b::before {
   content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px;
   border-radius: 50%; background: var(--brand); vertical-align: middle;
 }
-.admin-bell-panel li span {
+.admin-bell-panel li:not(.unread) b { font-weight: 500; color: var(--ds-ink-2, #4a5a61); }
+.admin-bell-panel li .admin-bell-open span {
   color: var(--ds-ink-2, #4a5a61); font-size: 13px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .admin-bell-panel li small, .admin-bell-empty { color: var(--ds-muted, #7a8a90); font-size: 12px; }
 .admin-bell-empty { padding: 18px 14px; margin: 0; font-size: 14px; }
+.admin-bell-hint { margin: 0; padding: 10px 14px 12px; color: var(--ds-muted, #7a8a90); font-size: 12px; }
+@media (hover: hover) and (pointer: fine) { .admin-bell-hint { display: none; } }
+.admin-bell-scrim { display: none; }
 
+/* Phones and the Duo: design-system.css hides non-primary top bar buttons
+ * under 900px, which hid the bell. Keep it as a round icon button and open
+ * the list as a sheet across the screen. */
+@media (max-width: 900px) {
+  html body .app-shell .ds-topbar .top-actions .admin-bell-button {
+    display: inline-grid !important; place-items: center; width: 44px; height: 44px; min-height: 44px;
+    padding: 0 !important; border-radius: 999px;
+  }
+  .admin-bell-count { top: 2px; right: 0; }
+  .admin-bell-scrim {
+    display: block; position: fixed; inset: 0; z-index: 59; border: 0; padding: 0;
+    background: rgba(15, 30, 35, .28);
+  }
+  .admin-bell-panel {
+    position: fixed; top: calc(env(safe-area-inset-top) + 60px); left: 8px; right: 8px;
+    width: auto; max-width: 520px; margin-left: auto; max-height: calc(100dvh - env(safe-area-inset-top) - 150px);
+  }
+  .admin-bell-panel li .admin-bell-open { padding-block: 13px; }
+  .rw-read-toggle { width: 44px; height: 44px; }
+}
 
 /* Settings > Notifications */
 .notification-table th:not(:first-child), .notification-table td:not(:first-child) { width: 110px; }
@@ -53,3 +90,9 @@
 /* Settings > Customer alerts */
 .reminder-days { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; }
 .reminder-days .ds-check { white-space: nowrap; }
+
+/* iPhone Duo: the floating side pill keeps a lane on the right, so the
+ * notifications sheet stops short of it (same match as phone.css). */
+@media (max-width: 900px) and (min-width: 450px) and (min-height: 450px) and (max-height: 950px) and (min-aspect-ratio: 3/5) and (pointer: coarse) {
+  .admin-bell-panel { right: max(78px, calc(env(safe-area-inset-right) + 8px)); }
+}

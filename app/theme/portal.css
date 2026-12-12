@@ -100,6 +100,21 @@
 .mp-dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: transparent; }
 .mp-notice.unread .mp-dot { background: var(--brand); }
 .mp-notice.unread .ds-item-body b { font-weight: 700; }
+.mp-notice-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.mp-notice-head small { color: var(--ds-muted); font-size: 13px; }
+.mp-notice-all { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+.mp-notice-all:disabled { opacity: .6; cursor: default; }
+.mp-notice-list { list-style: none; margin: 0; padding: 0; }
+.mp-notice .rw-swipe-body { display: flex; align-items: center; background: var(--ds-surface, #fff); }
+.mp-notice.unread .rw-swipe-body { background: color-mix(in srgb, var(--brand) 6%, var(--ds-surface, #fff)); }
+.mp-notice-open {
+  all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 6px 12px 16px; cursor: pointer;
+}
+.mp-notice-open:focus-visible { outline: 3px solid color-mix(in srgb, var(--brand) 45%, transparent); outline-offset: -3px; }
+.mp-notice:not(.unread) .ds-item-body b { font-weight: 500; color: var(--ds-ink-2, var(--ds-ink)); }
+.mp-notice-hint { margin: 10px 2px 0; color: var(--ds-muted); font-size: 12px; }
+@media (hover: hover) and (pointer: fine) { .mp-notice-hint { display: none; } }
 .mp-chat { display: flex; flex-direction: column; min-height: 520px; }
 .mp-chat .ds-thread { flex: 1; max-height: 60vh; background: var(--ds-surface-2); border-radius: var(--ds-radius) var(--ds-radius) 0 0; }
 .mp-chat-drawer { display: flex; flex-direction: column; }
