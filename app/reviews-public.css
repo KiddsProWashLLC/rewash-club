@@ -1,0 +1,68 @@
+/* Public review pieces: the customer's review page (/r/<code>), the
+   reviews page and website widget (/reviews/<company>), and the review
+   strip on estimates and the quote form. Uses the company's brand colors
+   (--brand from applyBrandColors) with safe fallbacks. */
+
+.rp-stars { position: relative; display: inline-block; line-height: 1; letter-spacing: 1px; white-space: nowrap; vertical-align: -1px; }
+.rp-stars-base { color: #d8dee0; }
+.rp-stars-fill { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: #f5a623; }
+
+.rp-badge { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 999px; background: #fff; border: 1px solid #e1e8ea; box-shadow: 0 1px 2px rgba(16, 40, 48, .05); font: 500 13px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; color: #29464e; }
+.rp-badge-num { font-weight: 800; font-size: 17px; color: #102f37; }
+.rp-badge-count { color: #6b7f85; }
+.rp-g { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); color: #fff; font: 800 12px/1 Arial, sans-serif; }
+
+.rp-card { margin: 0; padding: 16px; background: #fff; border: 1px solid #e1e8ea; border-radius: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rp-card-head { display: flex; align-items: center; gap: 10px; }
+.rp-card-head figcaption { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rp-card-head b { font: 700 14px/1.2 system-ui, -apple-system, sans-serif; color: #102f37; }
+.rp-card-head small { font: 400 12px/1.2 system-ui, -apple-system, sans-serif; color: #6b7f85; display: flex; align-items: center; gap: 6px; }
+.rp-avatar { width: 36px; height: 36px; border-radius: 50%; flex: none; display: grid; place-items: center; object-fit: cover; background: var(--brand-50, #e5f4f7); color: var(--brand-ink, #0b5d6e); font: 700 15px/1 system-ui, sans-serif; }
+.rp-card blockquote { margin: 0; font: 400 14px/1.55 system-ui, -apple-system, sans-serif; color: #29464e; overflow-wrap: anywhere; }
+.rp-clamp { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Strip on estimates and the quote form */
+.rp-strip { width: 100%; margin: 22px 0 0; padding: 18px; border-radius: 18px; background: #f6f9fa; border: 1px solid #e6eef0; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; text-align: left; }
+.rp-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rp-strip-head h3 { margin: 0; font: 700 16px/1.3 system-ui, -apple-system, sans-serif; color: #102f37; }
+.rp-strip-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+
+/* Customer's review page */
+.rp-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, var(--brand-50, #eef7f9) 0%, #f5f8f9 55%); box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.rp-box { width: min(440px, 100%); background: #fff; border: 1px solid #e1e8ea; border-radius: 24px; padding: 30px 24px 24px; box-shadow: 0 18px 40px -24px rgba(16, 47, 55, .35); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; box-sizing: border-box; }
+.rp-logo { max-width: 150px; max-height: 64px; object-fit: contain; }
+.rp-company { font: 800 19px/1.2 system-ui, sans-serif; color: #102f37; }
+.rp-box h1 { margin: 6px 0 0; font: 800 24px/1.25 system-ui, -apple-system, sans-serif; color: #102f37; letter-spacing: -.01em; }
+.rp-box p { margin: 0; font: 400 15px/1.55 system-ui, -apple-system, sans-serif; color: #4a6168; }
+.rp-big-stars { font-size: 30px; color: #f5a623; letter-spacing: 3px; line-height: 1; }
+.rp-google-btn { width: 100%; min-height: 54px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 14px; background: var(--brand, #0797b4); color: #fff; font: 700 17px/1 system-ui, -apple-system, sans-serif; cursor: pointer; margin-top: 8px; text-decoration: none; box-shadow: 0 6px 16px -8px var(--brand, #0797b4); }
+.rp-google-btn .rp-g { width: 26px; height: 26px; font-size: 14px; border: 2px solid #fff; }
+.rp-google-btn:disabled { opacity: .7; }
+.rp-link-btn { border: 0; background: none; padding: 10px; color: var(--brand-ink, #0b5d6e); font: 600 15px/1.3 system-ui, sans-serif; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rp-form { width: 100%; display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.rp-form label, .rp-label { font: 600 14px/1.3 system-ui, sans-serif; color: #29464e; }
+.rp-form textarea { width: 100%; box-sizing: border-box; min-height: 120px; border: 1px solid #cfdadd; border-radius: 12px; padding: 12px; font: 400 16px/1.45 system-ui, sans-serif; color: #102f37; resize: vertical; }
+.rp-pick { display: flex; gap: 4px; }
+.rp-pick button { border: 0; background: none; padding: 2px; font-size: 32px; line-height: 1; color: #d8dee0; cursor: pointer; }
+.rp-pick button.on { color: #f5a623; }
+.rp-send { min-height: 48px; border: 0; border-radius: 12px; background: #102f37; color: #fff; font: 700 16px/1 system-ui, sans-serif; cursor: pointer; }
+.rp-error { color: #b42318; font: 500 14px/1.4 system-ui, sans-serif; }
+.rp-powered { color: #8a9a9f; font: 400 12px/1 system-ui, sans-serif; }
+.rp-fine { font: 400 13px/1.45 system-ui, sans-serif !important; color: #6b7f85 !important; }
+
+/* Reviews page / widget */
+.rp-widget { width: 100%; box-sizing: border-box; padding: 20px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f5f8f9; min-height: 100vh; }
+.rp-widget.rp-embed { background: transparent; min-height: 0; padding: 4px; }
+.rp-widget-inner { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.rp-widget-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rp-widget-head h1 { margin: 0; font: 800 22px/1.2 system-ui, sans-serif; color: #102f37; }
+.rp-widget-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.rp-write { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--brand, #0797b4); color: #fff; font: 700 14px/1 system-ui, sans-serif; text-decoration: none; }
+.rp-attrib { color: #8a9a9f; font: 400 12px/1.4 system-ui, sans-serif; text-align: center; }
+
+@media (max-width: 560px) {
+  .rp-strip { padding: 14px; }
+  .rp-strip-list { grid-template-columns: 1fr; }
+  .rp-box { padding: 26px 18px 20px; border-radius: 20px; }
+  .rp-box h1 { font-size: 22px; }
+}

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../supabase";
 import { applyBrandColors } from "../../tenant-brand";
+import ReviewStrip from "../../review-strip";
 import { QUOTE_BOX } from "../../../supabase/functions/_shared/a2p-campaign.mjs";
 
 type Brand = {
@@ -213,6 +214,7 @@ export default function QuoteRequestPage() {
         <p className="ds-auth-help">
           {brand.name} only uses these details to contact you about your quote.{contact}
         </p>
+        <ReviewStrip slug={slug} place="quote_form" limit={2} />
       </div>
       {!embed && <small className="ref-powered">Powered by ReWash Club</small>}
     </main>

@@ -1,0 +1,99 @@
+/* Reviews screen (app/reviews-admin.tsx). Scoped under .app-shell like the
+   other admin screens so the shared layered CSS can't override it. */
+html body .app-shell .rv-page .rv-card { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+html body .app-shell .rv-page .rv-card h2 { margin: 0; font: 700 17px/1.3 var(--ds-font); color: var(--ds-ink); }
+html body .app-shell .rv-card-head { display: flex; align-items: flex-start; gap: 12px; }
+html body .app-shell .rv-card-head > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+html body .app-shell .rv-grow { flex: 1; }
+html body .app-shell .rv-card-icon { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-50, #e5f4f7); color: var(--brand-ink, #0b5d6e); }
+html body .app-shell .rv-card-icon.rv-google { background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); color: #fff; font: 800 17px/1 Arial, sans-serif; border-radius: 50%; }
+html body .app-shell .rv-stat-rating { display: inline-flex; align-items: center; gap: 6px; }
+html body .app-shell .rv-stat-rating .ds-icon { color: #f5a623; fill: #f5a623; }
+html body .app-shell .rv-tab-count { margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--ds-warn, #c77700); color: #fff; font: 700 11px/18px var(--ds-font); display: inline-block; text-align: center; }
+
+html body .app-shell .rv-stars { display: inline-flex; gap: 1px; vertical-align: -2px; color: var(--ds-line, #d8dee0); }
+html body .app-shell .rv-stars .ds-icon.on { color: #f5a623; fill: #f5a623; }
+
+html body .app-shell .rv-link-saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--ds-line-soft); border-radius: var(--ds-radius-sm); background: var(--ds-surface-2); }
+html body .app-shell .rv-link-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 240px; }
+html body .app-shell .rv-link-text b { font: 600 15px/1.3 var(--ds-font); color: var(--ds-ink); }
+html body .app-shell .rv-link-text small { font: 400 13px/1.4 var(--ds-font); color: var(--ds-muted); }
+html body .app-shell .rv-link-text code { font: 400 12px/1.4 ui-monospace, Menlo, monospace; color: var(--ds-ink-2); overflow-wrap: anywhere; word-break: break-all; }
+html body .app-shell .rv-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+html body .app-shell .rv-link-edit { display: flex; flex-direction: column; gap: 12px; }
+html body .app-shell .rv-inline { display: flex; gap: 8px; min-width: 0; }
+html body .app-shell .rv-inline input { flex: 1; min-width: 0; }
+html body .app-shell .rv-inline .ds-btn { flex: none; }
+html body .app-shell .rv-or { margin: 0; text-align: center; font: 600 12px/1 var(--ds-font); text-transform: uppercase; letter-spacing: .08em; color: var(--ds-faint); }
+html body .app-shell .rv-cancel { align-self: flex-start; }
+html body .app-shell .rv-found { display: flex; flex-direction: column; gap: 8px; }
+html body .app-shell .rv-found-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--ds-line-soft); border-radius: var(--ds-radius-sm); }
+html body .app-shell .rv-found-row > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+html body .app-shell .rv-found-row b { font: 600 14px/1.3 var(--ds-font); color: var(--ds-ink); }
+html body .app-shell .rv-found-row small { font: 400 12px/1.35 var(--ds-font); color: var(--ds-muted); }
+html body .app-shell .rv-found-row .ds-btn { flex: none; }
+html body .app-shell .rv-found-rating { display: inline-flex; align-items: center; gap: 6px; }
+
+html body .app-shell .rv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+html body .app-shell .rv-channel { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--ds-line-soft); border-radius: var(--ds-radius-sm); background: var(--ds-surface-2); }
+html body .app-shell .rv-channel > .ds-check b { font: 700 15px/1 var(--ds-font); }
+html body .app-shell .rv-channel textarea { width: 100%; box-sizing: border-box; font: 400 15px/1.5 var(--ds-font); resize: vertical; }
+html body .app-shell .rv-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+html body .app-shell .rv-chips small { margin-left: auto; }
+html body .app-shell .rv-preview { display: flex; flex-direction: column; gap: 6px; }
+html body .app-shell .rv-preview small { font: 600 12px/1 var(--ds-font); color: var(--ds-muted); }
+html body .app-shell .rv-bubble { margin: 0; max-width: 340px; padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: #e9e9eb; color: #111; font: 400 15px/1.4 -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; white-space: pre-wrap; }
+html body .app-shell .rv-options { display: flex; flex-direction: column; gap: 10px; }
+html body .app-shell .rv-stop-note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--ds-radius-sm); background: var(--brand-50, #eef7f9); }
+html body .app-shell .rv-stop-note .ds-icon { flex: none; margin-top: 2px; }
+html body .app-shell .rv-save { flex-wrap: wrap; }
+html body .app-shell .rv-connect { align-self: flex-start; }
+html body .app-shell .rv-wait { margin: 0; font: 400 14px/1.5 var(--ds-font); }
+
+html body .app-shell .rv-request .ds-item-body b { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html body .app-shell .rv-feedback { padding: 14px 16px; border-bottom: 1px solid var(--ds-line-soft); display: flex; flex-direction: column; gap: 8px; }
+html body .app-shell .rv-feedback:last-child { border-bottom: 0; }
+html body .app-shell .rv-feedback.done { opacity: .6; }
+html body .app-shell .rv-feedback-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+html body .app-shell .rv-feedback-head small { margin-left: auto; color: var(--ds-muted); font: 400 12px/1 var(--ds-font); }
+html body .app-shell .rv-feedback p { margin: 0; font: 400 15px/1.5 var(--ds-font); color: var(--ds-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+html body .app-shell .rv-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+html body .app-shell .rv-list-head .ds-btn { flex: none; }
+html body .app-shell .rv-review { padding: 16px; border-bottom: 1px solid var(--ds-line-soft); display: flex; flex-direction: column; gap: 10px; }
+html body .app-shell .rv-review:last-child { border-bottom: 0; }
+html body .app-shell .rv-review.hidden { opacity: .55; }
+html body .app-shell .rv-review-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+html body .app-shell .rv-review-who { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+html body .app-shell .rv-review-who b { font: 600 15px/1.2 var(--ds-font); color: var(--ds-ink); }
+html body .app-shell .rv-review-who small { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 400 12px/1.2 var(--ds-font); color: var(--ds-muted); }
+html body .app-shell .rv-avatar { width: 38px; height: 38px; border-radius: 50%; flex: none; object-fit: cover; display: grid; place-items: center; background: var(--brand-50, #e5f4f7); color: var(--brand-ink, #0b5d6e); font: 700 15px/1 var(--ds-font); }
+html body .app-shell .rv-review-text { margin: 0; font: 400 15px/1.55 var(--ds-font); color: var(--ds-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+html body .app-shell .rv-reply { padding: 10px 12px; border-left: 3px solid var(--brand); background: var(--ds-surface-2); border-radius: 0 8px 8px 0; }
+html body .app-shell .rv-reply small { font: 600 12px/1 var(--ds-font); color: var(--ds-muted); }
+html body .app-shell .rv-reply p { margin: 4px 0 0; font: 400 14px/1.5 var(--ds-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+html body .app-shell .rv-reply-box { display: flex; flex-direction: column; gap: 8px; }
+html body .app-shell .rv-reply-box textarea { width: 100%; box-sizing: border-box; font: 400 15px/1.5 var(--ds-font); }
+
+html body .app-shell .rv-code { margin: 0; padding: 12px 14px; border-radius: var(--ds-radius-sm); background: #0f2a31; color: #d8f2f7; font: 400 12.5px/1.55 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+html body .app-shell .rv-min { max-width: 340px; }
+html body .app-shell .rv-search { width: 100%; box-sizing: border-box; margin: 4px 0 10px; }
+html body .app-shell .rv-pick { display: flex; flex-direction: column; max-height: 55vh; overflow: auto; }
+
+@media (max-width: 640px) {
+  html body .app-shell .rv-card-head { flex-wrap: wrap; }
+  html body .app-shell .rv-card-head .au-switch { margin-left: 48px; }
+  html body .app-shell .rv-inline { flex-direction: column; }
+  html body .app-shell .rv-inline .ds-btn { width: 100%; justify-content: center; }
+  html body .app-shell .rv-found-row { flex-direction: column; align-items: stretch; }
+  html body .app-shell .rv-list-head { flex-direction: column; align-items: stretch; }
+  html body .app-shell .rv-grid { grid-template-columns: 1fr 1fr; }
+  html body .app-shell .rv-save .au-spacer { display: none; }
+  html body .app-shell .rv-save .ds-btn { flex: 1 1 auto; justify-content: center; }
+}
+
+html body .app-shell .rv-page > .ds-card:not(.ds-card-flush) { padding: 20px; }
+@media (max-width: 640px) {
+  html body .app-shell .rv-page > .ds-card:not(.ds-card-flush) { padding: 16px; }
+}
+html body .app-shell .rv-wait { display: block !important; }

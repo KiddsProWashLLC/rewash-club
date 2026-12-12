@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../theme/icons";
 import { StatusPill } from "../theme/ui";
 import { applyBrandColors } from "../tenant-brand";
+import ReviewStrip from "../review-strip";
 import { staffDeviceOrgs } from "../staff-device";
 import { callFunction } from "../payments";
 import {
@@ -633,6 +634,7 @@ export default function PublicEstimate() {
             </div>
           )}
         </article>
+        <ReviewStrip slug={o.slug} place="estimates" />
         <footer className="pa-footer pd-footer">
           {o.support_email && (
             <a href={`mailto:${o.support_email}`}>

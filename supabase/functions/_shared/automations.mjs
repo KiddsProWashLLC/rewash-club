@@ -21,6 +21,8 @@ export const TRIGGERS = [
   { key: "estimate_approved", label: "Estimate is approved", group: "Sales", help: "The customer said yes." },
   { key: "estimate_declined", label: "Estimate is declined", group: "Sales", help: "The customer said no." },
   { key: "job_completed", label: "Job is finished", group: "Jobs", help: "A one-time job is marked done." },
+  { key: "visit_completed", label: "Plan visit is finished", group: "Jobs", help: "A member's plan visit is marked done." },
+  { key: "service_completed", label: "Visit or job is finished", group: "Jobs", help: "A plan visit or a one-time job is marked done." },
   { key: "invoice_paid", label: "Invoice is paid", group: "Jobs", help: "Paid by card or marked paid." },
   { key: "manual", label: "Started by hand", group: "Other", help: "Start it for a lead from the Leads screen." },
 ];
@@ -276,6 +278,7 @@ export const MERGE_FIELDS = [
   ["{email}", "Their email"],
   ["{source}", "Where the lead came from"],
   ["{quote_link}", "Your quote form link"],
+  ["{review_link}", "Their Google review link"],
 ];
 
 /** Fills {first_name} and the other fields. Unknown fields are left blank. */
@@ -383,6 +386,7 @@ export function evaluateCondition(step, facts = {}) {
 
 /** Why a run stops before its next step, or "" to keep going. */
 export function stopReason(automation, facts = {}) {
+  if (automation?.stop_on_review && facts.reviewed) return facts.reviewed === "feedback" ? "feedback" : "reviewed";
   if (automation?.stop_on_reply && facts.replied) return "replied";
   if (automation?.stop_when_booked) {
     if (facts.stage === "won") return "booked";
@@ -405,6 +409,9 @@ export const STOP_LABELS = {
   step_removed: "Step was removed",
   ended: "Reached an End step",
   no_contact: "Lead or customer was deleted",
+  reviewed: "Went to leave a review",
+  feedback: "Sent private feedback",
+  no_review_link: "No Google review link saved",
 };
 
 /** Ready-made automations to start from. */
