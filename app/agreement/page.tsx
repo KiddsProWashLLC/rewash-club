@@ -8,6 +8,7 @@ import { Icon } from "../theme/icons";
 import { StatusPill } from "../theme/ui";
 import { applyBrandColors } from "../tenant-brand";
 import { supabase } from "../supabase";
+import { marketingCheckboxText, serviceCheckboxText } from "../../supabase/functions/_shared/a2p-campaign.mjs";
 import { billingSummary, termsParagraphs, usedQuarterCaption, usedQuarters } from "../plan-helpers";
 import "../payments.css";
 import { billingCall, cardLabel, cents, longDate, takeCheckoutReturn, type BillingState } from "../payments";
@@ -364,19 +365,11 @@ export default function PublicAgreement() {
               </label>
               <label className="mp-consent">
                 <input type="checkbox" checked={sms} onChange={(e) => setSms(e.target.checked)} />
-                <span>
-                  I agree to optional service-related text messages from {o.name}.
-                  Message frequency varies. Message and data rates may apply. Reply
-                  STOP to opt out or HELP for help. Consent is not a condition of
-                  purchase.
-                </span>
+                <span>{serviceCheckboxText(o.name)}</span>
               </label>
               <label className="mp-consent">
                 <input type="checkbox" checked={dealsText} onChange={(e) => setDealsText(e.target.checked)} />
-                <span>
-                  Optional: text me occasional deals and seasonal reminders from {o.name}. Up to 4 msgs/mo.
-                  Message and data rates may apply. Reply STOP to opt out. Consent is not a condition of purchase.
-                </span>
+                <span>{marketingCheckboxText(o.name)}</span>
               </label>
               <label className="mp-consent">
                 <input type="checkbox" checked={dealsEmail} onChange={(e) => setDealsEmail(e.target.checked)} />

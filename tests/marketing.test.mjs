@@ -120,7 +120,12 @@ test("new registrations cover service texts and marketing", () => {
   });
   assert.ok(campaignCoversMarketing(payload.useCaseCategories));
   assert.ok(payload.useCaseCategories.includes("CUSTOMER_CARE"));
-  assert.match(payload.useCaseOptInDescription, /separately opt in/);
+  assert.match(payload.useCaseOptInDescription, /needs its own consent/);
+  // Every way in is quoted word for word, and the flow fits Twilio's limit.
+  assert.match(payload.useCaseOptInDescription, /box: "I agree to receive service-related text messages from Salty Softwash/);
+  assert.match(payload.useCaseOptInDescription, /Online quote request form, box: "Optional: text me about my quote/);
+  assert.match(payload.useCaseOptInDescription, /"Optional: text me occasional deals and seasonal reminders from Salty Softwash\. Up to 4 msgs\/mo\./);
+  assert.ok(payload.useCaseOptInDescription.length <= 2048);
   const samples = Object.keys(payload).filter((k) => k.startsWith("useCaseSampleMessage")).map((k) => payload[k]);
   assert.ok(samples.some((s) => /save 15%/.test(s)));
   assert.ok(samples.every((s) => s.startsWith("Salty Softwash")));
@@ -129,6 +134,10 @@ test("new registrations cover service texts and marketing", () => {
 test("a combined campaign for older service-only registrations", () => {
   const form = buildMixedCampaignForm({ brandSid: "BN1", company: "Kidds ProWash", slug: "kidds-prowash", settings: { contact_phone: "+16785551234" } });
   assert.equal(form.get("UsAppToPersonUsecase"), "MIXED");
+  // Carriers want the spoken consent script word for word in the message flow.
+  assert.match(form.get("MessageFlow"), /word for word: "Can Kidds ProWash text your estimate or invoice to this number\?/);
+  assert.match(form.get("MessageFlow"), /Reply STOP to opt out or HELP for help\. Is that okay\?"/);
+  assert.ok(form.get("MessageFlow").length <= 2048, `message flow is ${form.get("MessageFlow").length} characters`);
   assert.equal(form.get("PrivacyPolicyUrl"), "https://rewashclub.com/legal/kidds-prowash/privacy");
   assert.equal(form.get("TermsAndConditionsUrl"), "https://rewashclub.com/legal/kidds-prowash/sms-terms");
   const samples = form.getAll("MessageSamples");
@@ -136,6 +145,19 @@ test("a combined campaign for older service-only registrations", () => {
   assert.ok(samples.some((s) => /save 15%/.test(s)));
   assert.ok(samples.some((s) => /scheduled|on the way|estimate/.test(s)));
   assert.match(form.get("HelpMessage"), /\+16785551234/);
+  // Flags must match the samples: a real link is shown, no phone number is.
+  assert.equal(samples.length, 5);
+  assert.equal(samples.filter((s) => /save 15%|stop by|last .* cleaning/.test(s)).length, 2);
+  assert.ok(samples.every((s) => !/\[Link\]/.test(s)));
+  assert.equal(form.get("HasEmbeddedLinks"), "true");
+  assert.ok(samples.some((s) => /https:\/\/app\.rewashclub\.com\//.test(s)));
+  assert.equal(form.get("HasEmbeddedPhone"), "false");
+  assert.equal(form.get("AgeGated"), "false");
+  assert.equal(form.get("DirectLending"), "false");
+  // A long company name still fits.
+  const long = buildMixedCampaignForm({ brandSid: "BN1", company: "Kidd's ProWash Exterior Cleaning and Pressure Washing Services LLC", slug: "kidds-prowash", settings: {} });
+  assert.ok(long.get("MessageFlow").length <= 2048);
+  assert.match(long.get("HelpMessage"), /reply to this text/);
   assert.match(form.get("MessageFlow"), /legal\/kidds-prowash\/sms-opt-in/);
   assert.equal(campaignCoversMarketing(["ACCOUNT_NOTIFICATION", "CUSTOMER_CARE"]), false);
   assert.equal(campaignCoversMarketing("MIXED"), true);

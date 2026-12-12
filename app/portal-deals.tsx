@@ -4,6 +4,7 @@
 // Service texts (reminders, on my way) are separate and not changed here.
 import { useEffect, useState } from "react";
 import { supabase as db } from "./supabase";
+import { marketingCheckboxText } from "../supabase/functions/_shared/a2p-campaign.mjs";
 
 export default function PortalDeals({ memberId, companyName, show }: { memberId: string; companyName: string; show: (m: string) => void }) {
   const [pref, setPref] = useState<{ marketing_sms_status?: string; marketing_email_status?: string; sms_consent_status?: string } | null>(null),
@@ -48,9 +49,7 @@ export default function PortalDeals({ memberId, companyName, show }: { memberId:
       <div className="ds-card-body">
         <label className="ds-check">
           <input type="checkbox" disabled={busy} checked={textOn} onChange={(e) => void set("sms", e.target.checked)} />
-          <span>
-            Text me occasional deals and seasonal reminders from {companyName}. Up to 4 msgs/mo. Msg &amp; data rates may apply. Reply STOP to opt out.
-          </span>
+          <span>{marketingCheckboxText(companyName)}</span>
         </label>
         <label className="ds-check" style={{ marginTop: 12 }}>
           <input type="checkbox" disabled={busy} checked={emailOn} onChange={(e) => void set("email", e.target.checked)} />

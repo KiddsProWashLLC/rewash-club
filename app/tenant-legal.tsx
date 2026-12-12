@@ -1,5 +1,6 @@
 import Link from "next/link";
 import "./legal.css";
+import { QUOTE_BOX, marketingCheckboxText, serviceCheckboxText, verbalScript } from "../supabase/functions/_shared/a2p-campaign.mjs";
 
 export default function TenantLegal({
   slug,
@@ -80,8 +81,10 @@ export function TenantSmsOptIn({ slug, brand }: { slug: string; brand: any }) {
         <h1>SMS opt-in example</h1>
         <p className="legal-summary">
           This public example shows carrier reviewers exactly how customers can
-          optionally consent to service-related text messages while accepting a
-          private service agreement. It does not collect or submit information.
+          optionally consent to text messages from {company}: on the service
+          agreement, when approving an estimate, on the quote request form, by
+          phone or in person for a requested estimate or invoice, and
+          separately for deals. It does not collect or submit information.
         </p>
         <section className="legal-section sms-evidence-card">
           <h2>Service agreement contact information</h2>
@@ -96,14 +99,7 @@ export function TenantSmsOptIn({ slug, brand }: { slug: string; brand: any }) {
           </label>
           <label className="sms-evidence-consent">
             <input type="checkbox" disabled />
-            <span>
-              I agree to receive service-related text messages from {company},
-              including appointment reminders, scheduling changes, technician
-              arrival notices, work-status updates, report links, and support
-              replies. Message frequency varies. Message and data rates may
-              apply. Reply STOP to opt out or HELP for help. Consent is not a
-              condition of purchase.
-            </span>
+            <span>{serviceCheckboxText(company)}</span>
           </label>
           <p>
             Review the <a href={`/legal/${slug}/privacy`}>Privacy Policy</a> and{" "}
@@ -123,20 +119,36 @@ export function TenantSmsOptIn({ slug, brand }: { slug: string; brand: any }) {
         <section className="legal-section">
           <h2>Estimates and invoices a customer asks for</h2>
           <p>
-            When a customer asks {company} for a quote by phone or in person and
-            gives their mobile number to receive it by text, staff confirm that
-            request in the app before sending. Only that one estimate or invoice
-            link is sent, and it ends with &quot;Reply STOP to opt out.&quot;
-            It does not sign the customer up for other texts, and nothing is
-            sent to a number that replied STOP.
+            When a customer asks {company} for a quote or a bill by phone or in
+            person and gives their mobile number to receive it by text, staff
+            read this script word for word and send only after the customer
+            says yes:
+          </p>
+          <blockquote className="legal-script">&quot;{verbalScript(company)}&quot;</blockquote>
+          <p>
+            Staff record that yes in the app before sending. Only that one
+            estimate or invoice link is sent, and it ends with &quot;Reply STOP
+            to opt out.&quot; It does not sign the customer up for other texts,
+            and nothing is sent to a number that replied STOP. Consent to
+            marketing texts is never taken by phone or in person.
           </p>
           <p>
-            When approving an estimate online, customers also see a separate,
-            optional, unchecked box: &quot;Text me updates about this work (on
-            my way, job done, scheduling). Message frequency varies. Message and
-            data rates may apply. Reply STOP to opt out, HELP for help. Not
-            required to approve.&quot;
+            When approving an estimate online, customers see the same separate,
+            optional, unchecked box as on the service agreement: &quot;
+            {serviceCheckboxText(company)}&quot;
           </p>
+        </section>
+        <section className="legal-section sms-evidence-card">
+          <h2>Online quote request form</h2>
+          <p>
+            People asking {company} for a quote online see this separate,
+            optional box, unchecked by default. They can request a quote
+            without ticking it.
+          </p>
+          <label className="sms-evidence-consent">
+            <input type="checkbox" disabled />
+            <span>{QUOTE_BOX}</span>
+          </label>
         </section>
         <section className="legal-section sms-evidence-card">
           <h2>Deals and seasonal reminders (marketing texts)</h2>
@@ -147,11 +159,7 @@ export function TenantSmsOptIn({ slug, brand }: { slug: string; brand: any }) {
           </p>
           <label className="sms-evidence-consent">
             <input type="checkbox" disabled />
-            <span>
-              Optional: text me occasional deals and seasonal reminders from{" "}
-              {company}. Up to 4 msgs/mo. Message and data rates may apply.
-              Reply STOP to opt out. Consent is not a condition of purchase.
-            </span>
+            <span>{marketingCheckboxText(company)}</span>
           </label>
           <p>
             Customers who already agreed to service texts may get one

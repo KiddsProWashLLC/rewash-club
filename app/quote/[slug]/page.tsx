@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../supabase";
 import { applyBrandColors } from "../../tenant-brand";
+import { QUOTE_BOX } from "../../../supabase/functions/_shared/a2p-campaign.mjs";
 
 type Brand = {
   name: string;
@@ -193,8 +194,7 @@ export default function QuoteRequestPage() {
           <label className="qf-optin">
             <input type="checkbox" checked={smsConsent} onChange={(e) => setSmsConsent(e.target.checked)} />
             <span>
-              Optional: text me about my quote and this work at the number above (quote, scheduling, on my way, job done). Message frequency varies.
-              Message and data rates may apply. Reply STOP to opt out, HELP for help. Not required to get a quote. See our{" "}
+              {QUOTE_BOX} See our{" "}
               <a href={`/legal/${slug}/sms-terms`} target="_blank" rel="noreferrer">
                 SMS terms
               </a>{" "}
