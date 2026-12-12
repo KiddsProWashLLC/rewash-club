@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { Icon } from "./theme/icons";
 import { callFunction } from "./payments";
+import { useSubpage } from "./nav-stack";
 import {
   formatMoney,
   DEFAULT_SIZE_TIERS,
@@ -151,84 +152,64 @@ export function useOrgBrand(organizationId: string) {
 }
 
 /**
- * Shows the customer's estimate or invoice page inside the app, filled from
- * the editor's draft. Nothing is sent, fetched by link, or marked viewed.
+ * Shows the customer's estimate or invoice page inside the app as a full
+ * screen page, filled from the editor's draft, with Back and Send. Nothing is
+ * sent, fetched by link, or marked viewed. The page is shown at the real width
+ * of the screen (never scaled), so it looks exactly like the customer's link.
  */
 export function PreviewDialog({ kind, payload, onClose, onSend }: { kind: "estimate" | "invoice"; payload: any; onClose: () => void; onSend?: () => void }) {
-  const [picked, setWidth] = useState<"phone" | "computer" | null>(null);
+  const [width, setWidth] = useState<"phone" | "computer">("computer");
   const [src, setSrc] = useState("");
-  const [box, setBox] = useState({ w: 0, h: 0 });
-  // Until staff pick one, show the size that matches the screen they're on.
-  const width = picked || (box.w && box.w < 560 ? "phone" : "computer");
-  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  const [wide, setWide] = useState(false);
+  useSubpage("Back", onClose, { overlay: true });
   useEffect(() => {
     sessionStorage.setItem(`rewash:preview:${kind}`, JSON.stringify(payload));
     setSrc(`/${kind}?preview=1&at=${Date.now()}`);
   }, [kind, payload]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  // The page is laid out at a real phone (390px) or computer (1200px) width,
-  // then scaled down to fit, so both sizes look right on any screen.
-  useEffect(() => {
-    if (!frame) return;
-    const measure = () => setBox({ w: frame.clientWidth, h: frame.clientHeight });
+    const measure = () => setWide(window.innerWidth >= 900);
     measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(frame);
-    return () => watch.disconnect();
-  }, [frame]);
-  // Phone: lay the page out at the room there is (up to a 390px phone), never
-  // scaled. A scaled iframe on iPhone kept its unscaled width and left a gap on
-  // the right, so the page looked off-center. Computer: 1200px, scaled to fit.
-  const room = Math.max(0, box.w - (width === "phone" ? 24 : 0));
-  const pageWidth = width === "phone" ? Math.min(390, room || 390) : 1200;
-  const scale = width === "phone" ? 1 : room ? Math.min(1, room / pageWidth) : 1;
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", measure);
+    document.documentElement.classList.add("sales-pv-open");
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", measure);
+      document.documentElement.classList.remove("sales-pv-open");
+    };
+  }, [onClose]);
+  const asPhone = wide && width === "phone";
   return (
-    <div className="ds-modal-layer">
-      <button className="ds-modal-backdrop" aria-label="Close preview" onClick={onClose} />
-      <div className="ds-modal sales-preview" role="dialog" aria-modal="true" aria-labelledby="sales-preview-title">
-        <div className="ds-modal-head sales-preview-head">
-          <h2 id="sales-preview-title">Preview: what your customer sees</h2>
-          <div className="sales-preview-bar">
-            <div className="sales-preview-sizes" role="group" aria-label="Preview size">
+    <div className="sales-pv" role="dialog" aria-modal="true" aria-labelledby="sales-pv-title">
+      <header className="sales-pv-bar">
+        <button className="sales-pv-back" onClick={onClose}>
+          <Icon name="back" size={20} />
+          Back
+        </button>
+        <div className="sales-pv-title">
+          <h2 id="sales-pv-title">Preview</h2>
+          <small>What your customer will see</small>
+        </div>
+        <div className="sales-pv-actions">
+          {wide && (
+            <div className="sales-pv-sizes" role="group" aria-label="Preview size">
               {(["phone", "computer"] as const).map((w) => (
-                <button key={w} className={`ds-btn ds-btn-sm ${width === w ? "ds-btn-primary" : "ds-btn-ghost"}`} aria-pressed={width === w} onClick={() => setWidth(w)}>
+                <button key={w} className={width === w ? "is-on" : ""} aria-pressed={width === w} onClick={() => setWidth(w)}>
                   {w === "phone" ? "Phone" : "Computer"}
                 </button>
               ))}
             </div>
-            {onSend && (
-              <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={onSend}>
-                <Icon name="inbox" size={14} /> Send
-              </button>
-            )}
-          </div>
-          <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn sales-preview-close" aria-label="Close" onClick={onClose}>
-            <Icon name="close" size={18} />
-          </button>
+          )}
+          {onSend && (
+            <button className="ds-btn ds-btn-primary sales-pv-send" onClick={onSend}>
+              <Icon name="inbox" size={16} /> Send
+            </button>
+          )}
         </div>
-        <div className="sales-preview-frame" ref={setFrame}>
-          <div
-            className={`sales-preview-device is-${width}`}
-            style={{ width: pageWidth * scale, height: box.h ? box.h - (width === "phone" ? 24 : 0) : "100%" }}
-          >
-            {src && (
-              <iframe
-                title="Customer preview"
-                src={src}
-                style={{
-                  width: pageWidth,
-                  minWidth: pageWidth,
-                  height: box.h ? (box.h - (width === "phone" ? 24 : 0)) / scale : "100%",
-                  transform: scale === 1 ? undefined : `scale(${scale})`,
-                }}
-              />
-            )}
-          </div>
-        </div>
+      </header>
+      <div className={`sales-pv-stage${asPhone ? " is-phone" : ""}`}>
+        {src && <iframe title="Customer preview" src={src} />}
       </div>
     </div>
   );
