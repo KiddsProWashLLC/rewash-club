@@ -12,6 +12,7 @@ import { Card, Empty, PageHead, StatusPill } from "./theme/ui";
 import { estimateValue } from "./one-time-stats";
 import { DEFAULT_FEATURES, kindOn, type BusinessFeatures, type NavKind } from "./business-features";
 import "./ceo-dashboard.css";
+import { isHomeEntry, readLayout, saveLayoutPart } from "./dashboard-layout";
 
 const DAY = 86400000;
 
@@ -58,7 +59,9 @@ const LATER_CARDS: [string, CardId[]][] = [
   ["v:sales", ["estimates", "invoices"]],
   ["v:jobs", ["jobs"]],
 ];
-const LAYOUT_MARKS = LATER_CARDS.map(([mark]) => mark);
+// "ceo:saved" tells this page's saved choices apart from a row that only
+// holds the home Dashboard's (those entries start with "home:").
+const LAYOUT_MARKS = [...LATER_CARDS.map(([mark]) => mark), "ceo:saved"];
 
 // Metrics a goal can track. "now" metrics are a running total (progress is
 // measured from where you were when the goal was set); "period" metrics count
@@ -151,12 +154,15 @@ export default function CeoDashboard({
   navigate,
   programName = "Service Plan",
   features = DEFAULT_FEATURES,
+  title = "CEO dashboard",
 }: {
   organizationId: string;
   showToast: (s: string) => void;
   navigate?: (section: string) => void;
   programName?: string;
   features?: BusinessFeatures;
+  /** Shown as the Reports page's Overview. */
+  title?: string;
 }) {
   // Only the cards (and goal types) that fit what this company sells.
   const DEFAULT_CARDS: CardId[] = CEO_CARDS.filter((c) => kindOn(c.kind, features)).map((c) => c.id);
@@ -223,13 +229,9 @@ export default function CeoDashboard({
     // Which cards this person turned on: saved row first, then this browser.
     let saved: string[] | null = null;
     if (uid) {
-      const { data: layout } = await db
-        .from("business_dashboard_layouts")
-        .select("cards")
-        .eq("organization_id", organizationId)
-        .eq("auth_user_id", uid)
-        .maybeSingle();
-      if (Array.isArray(layout?.cards)) saved = layout.cards;
+      const row = (await readLayout(organizationId, uid))?.filter((entry) => !isHomeEntry(entry));
+      // Only count it as saved here if this page's choices were saved.
+      if (row && row.some((entry) => LAYOUT_MARKS.includes(entry) || (ALL_CARDS as string[]).includes(entry))) saved = row;
     }
     if (!saved) {
       try {
@@ -320,13 +322,8 @@ export default function CeoDashboard({
     const stored = [...next, ...LAYOUT_MARKS];
     localStorage.setItem(localKey, JSON.stringify(stored));
     if (!userId) return;
-    const { error } = await db
-      .from("business_dashboard_layouts")
-      .upsert(
-        { organization_id: organizationId, auth_user_id: userId, cards: stored, updated_at: new Date().toISOString() },
-        { onConflict: "organization_id,auth_user_id" },
-      );
-    if (error && !needsSql) showToast(`Your card choices are saved on this device only: ${error.message}`);
+    const error = await saveLayoutPart(organizationId, userId, false, stored);
+    if (error && !needsSql) showToast(`Your card choices are saved on this device only: ${error}`);
   };
 
   if (loading) return <div className="admin-dashboard-loading">Loading your business numbers…</div>;
@@ -516,7 +513,7 @@ export default function CeoDashboard({
   return (
     <section className="admin-page ds-dashboard ceo-dashboard">
       <PageHead
-        title="CEO dashboard"
+        title={title}
         subtitle={`${shortDate(r.start)} to ${shortDate(r.end < todayKey ? r.end : todayKey)}`}
         actions={
           <>
