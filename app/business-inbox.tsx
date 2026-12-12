@@ -1,4 +1,5 @@
 "use client";
+import { textingLockButton, textingLockText, textingLockTitle, type TextingLock } from "./texting-lock";
 import { companyTimeZone } from "./company-time.mjs";
 import { fetchAll } from "./fetch-all";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -50,7 +51,7 @@ async function functionFailure(error: any, data: any): Promise<{ code: string; m
 
 const STATUS_LABEL: Record<string, string> = { queued: "Sending", accepted: "Sending", sending: "Sending", sent: "Sent", delivered: "Delivered", undelivered: "Not delivered", failed: "Failed", received: "" };
 
-export default function BusinessInbox({ organizationId, companyName: _companyName, showToast, navigate }: { organizationId: string; companyName: string; showToast: (s: string) => void; navigate?: (section: string) => void }) {
+export default function BusinessInbox({ organizationId, companyName: _companyName, showToast, navigate, textingLock = null }: { organizationId: string; companyName: string; showToast: (s: string) => void; navigate?: (section: string) => void; textingLock?: TextingLock }) {
   const [conversations, setConversations] = useState<any[]>([]), [selectedId, setSelectedId] = useState(""), [messages, setMessages] = useState<any[]>([]), [members, setMembers] = useState<any[]>([]), [preference, setPreference] = useState<any>(null), [query, setQuery] = useState(""), [filter, setFilter] = useState("all"), [body, setBody] = useState(""), [loading, setLoading] = useState(true), [sending, setSending] = useState(false), [newOpen, setNewOpen] = useState(false), [pickQuery, setPickQuery] = useState(""), [sendError, setSendError] = useState<{ code: string; message: string } | null>(null), [texting, setTexting] = useState<{ ready: boolean; checked: boolean }>({ ready: true, checked: false });
   const threadRef = useRef<HTMLDivElement>(null), inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -124,7 +125,8 @@ export default function BusinessInbox({ organizationId, companyName: _companyNam
 
   const consent = preference?.sms_consent_status as string | undefined;
   const blocker: null | { tone: "warn" | "bad"; title: string; text: string; action?: { label: string; run: () => void } } =
-    texting.checked && !texting.ready ? { tone: "warn", title: "Texting isn't turned on yet", text: "Your business number needs to finish setup and carrier approval before texts can go out.", action: navigate ? { label: "Finish setup", run: () => navigate("Communications") } : undefined }
+    texting.checked && !texting.ready && textingLock ? { tone: "warn", title: textingLockTitle(textingLock), text: textingLockText(textingLock), action: navigate ? { label: textingLockButton(textingLock), run: () => navigate("Billing") } : undefined }
+    : texting.checked && !texting.ready ? { tone: "warn", title: "Texting isn't turned on yet", text: "Your business number needs to finish setup and carrier approval before texts can go out.", action: navigate ? { label: "Finish setup", run: () => navigate("Communications") } : undefined }
     : active?.member_id && consent === "opted_out" ? { tone: "bad", title: `${firstName(active)} replied STOP`, text: "They opted out of texts. You can't text them unless they text START to your number." }
     : active?.member_id && consent !== "opted_in" ? { tone: "warn", title: `${firstName(active)} hasn't agreed to texts yet`, text: "Record their OK to receive service texts before you send one.", action: { label: "Record consent", run: () => void recordConsent() } }
     : null;
