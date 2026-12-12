@@ -25,6 +25,7 @@ import {
   saveNewCustomerExtras,
   useProfilesMap,
 } from "./customer-profile";
+import { SalesWorkList, useSalesWork, workSummaries } from "./customer-workspace";
 import { Icon } from "./theme/icons";
 import { Card, Empty, PageHead, Stat, StatusPill, humanize, initialsOf } from "./theme/ui";
 import { pickPhotoVisit, visitOrderQuarters } from "./plan-helpers";
@@ -558,6 +559,12 @@ function MemberWorkspace({
     membership = member.memberships?.[0];
   // The phone's top bar shows "‹ Members", and back swipe returns to the list.
   useSubpage("Members", back);
+  const salesWork = useSalesWork(member.id);
+  const workSum = workSummaries(salesWork);
+  const newEstimateFor = () => {
+    sessionStorage.setItem("rewash:new-estimate-member", String(member.id));
+    navigate("Estimates");
+  };
   const [profile, setProfile] = useState({
     first_name: member.first_name,
     last_name: member.last_name,
@@ -1036,6 +1043,10 @@ function MemberWorkspace({
     { key: "Health", label: "Home health", icon: "heart", more: true, summary: property?.home_health != null ? `${property.home_health} / 100` : "Not assessed" },
     { key: "Touch-Ups", label: "Touch-ups", icon: "wrench", more: true, count: openTouchups.length, summary: openTouchups.length ? `${openTouchups.length} open` : "None open" },
     { key: "Rewards", label: "Rewards", icon: "gift", more: true, summary: referrals.length ? `${referrals.length} referral${referrals.length === 1 ? "" : "s"}` : "No referrals yet" },
+    // One-time work for this member (extra services outside the plan).
+    { key: "Estimates", label: "Estimates", icon: "clipboard", more: true, count: workSum.openEstimates, summary: workSum.estimates },
+    { key: "Jobs", label: "One-time jobs", icon: "briefcase", more: true, count: workSum.upcomingJobs, summary: workSum.jobs },
+    { key: "Invoices", label: "Invoices", icon: "receipt", more: true, count: workSum.unpaid, summary: workSum.invoices },
   ];
   function agreementStatusText(a: any) {
     return ["sent", "viewed"].includes(a.status) && a.public_token_expires_at && new Date(a.public_token_expires_at) < new Date() ? "expired" : a.status;
@@ -1554,6 +1565,19 @@ function MemberWorkspace({
           </Card>
         </div>
       )}
+      {tab === "Estimates" && <SalesWorkList kind="estimates" work={salesWork} navigate={navigate} onNew={newEstimateFor} />}
+      {tab === "Jobs" && (
+        <SalesWorkList
+          kind="jobs"
+          work={salesWork}
+          navigate={navigate}
+          onNew={() => {
+            sessionStorage.setItem("rewash:new-job-member", String(member.id));
+            navigate("Jobs");
+          }}
+        />
+      )}
+      {tab === "Invoices" && <SalesWorkList kind="invoices" work={salesWork} navigate={navigate} />}
       {tab === "Rewards" && (
         <RewardsAdmin
           member={member}

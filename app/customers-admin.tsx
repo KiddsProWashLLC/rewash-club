@@ -8,6 +8,7 @@ import AddressInput from "./address-input";
 import { useEffect, useMemo, useState } from "react";
 import DrawerBack from "./drawer-back";
 import CustomerImport from "./customer-import";
+import CustomerWorkspace from "./customer-workspace";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
@@ -133,6 +134,28 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     navigate("Estimates");
   };
 
+  // An existing customer opens as their profile page; the drawer is only for adding.
+  if (editing)
+    return (
+      <CustomerWorkspace
+        key={editing.id}
+        customer={editing}
+        organizationId={organizationId}
+        showToast={showToast}
+        navigate={navigate}
+        newEstimate={newEstimate}
+        back={() => setEditing(null)}
+        onRefresh={async () => {
+          const list = await load();
+          setEditing((cur: any) => (cur ? list.find((x: any) => x.id === cur.id) || cur : cur));
+        }}
+        onDeleted={async () => {
+          setEditing(null);
+          await load();
+        }}
+      />
+    );
+
   if (needsSql && !rows.length)
     return (
       <section className="ds-page">
@@ -241,10 +264,10 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
           onImported={() => void load()}
         />
       )}
-      {(editing || adding) && (
+      {adding && (
         <CustomerDrawer
-          key={editing?.id || "new"}
-          customer={editing}
+          key="new"
+          customer={null}
           organizationId={organizationId}
           showToast={showToast}
           navigate={navigate}
