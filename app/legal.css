@@ -35,3 +35,4 @@
 .sms-evidence-consent{display:grid;grid-template-columns:20px 1fr;gap:12px;align-items:start;padding:16px;border:1px solid var(--brand-100);border-radius:var(--ds-radius);background:var(--brand-50);font-size:14px;line-height:1.6;color:var(--ds-ink-2)}
 .sms-evidence-consent input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--brand)}
 @media(max-width:640px){.legal-nav-links a:not(:last-child){display:none}.legal-main{padding:32px 16px 56px}.legal-section{padding:18px}.legal-summary{padding:16px 18px;font-size:16px}}
+.legal-script { margin: 8px 0 12px; padding: 12px 16px; border-left: 3px solid var(--brand, #0b7285); background: #f6f8fa; border-radius: 8px; font-style: italic; }

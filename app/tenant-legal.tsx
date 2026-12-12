@@ -1,5 +1,6 @@
 import Link from "next/link";
 import "./legal.css";
+import { verbalScript } from "../supabase/functions/_shared/a2p-campaign.mjs";
 
 export default function TenantLegal({
   slug,
@@ -123,12 +124,18 @@ export function TenantSmsOptIn({ slug, brand }: { slug: string; brand: any }) {
         <section className="legal-section">
           <h2>Estimates and invoices a customer asks for</h2>
           <p>
-            When a customer asks {company} for a quote by phone or in person and
-            gives their mobile number to receive it by text, staff confirm that
-            request in the app before sending. Only that one estimate or invoice
-            link is sent, and it ends with &quot;Reply STOP to opt out.&quot;
-            It does not sign the customer up for other texts, and nothing is
-            sent to a number that replied STOP.
+            When a customer asks {company} for a quote or a bill by phone or in
+            person and gives their mobile number to receive it by text, staff
+            read this script word for word and send only after the customer
+            says yes:
+          </p>
+          <blockquote className="legal-script">&quot;{verbalScript(company)}&quot;</blockquote>
+          <p>
+            Staff record that yes in the app before sending. Only that one
+            estimate or invoice link is sent, and it ends with &quot;Reply STOP
+            to opt out.&quot; It does not sign the customer up for other texts,
+            and nothing is sent to a number that replied STOP. Consent to
+            marketing texts is never taken by phone or in person.
           </p>
           <p>
             When approving an estimate online, customers also see a separate,

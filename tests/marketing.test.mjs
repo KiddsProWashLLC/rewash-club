@@ -129,6 +129,10 @@ test("new registrations cover service texts and marketing", () => {
 test("a combined campaign for older service-only registrations", () => {
   const form = buildMixedCampaignForm({ brandSid: "BN1", company: "Kidds ProWash", slug: "kidds-prowash", settings: { contact_phone: "+16785551234" } });
   assert.equal(form.get("UsAppToPersonUsecase"), "MIXED");
+  // Carriers want the spoken consent script word for word in the message flow.
+  assert.match(form.get("MessageFlow"), /word for word: "Can Kidds ProWash text your estimate or invoice to this number\?/);
+  assert.match(form.get("MessageFlow"), /Reply STOP to opt out or HELP for help\. Is that okay\?"/);
+  assert.ok(form.get("MessageFlow").length <= 2048, `message flow is ${form.get("MessageFlow").length} characters`);
   assert.equal(form.get("PrivacyPolicyUrl"), "https://rewashclub.com/legal/kidds-prowash/privacy");
   assert.equal(form.get("TermsAndConditionsUrl"), "https://rewashclub.com/legal/kidds-prowash/sms-terms");
   const samples = form.getAll("MessageSamples");

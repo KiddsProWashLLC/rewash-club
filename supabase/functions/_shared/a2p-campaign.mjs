@@ -68,6 +68,11 @@ function withSender(sample, company) {
     : `${company}: ${text}`;
 }
 
+/** What staff say, word for word, before texting an estimate or invoice someone asked for by phone or in person. */
+export function verbalScript(company) {
+  return `Can ${company} text your estimate or invoice to this number? You'll get one text with a link. Message and data rates may apply. Reply STOP to opt out or HELP for help. Is that okay?`;
+}
+
 function compliantFlow(
   flow,
   company,
@@ -78,9 +83,12 @@ function compliantFlow(
   const base =
     String(flow || "").trim() ||
     `Customers opt in using a separate, optional, unchecked SMS consent checkbox presented with the ${company} online service agreement. Customers can also tick a separate, optional, unchecked SMS box when approving a ${company} estimate online. Consent is not a condition of purchase.`;
-  const requested = /asked to receive|requested message/i.test(base)
+  // Carriers reject a VERBAL opt-in unless the spoken script is given word
+  // for word, so it is always included (unless the company's own text
+  // already has one).
+  const requested = /word for word/i.test(base)
     ? ""
-    : `Customers who ask ${company} for a quote may also give their mobile number to staff by phone or in person and ask to receive their estimate or invoice by text; staff record that request before anything is sent, and only that requested message is sent unless the customer opts in separately.`;
+    : `Phone or in-person requests: when a customer asks ${company} for a quote or a bill by phone or in person, staff read this script word for word: "${verbalScript(company)}" Staff send only after the customer says yes, and record that yes (with the date, time and staff member) in ${company}'s records first. Only that one estimate or invoice text is sent; it does not sign the customer up for other texts. Marketing consent is never taken by phone or in person.`;
   const marketing = /marketing|promotional|offers/i.test(base)
     ? ""
     : `Marketing texts (occasional seasonal reminders and offers) go only to customers who separately opt in by ticking a separate, optional, unchecked marketing box on an estimate, agreement or their portal, or by replying Y to a one-time invitation.`;
