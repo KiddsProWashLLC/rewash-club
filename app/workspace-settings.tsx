@@ -6,7 +6,8 @@ import {Icon} from "./theme/icons";
 import {TIME_ZONES,setCompanyTimeZone} from "./company-time.mjs";
 type Workspace={id:string;name:string;slug:string;program_name:string;logo_url:string|null;primary_color:string;accent_color:string;support_email:string|null;custom_domain:string|null;time_zone?:string|null};
 
-export default function WorkspaceSettings({organizationId,showToast,onBrandChange}:{organizationId:string;showToast:(message:string)=>void;onBrandChange?:(workspace:Workspace)=>void}){
+/** part "brand" shows company + logo, "login" only the password card; leave it out for both. */
+export default function WorkspaceSettings({organizationId,showToast,onBrandChange,part}:{organizationId:string;showToast:(message:string)=>void;onBrandChange?:(workspace:Workspace)=>void;part?:"brand"|"login"}){
  const[workspace,setWorkspace]=useState<Workspace|null>(null),[saving,setSaving]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState(""),[newPassword,setNewPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState(""),[passwordSaving,setPasswordSaving]=useState(false),[accountEmail,setAccountEmail]=useState("");
  useEffect(()=>{if(!organizationId)return;supabase.from("organizations").select("*").eq("id",organizationId).single().then(({data,error})=>error?setError(error.message):setWorkspace(data as Workspace))},[organizationId]);
  useEffect(()=>{void supabase.auth.getUser().then(({data})=>setAccountEmail(data.user?.email||""))},[]);
@@ -15,6 +16,13 @@ export default function WorkspaceSettings({organizationId,showToast,onBrandChang
  const save=async(e:React.FormEvent)=>{e.preventDefault();if(!workspace)return;let domain:string|null=null;if(workspace.custom_domain?.trim()){const raw=workspace.custom_domain.trim().toLowerCase().replace(/^https?:\/\//,"").replace(/\/$/,"");if(raw.includes("/")||!raw.includes("."))return setError("Enter a hostname only, such as members.yourcompany.com.");domain=raw}setSaving(true);setError("");const{data,error}=await supabase.from("organizations").update({name:workspace.name,program_name:workspace.program_name,logo_url:workspace.logo_url||null,primary_color:workspace.primary_color,accent_color:workspace.accent_color,support_email:workspace.support_email||null,custom_domain:domain,...("time_zone" in workspace?{time_zone:workspace.time_zone||"America/New_York"}:{}),updated_at:new Date().toISOString()}).eq("id",workspace.id).select().single();setSaving(false);if(error)return setError(error.message);setWorkspace(data as Workspace);setCompanyTimeZone((data as Workspace).time_zone);onBrandChange?.(data as Workspace);showToast(domain?"Workspace saved. Your custom domain request is ready for DNS connection.":"Workspace branding saved")};
  const changePassword=async()=>{setError("");if(newPassword.length<8)return setError("Use at least 8 characters for your new password.");if(newPassword!==confirmPassword)return setError("Passwords do not match.");setPasswordSaving(true);const{error}=await supabase.auth.updateUser({password:newPassword});setPasswordSaving(false);if(error)return setError("Password could not be updated: "+error.message);setNewPassword("");setConfirmPassword("");showToast("Admin password updated. Use it the next time you sign in.")};
  if(!workspace)return <section className="ds-card"><div className="ds-empty-state">{error||"Loading your company settings…"}</div></section>;
+ const password=<>
+   <section className="ds-card"><div className="ds-card-head"><h2>Your password</h2><span className="ds-card-meta">{accountEmail||"This admin account"}</span></div><div className="ds-card-body"><div className="ds-form-grid">
+    <label className="ds-field">New password<input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+    <label className="ds-field">Confirm password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter it again"/></label>
+   </div><div className="ds-form-actions"><button className="ds-btn" type="button" disabled={passwordSaving||!newPassword||!confirmPassword} onClick={changePassword}>{passwordSaving?"Updating…":"Update password"}</button></div></div></section>
+ </>;
+ if(part==="login")return <div className="ds-stack st-narrow">{error&&<div className="ds-alert-bad">{error}</div>}{password}</div>;
  const shown=accessibleBrand(workspace.primary_color),adjusted=shown.toLowerCase()!==(workspace.primary_color||"").toLowerCase();
  return <div className="ds-settings-layout">
   <form className="ds-stack" onSubmit={save}>
@@ -35,11 +43,8 @@ export default function WorkspaceSettings({organizationId,showToast,onBrandChang
     {adjusted&&<p className="ds-note ds-contrast-note"><span style={{background:shown}}/>This color is light, so buttons and links use a slightly darker shade ({shown}) to keep white text readable.</p>}
    </div></section>
    {error&&<div className="ds-alert-bad">{error}</div>}
-   <div className="ds-card ds-card-foot ds-health-save"><span className="ds-note">Changes apply to your admin and every member portal.</span><button className="ds-btn ds-btn-primary" disabled={saving||uploading}>{saving?"Saving…":"Save changes"}</button></div>
-   <section className="ds-card"><div className="ds-card-head"><h2>Your password</h2><span className="ds-card-meta">{accountEmail||"This admin account"}</span></div><div className="ds-card-body"><div className="ds-form-grid">
-    <label className="ds-field">New password<input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters"/></label>
-    <label className="ds-field">Confirm password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter it again"/></label>
-   </div><div className="ds-form-actions"><button className="ds-btn" type="button" disabled={passwordSaving||!newPassword||!confirmPassword} onClick={changePassword}>{passwordSaving?"Updating…":"Update password"}</button></div></div></section>
+   <div className="ds-card ds-card-foot ds-health-save st-savebar"><span className="ds-note">Changes apply to your admin and every member portal.</span><button className="ds-btn ds-btn-primary" disabled={saving||uploading}>{saving?"Saving…":"Save changes"}</button></div>
+  {part!=="brand"&&password}
   </form>
   <aside className="ds-preview" style={{"--p":shown,"--a":workspace.accent_color} as React.CSSProperties}>
    <p className="ds-preview-label">Member portal preview</p>
