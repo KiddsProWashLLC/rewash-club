@@ -1,4 +1,5 @@
 "use client";
+import { markStaffDevice } from "../staff-device";
 import { setCompanyTimeZone } from "../company-time.mjs";
 import "../admin-settings.css";
 import { useEffect, useRef, useState } from "react";
@@ -224,6 +225,7 @@ export default function AdminPage() {
       const { data: zoneRow } = await supabase.from("organizations").select("time_zone").eq("id", organizationId).maybeSingle();
       setCompanyTimeZone((zoneRow as { time_zone?: string } | null)?.time_zone);
       if (data) setBrand(data as TenantBrand);
+      markStaffDevice(organizationId);
       if (error)
         setError("Your company branding could not be loaded: " + error.message);
       else if (!data)

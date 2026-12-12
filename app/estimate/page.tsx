@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../theme/icons";
 import { StatusPill } from "../theme/ui";
 import { applyBrandColors } from "../tenant-brand";
+import { staffDeviceOrgs } from "../staff-device";
 import { callFunction } from "../payments";
 import {
   depositCents,
@@ -98,7 +99,7 @@ export default function PublicEstimate() {
       } else if (depositReturn === "cancelled") setDepositNotice("The deposit wasn't paid. You can try again below.");
       if (depositReturn) window.history.replaceState(null, "", `${window.location.pathname}?token=${encodeURIComponent(value)}`);
       // Staff preview inside the app: the editor hands over the draft, nothing is fetched or marked viewed.
-      const { data, error } = isPreview ? readPreview("estimate") : await call({ action: "estimate", token: value });
+      const { data, error } = isPreview ? readPreview("estimate") : await call({ action: "estimate", token: value, staff_device: staffDeviceOrgs() });
       if (error) setError(error);
       else {
         setData(data);

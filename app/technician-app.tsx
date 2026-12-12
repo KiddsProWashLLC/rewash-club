@@ -3,6 +3,7 @@
 // assigned to them. Everything goes through the care_tech_* database
 // functions, which check the job is theirs (see
 // supabase/migrations/20261214100000_technician_logins.sql).
+import { markStaffDevice } from "./staff-device";
 import "./reschedule.css";
 import "./technician-app.css";
 import { RouteMove, RouteTools, routeKeyOf, useRoutePlan } from "./route-plan";
@@ -79,6 +80,8 @@ export default function TechnicianApp() {
     ? { ...FALLBACK_BRAND, ...me.organization, support_email: null }
     : FALLBACK_BRAND;
   useTenantBrandDom(brand, Boolean(me));
+  const myOrgId = me?.organization?.id;
+  useEffect(() => markStaffDevice(myOrgId), [myOrgId]);
 
   useEffect(() => {
     void db.rpc("care_tech_me").then(({ data }) => {

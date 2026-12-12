@@ -373,6 +373,12 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
       setSending(true);
     }
   };
+  // Send always shows the customer's invoice first; Send on the preview sends it.
+  const reviewThenSend = () => {
+    if (totals.total <= 0) return showToast("The total has to be above $0.");
+    if (!form.member_id) return void startSend();
+    setPreviewing(previewData());
+  };
   /** What the customer's invoice page will show, built from this draft (nothing is saved or sent). */
   const previewData = () => {
     const due = form.due_date || (initial.status && initial.status !== "draft" ? initial.due_date : addDays(todayKey(), settings.invoice_due_days ?? 7));
@@ -440,7 +446,7 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
           </div>
           {!locked && initial.id && (
             <div className="rs-detail-actions">
-              <button className="ds-btn ds-btn-primary" onClick={startSend} disabled={Boolean(busy)}>
+              <button className="ds-btn ds-btn-primary" onClick={reviewThenSend} disabled={Boolean(busy)}>
                 <Icon name="inbox" size={16} />
                 {initial.status === "draft" ? "Send" : "Resend"}
               </button>

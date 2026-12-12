@@ -546,6 +546,12 @@ function EstimateEditor({
       setSending(true);
     }
   };
+  // Send always shows the customer's page first; Send on the preview sends it.
+  const reviewThenSend = () => {
+    if (problem) return showToast(problem);
+    if (!form.member_id) return void startSend();
+    setPreviewing(previewData());
+  };
   /** What the customer's page will show, built from this draft (nothing is saved or sent). */
   const previewData = () => ({
     organization: brand || { name: "" },
@@ -819,7 +825,7 @@ function EstimateEditor({
                   <Icon name="photo" size={16} />
                   Preview
                 </button>
-                <button className="ds-btn ds-btn-primary" onClick={startSend} disabled={Boolean(busy)}>
+                <button className="ds-btn ds-btn-primary" onClick={reviewThenSend} disabled={Boolean(busy)}>
                   <Icon name="inbox" size={16} />
                   {form.status === "draft" ? "Send" : "Resend"}
                 </button>
