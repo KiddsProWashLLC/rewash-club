@@ -1,7 +1,8 @@
 "use client";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
-// Plans: the company's default plan (Settings > Service templates) and any
-// other plans it sells, like "House wash, twice a year".
+// Plans: the company's standard plan (four visits a year, priced by home size,
+// set up right here) and any other plans it sells, like "House wash, twice a
+// year". "New plan" can start from a copy of the standard plan or from blank.
 import "./plans-admin.css";
 import DrawerBack from "./drawer-back";
 import { useEffect, useState } from "react";
@@ -22,6 +23,8 @@ import {
 } from "./service-plans";
 import { DEFAULT_SIZE_TIERS, cleanTiers, servicePricing } from "../supabase/functions/_shared/sales-math.mjs";
 import { useCatalog, useSalesSettings } from "./sales-shared";
+import ServiceLibrary from "./service-library";
+import TemplateSettings from "./template-settings";
 
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: n % 1 ? 2 : 0 }).format(n || 0);
@@ -60,14 +63,16 @@ export default function PlansAdmin({
     [template, setTemplate] = useState<any>(null),
     [counts, setCounts] = useState<Record<string, number>>({}),
     [sizeChart, setSizeChart] = useState<any[]>(DEFAULT_SIZE_TIERS),
-    [editing, setEditing] = useState<ServicePlan | null>(null);
+    [editing, setEditing] = useState<ServicePlan | null>(null),
+    [editingDefault, setEditingDefault] = useState(false),
+    [newMenu, setNewMenu] = useState(false);
   const catalog = useCatalog(organizationId);
   const { settings: salesSettings } = useSalesSettings(organizationId);
 
   const load = async () => {
     const [p, t, ag, sales] = await Promise.all([
       db.from("service_plans").select("*").eq("organization_id", organizationId).order("active", { ascending: false }).order("sort_order").order("created_at"),
-      db.from("organization_templates").select("visit_services,visit_titles").eq("organization_id", organizationId).maybeSingle(),
+      db.from("organization_templates").select("*").eq("organization_id", organizationId).maybeSingle(),
       db.from("service_agreements").select("service_plan_id,status,members!inner(organization_id)").eq("members.organization_id", organizationId).eq("status", "accepted"),
       db.from("organization_sales_settings").select("plan_size_tiers").eq("organization_id", organizationId).maybeSingle(),
     ]);
@@ -94,6 +99,36 @@ export default function PlansAdmin({
     return [...new Set([1, 2, 3, 4].flatMap((q) => (Array.isArray(vs[String(q)]) ? vs[String(q)] : [])))] as string[];
   })();
 
+  const blankSized = (): ServicePlan => ({ ...blankPlan(), pricing: "size", size_tiers: cleanTiers(sizeChart).map((t: any) => ({ min: t.min, max: t.max, monthly: t.monthly })) });
+  /** A new plan set up exactly like the standard plan: a visit each season,
+   *  the same services on the same visits, priced by home size, billed monthly. */
+  const standardCopy = (): ServicePlan => {
+    const vs = template?.visit_services || {};
+    const services = defaultServices.map((name) => {
+      const on = [1, 2, 3, 4].filter((q) => Array.isArray(vs[String(q)]) && vs[String(q)].includes(name));
+      return { name, visits: on.length === 4 ? [] : on };
+    });
+    return {
+      ...blankSized(),
+      name: plans.some((p) => p.name.trim().toLowerCase() === programName.trim().toLowerCase()) ? `${programName} (copy)` : programName,
+      description: "Four visits a year, one each season, priced by the size of the home.",
+      visits_per_year: 4,
+      timing: "seasons",
+      seasons: [1, 2, 3, 4],
+      services: services.length ? services : [{ name: "", visits: [] }],
+      visit_names: Array.isArray(template?.visit_titles) ? template.visit_titles.slice(0, 4).map((t: any) => String(t || "")) : [],
+      billing_frequency: "monthly",
+    };
+  };
+  const startNew = (kind: "standard" | "blank") => {
+    setNewMenu(false);
+    setEditing(kind === "standard" ? standardCopy() : blankSized());
+  };
+  const sizePrices = cleanTiers(sizeChart).map((t: any) => t.monthly).filter((n: any) => n != null && n !== "") as number[];
+  const defaultPrice = sizePrices.length
+    ? `${money(Math.min(...sizePrices))}${Math.max(...sizePrices) !== Math.min(...sizePrices) ? `–${money(Math.max(...sizePrices))}` : ""}/month by home size`
+    : "Price by home size";
+
   const save = async (plan: ServicePlan) => {
     const row = planRow(plan, organizationId);
     const { error } = plan.id
@@ -112,9 +147,26 @@ export default function PlansAdmin({
         title="Plans"
         subtitle="The service plans you sell. Pick one when you start a plan for a customer or add it to an estimate."
         actions={
-          <button className="ds-btn ds-btn-primary" type="button" disabled={needsSql} onClick={() => setEditing({ ...blankPlan(), pricing: "size", size_tiers: cleanTiers(sizeChart).map((t: any) => ({ min: t.min, max: t.max, monthly: t.monthly })) })}>
-            <Icon name="plus" size={16} /> New plan
-          </button>
+          <div className="plan-new">
+            <button className="ds-btn ds-btn-primary" type="button" disabled={needsSql} aria-expanded={newMenu} onClick={() => setNewMenu((o) => !o)}>
+              <Icon name="plus" size={16} /> New plan
+            </button>
+            {newMenu && (
+              <>
+                <button className="plan-new-backdrop" type="button" aria-label="Close" onClick={() => setNewMenu(false)} />
+                <div className="plan-new-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => startNew("standard")}>
+                    <b>Copy the standard plan</b>
+                    <small>Four visits a year, one each season, priced by home size and billed monthly. Change anything after.</small>
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => startNew("blank")}>
+                    <b>Start from scratch</b>
+                    <small>Pick the visits, services, billing and price yourself.</small>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         }
       />
       {needsSql && (
@@ -136,10 +188,11 @@ export default function PlansAdmin({
             <div className="plan-card-top">
               <div>
                 <h2>{programName}</h2>
-                <small>Your default plan · 4 visits a year, one each season</small>
+                <small>Your standard plan · 4 visits a year, one each season · billed monthly</small>
               </div>
-              <StatusPill label="Default" tone="brand" />
+              <StatusPill label="Standard" tone="brand" />
             </div>
+            <b className="plan-card-price">{defaultPrice}</b>
             <div className="ds-chips">
               {defaultServices.slice(0, 8).map((s) => (
                 <span className="ds-chip" key={s}>{s}</span>
@@ -148,8 +201,8 @@ export default function PlansAdmin({
             </div>
             <div className="plan-card-foot">
               <span className="ds-note">{counts.default || 0} signed {counts.default === 1 ? "customer" : "customers"}</span>
-              <button className="ds-btn ds-btn-sm" type="button" onClick={() => navigate("Templates")}>
-                Edit in Service templates
+              <button className="ds-btn ds-btn-sm" type="button" onClick={() => setEditingDefault(true)}>
+                Edit
               </button>
             </div>
           </article>
@@ -181,13 +234,25 @@ export default function PlansAdmin({
             </article>
           ))}
           {!plans.length && !needsSql && (
-            <button className="ds-card plan-card plan-card-add" type="button" onClick={() => setEditing({ ...blankPlan(), pricing: "size", size_tiers: cleanTiers(sizeChart).map((t: any) => ({ min: t.min, max: t.max, monthly: t.monthly })) })}>
+            <button className="ds-card plan-card plan-card-add" type="button" onClick={() => setNewMenu(true)}>
               <Icon name="plus" size={20} />
               <b>Add another plan</b>
               <small>Like a twice-a-year house wash or a yearly roof cleaning.</small>
             </button>
           )}
         </div>
+      )}
+      {editingDefault && (
+        <StandardPlanEditor
+          organizationId={organizationId}
+          programName={programName}
+          showToast={showToast}
+          navigate={navigate}
+          onClose={() => {
+            setEditingDefault(false);
+            void load();
+          }}
+        />
       )}
       {editing && (
         <PlanEditor
@@ -615,6 +680,50 @@ function PlanEditor({
             </button>
           </div>
         </form>
+      </aside>
+    </div>
+  );
+}
+
+/** The standard plan: its home-size prices, first payment and what it includes
+ *  (saved in sales settings) plus its visits, benefits and agreement terms
+ *  (the company template). Used to live in Settings as two pages. */
+function StandardPlanEditor({
+  organizationId,
+  programName,
+  showToast,
+  navigate,
+  onClose,
+}: {
+  organizationId: string;
+  programName: string;
+  showToast: (message: string) => void;
+  navigate: (section: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="ds-drawer-layer">
+      <button className="ds-modal-backdrop" aria-label="Close plan" onClick={onClose} />
+      <aside className="ds-drawer plan-editor plan-standard-editor" role="dialog" aria-modal="true" aria-labelledby="plan-standard-title">
+        <button className="ds-btn ds-btn-ghost ds-btn-sm ds-icon-btn ds-drawer-close" aria-label="Close plan" onClick={onClose}>
+          <DrawerBack close={onClose} />
+        </button>
+        <div className="ds-drawer-body plan-editor-body">
+          <div className="ds-drawer-head">
+            <h2 id="plan-standard-title">{programName}</h2>
+            <p>
+              Your standard plan: a visit each season, priced by the size of the home. The name is your service plan name in{" "}
+              <button type="button" className="ds-link" onClick={() => { onClose(); navigate("Workspace"); }}>
+                Company &amp; brand
+              </button>
+              . Each part below saves on its own.
+            </p>
+          </div>
+          <h3 className="plan-standard-step">1. Prices by home size</h3>
+          <ServiceLibrary organizationId={organizationId} showToast={showToast} onChange={() => {}} part="plan-prices" />
+          <h3 className="plan-standard-step">2. Visits, benefits and agreement terms</h3>
+          <TemplateSettings organizationId={organizationId} programName={programName} showToast={showToast} />
+        </div>
       </aside>
     </div>
   );

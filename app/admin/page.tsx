@@ -22,7 +22,6 @@ import OperationsAdmin from "../operations-admin";
 import AgreementsAdmin from "../agreements-admin";
 import WorkspaceSettings from "../workspace-settings";
 import OnboardingGuide from "../onboarding-guide";
-import TemplateSettings from "../template-settings";
 import ScheduleAdmin from "../schedule-admin";
 import TodayOperations from "../today-operations";
 import BusinessInbox from "../business-inbox";
@@ -79,7 +78,6 @@ const SETTINGS_SECTIONS = new Set(SETTINGS_ROUTES),
 // The old one long Price book page is now five settings pages.
 const PRICE_BOOK_PARTS: Record<string, PriceBookPart> = {
   "Price Book": "services",
-  "Plan Pricing": "plan-prices",
   Measuring: "measuring",
   "Sales Defaults": "sales",
   "Follow-ups": "followups",
@@ -88,9 +86,12 @@ const PRICE_BOOK_PARTS: Record<string, PriceBookPart> = {
 
 // Each screen gets its own address (#members, #price-book …) so the phone's
 // back button and swipe-back move between screens instead of leaving the app.
-const SLUG_TO_SECTION = new Map(
-  [...ADMIN_SECTIONS].map((name) => [sectionSlug(name), name]),
-);
+const SLUG_TO_SECTION = new Map([
+  ...[...ADMIN_SECTIONS].map((name) => [sectionSlug(name), name] as [string, string]),
+  // Old links to the standard plan's Settings pages open Plans.
+  ["templates", "Plans"],
+  ["plan-pricing", "Plans"],
+]);
 const sectionUrl = (name: string) =>
   `${window.location.pathname}${window.location.search}${name === "Dashboard" ? "" : `#${sectionSlug(name)}`}`;
 
@@ -356,8 +357,7 @@ export default function AdminPage() {
   }, [section]);
   useEffect(() => {
     // A screen this company turned off (or hid) opens the Dashboard instead.
-    const templatesOff = section === "Templates" && !features.plans;
-    if (templatesOff || !screenAvailable(section, features)) {
+    if (!screenAvailable(section, features)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSection("Dashboard");
       window.history.replaceState({ rwSection: "Dashboard" }, "", sectionUrl("Dashboard"));
@@ -369,7 +369,9 @@ export default function AdminPage() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-  const go = (name: string) => {
+  const go = (to: string) => {
+    // The standard plan's prices and visits moved from Settings into Plans.
+    const name = to === "Templates" || to === "Plan Pricing" ? "Plans" : to;
     setMenu(false);
     setQuickOpen(false);
     if (name === section && subpage) {
@@ -480,12 +482,6 @@ export default function AdminPage() {
         organizationId={brand.id}
         features={features}
         onChange={setFeatures}
-        showToast={showToast}
-      />
-    ) : settingsPage === "Templates" ? (
-      <TemplateSettings
-        organizationId={brand.id}
-        programName={brand.program_name}
         showToast={showToast}
       />
     ) : PRICE_BOOK_PARTS[settingsPage] ? (
