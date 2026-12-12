@@ -977,6 +977,20 @@ function LeadSources({ portalSlug, showToast, navigate }: { portalSlug: string; 
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the server
     load();
   }, []);
+  // Coming back from Facebook (back button, app switch or a failed sign-in)
+  // can restore this page with the button still "busy": free it again.
+  useEffect(() => {
+    const reset = () => setBusy((b) => (b === "fb" ? "" : b));
+    const onVisible = () => document.visibilityState === "visible" && reset();
+    window.addEventListener("pageshow", reset);
+    window.addEventListener("focus", reset);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      window.removeEventListener("focus", reset);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
   const connect = async () => {
     setBusy("fb");
     const { data, error } = await intake<{ url: string }>({ action: "facebook_start" });
@@ -985,6 +999,8 @@ function LeadSources({ portalSlug, showToast, navigate }: { portalSlug: string; 
       return showToast(error || "Facebook couldn't be opened.");
     }
     window.location.href = data.url;
+    // If Facebook never opens (or the app stays on this page), let them tap again.
+    window.setTimeout(() => setBusy((b) => (b === "fb" ? "" : b)), 8000);
   };
   const disconnect = async (pageId: string) => {
     setBusy(pageId);
