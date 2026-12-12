@@ -17,6 +17,10 @@ import { findExistingPerson, markOneTimeCustomer, parseSquareFeet, personName, s
 import { screenAvailable, type BusinessFeatures } from "./business-features";
 import "./sales.css";
 import "./leads.css";
+import { AllCheck, ArchivedToggle, ExportButton, FilterSelect, RowCheck, SavedViews, SortSelect, SortTh, distinct, downloadCsv, isArchived, sortRows, useSelection, type CsvColumn, type SortState } from "./list-tools";
+import { ArchiveRecordButton, RecordBulkBar } from "./people-tools";
+import { rememberRecent } from "./recent-records";
+import { TasksCard } from "./tasks";
 
 type Props = {
   organizationId: string;
@@ -68,7 +72,11 @@ export default function LeadsAdmin({ organizationId, portalSlug, companyName, fe
     [filter, setFilter] = useState<string>("open"),
     [search, setSearch] = useState(""),
     [open, setOpen] = useState<any>(null),
-    [sharing, setSharing] = useState(false);
+    [sharing, setSharing] = useState(false),
+    [sourceFilter, setSourceFilter] = useState(""),
+    [serviceFilter, setServiceFilter] = useState(""),
+    [showArchived, setShowArchived] = useState(false),
+    [sort, setSort] = useState<SortState>(null);
   const { customers, reload: reloadCustomers } = useCustomers(organizationId);
   const load = async () => {
     const { data, error } = await db.from("leads").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(1000);
@@ -95,27 +103,75 @@ export default function LeadsAdmin({ organizationId, portalSlug, companyName, fe
     if (row) setOpen(row);
   });
 
+  const live = useMemo(() => rows.filter((r) => !isArchived(r)), [rows]);
+  const archivedCount = rows.length - live.length;
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const r of rows) c[r.status] = (c[r.status] || 0) + 1;
+    for (const r of live) c[r.status] = (c[r.status] || 0) + 1;
     return c;
-  }, [rows]);
+  }, [live]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter(
+    const list = rows.filter(
       (r) =>
+        isArchived(r) === showArchived &&
         (filter === "all" || (filter === "open" ? OPEN.includes(r.status) : r.status === filter)) &&
+        (!sourceFilter || (r.lead_source || (r.origin === "form" ? "Quote form" : "Added by you")) === sourceFilter) &&
+        (!serviceFilter || (r.services || []).includes(serviceFilter)) &&
         (!q ||
-          `${leadName(r)} ${r.email || ""} ${r.phone || ""} ${leadPlace(r)} ${(r.services || []).join(" ")} ${r.lead_source || ""}`.toLowerCase().includes(q)),
+          `${leadName(r)} ${r.email || ""} ${r.phone || ""} ${String(r.phone || "").replace(/\D/g, "")} ${leadPlace(r)} ${(r.services || []).join(" ")} ${r.lead_source || ""}`.toLowerCase().includes(q)),
     );
-  }, [rows, filter, search]);
+    return sortRows(list, sort, {
+      name: (r) => `${r.last_name || ""} ${r.first_name || ""}`.trim().toLowerCase() || null,
+      wants: (r) => (r.services || []).join(", ").toLowerCase() || null,
+      source: (r) => String(r.lead_source || "").toLowerCase() || null,
+      created: (r) => r.created_at,
+      stage: (r) => STAGES.findIndex((s) => s.key === r.status),
+    });
+  }, [rows, filter, search, sourceFilter, serviceFilter, showArchived, sort]);
+  const sel = useSelection(shown.map((r) => r.id));
+  const sourceOptions = useMemo(() => distinct(rows.map((r) => r.lead_source || (r.origin === "form" ? "Quote form" : "Added by you"))), [rows]);
+  const serviceOptions = useMemo(() => distinct(rows.flatMap((r) => r.services || [])), [rows]);
+  const viewState = { search, filter, sourceFilter, serviceFilter, showArchived, sort };
+  const applyView = (v: any) => {
+    setSearch(String(v.search || ""));
+    setFilter(String(v.filter || "open"));
+    setSourceFilter(String(v.sourceFilter || ""));
+    setServiceFilter(String(v.serviceFilter || ""));
+    setShowArchived(Boolean(v.showArchived));
+    setSort((v.sort as SortState) || null);
+  };
+  const csvColumns: CsvColumn<any>[] = [
+    ["First name", (r) => r.first_name],
+    ["Last name", (r) => r.last_name],
+    ["Email", (r) => r.email],
+    ["Phone", (r) => r.phone],
+    ["Address", (r) => r.address_line1],
+    ["City", (r) => r.city],
+    ["State", (r) => r.state],
+    ["ZIP", (r) => r.postal_code],
+    ["Wants", (r) => r.services || []],
+    ["Message", (r) => r.message],
+    ["Source", (r) => r.lead_source || (r.origin === "form" ? "Quote form" : "Added by you")],
+    ["Stage", (r) => stageOf(r.status).label],
+    ["Came in", (r) => String(r.created_at || "").slice(0, 10)],
+    ["Said yes to texts", (r) => (r.sms_consent ? "Yes" : "")],
+  ];
+  const bulkStage = async (status: string) => {
+    const ids = shown.filter((r) => sel.has(r.id)).map((r) => r.id);
+    const { error } = await db.from("leads").update({ status }).in("id", ids);
+    if (error) return showToast(`The stage could not be changed: ${error.message}`);
+    showToast(`Moved ${ids.length} ${ids.length === 1 ? "lead" : "leads"} to ${stageOf(status).label}.`);
+    sel.clear();
+    await load();
+  };
 
   const [now] = useState(() => Date.now());
   const since = (days: number) => now - days * 86400000;
-  const newWeek = rows.filter((r) => new Date(r.created_at).getTime() > since(7)).length;
-  const decided = rows.filter((r) => ["won", "lost"].includes(r.status) && new Date(r.won_at || r.lost_at || r.updated_at).getTime() > since(90));
+  const newWeek = live.filter((r) => new Date(r.created_at).getTime() > since(7)).length;
+  const decided = live.filter((r) => ["won", "lost"].includes(r.status) && new Date(r.won_at || r.lost_at || r.updated_at).getTime() > since(90));
   const won = decided.filter((r) => r.status === "won");
-  const waiting = rows.filter((r) => r.status === "new");
+  const waiting = live.filter((r) => r.status === "new");
   const oldestNew = waiting.length ? waiting[waiting.length - 1] : null;
 
   if (needsSql)
@@ -171,7 +227,7 @@ export default function LeadsAdmin({ organizationId, portalSlug, companyName, fe
 
       <section className="ds-card ds-card-flush">
         <div className="ds-toolbar">
-          <input className="ds-search" placeholder="Search name, phone, address or service" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="ds-search" aria-label="Search leads" placeholder="Search name, phone, address or service" value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="ds-seg" role="group" aria-label="Filter leads">
             {[
               ["open", "Open"],
@@ -183,7 +239,42 @@ export default function LeadsAdmin({ organizationId, portalSlug, companyName, fe
             ))}
             {!["open", "all"].includes(filter) && <button aria-pressed>{stageOf(filter).label}</button>}
           </div>
+          <span className="ds-card-meta">{shown.length} shown</span>
         </div>
+        <div className="ds-toolbar lt-toolbar-2">
+          <FilterSelect label="Filter by source" any="Any source" value={sourceFilter} onChange={setSourceFilter} options={sourceOptions} />
+          <FilterSelect label="Filter by service" any="Any service" value={serviceFilter} onChange={setServiceFilter} options={serviceOptions} />
+          <SortSelect
+            sort={sort}
+            setSort={setSort}
+            options={[
+              ["created", "oldest first", "asc"],
+              ["name", "name A–Z", "asc"],
+              ["stage", "stage", "asc"],
+            ]}
+          />
+          <span className="lt-spacer" />
+          <ArchivedToggle on={showArchived} set={setShowArchived} count={archivedCount} />
+          <SavedViews list="leads" organizationId={organizationId} current={viewState} onApply={applyView} />
+          <ExportButton
+            onClick={() => {
+              downloadCsv("leads", csvColumns, shown);
+              showToast(`Exported ${shown.length} ${shown.length === 1 ? "lead" : "leads"}.`);
+            }}
+          />
+        </div>
+        <RecordBulkBar sel={sel} rows={shown} table="leads" noun={["lead", "leads"]} csvName="leads" csvColumns={csvColumns} showingArchived={showArchived} showToast={showToast} reload={load}>
+          {!showArchived && (
+            <>
+              <button type="button" className="ds-btn ds-btn-sm" onClick={() => void bulkStage("contacted")}>
+                Mark contacted
+              </button>
+              <button type="button" className="ds-btn ds-btn-sm" onClick={() => void bulkStage("lost")}>
+                Mark lost
+              </button>
+            </>
+          )}
+        </RecordBulkBar>
         {loading ? (
           <Empty>Loading leads…</Empty>
         ) : shown.length ? (
@@ -191,19 +282,29 @@ export default function LeadsAdmin({ organizationId, portalSlug, companyName, fe
             <table className="ds-table sales-table">
               <thead>
                 <tr>
-                  <th>Lead</th>
-                  <th>Wants</th>
-                  <th>Source</th>
-                  <th className="ds-num">Stage</th>
+                  <SortTh k="name" sort={sort} setSort={setSort} lead={<AllCheck sel={sel} />}>
+                    Lead
+                  </SortTh>
+                  <SortTh k="wants" sort={sort} setSort={setSort}>
+                    Wants
+                  </SortTh>
+                  <SortTh k="source" sort={sort} setSort={setSort}>
+                    Source
+                  </SortTh>
+                  <SortTh k="stage" sort={sort} setSort={setSort} className="ds-num">
+                    Stage
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((r) => {
                   const s = stageOf(r.status);
                   return (
-                    <tr key={r.id} className={`ds-clickable${r.status === "new" ? " ld-unseen" : ""}`} onClick={() => setOpen(r)}>
+                    <tr key={r.id} className={`ds-clickable${r.status === "new" ? " ld-unseen" : ""}${sel.has(r.id) ? " is-picked" : ""}${isArchived(r) ? " is-archived" : ""}`} onClick={() => setOpen(r)}>
                       <td>
+                        <RowCheck sel={sel} id={r.id} label={leadName(r)} />
                         <b>{leadName(r)}</b>
+                        {isArchived(r) && <span className="lt-archived-pill">Archived</span>}
                         <span className="ds-cell-sub">{[r.phone, leadPlace(r)].filter(Boolean).join(" · ") || r.email}</span>
                       </td>
                       <td>
@@ -225,7 +326,7 @@ export default function LeadsAdmin({ organizationId, portalSlug, companyName, fe
           </div>
         ) : (
           <Empty>
-            <b>{rows.length ? "No leads here." : "No leads yet"}</b>
+            <b>{showArchived ? "No archived leads." : rows.length ? "No leads here." : "No leads yet"}</b>
             <br />
             {rows.length ? (
               "Try another stage or search."
@@ -252,6 +353,7 @@ export default function LeadsAdmin({ organizationId, portalSlug, companyName, fe
           showToast={showToast}
           navigate={navigate}
           onClose={() => setOpen(null)}
+          reload={load}
           onSaved={async (id: string | null) => {
             const list = await load();
             setOpen(id ? list.find((x: any) => x.id === id) || null : null);
@@ -283,8 +385,11 @@ const formFrom = (l: any) => ({
   notes: l?.notes || "",
 });
 
-function LeadDrawer({ lead, organizationId, features, customers, reloadCustomers, showToast, navigate, onClose, onSaved }: any) {
+function LeadDrawer({ lead, organizationId, features, customers, reloadCustomers, showToast, navigate, onClose, onSaved, reload }: any) {
   const [form, setForm] = useState(() => formFrom(lead));
+  useEffect(() => {
+    if (lead?.id) rememberRecent({ kind: "lead", id: lead.id, title: leadName(lead), sub: ["Lead", lead.phone || lead.email].filter(Boolean).join(" · ") });
+  }, [lead?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [startForm, setStartForm] = useState(() => JSON.stringify(formFrom(lead)));
   const [busy, setBusy] = useState(""),
     [lostAsk, setLostAsk] = useState(false),
@@ -508,6 +613,16 @@ function LeadDrawer({ lead, organizationId, features, customers, reloadCustomers
             </>
           )}
 
+          {lead?.archived_at && (
+            <div className="lt-archived-banner" role="status">
+              <Icon name="archive" size={18} />
+              <span>
+                <b>Archived.</b> Hidden from Leads and search.
+              </span>
+              <ArchiveRecordButton table="leads" row={lead} label={`the lead for ${leadName(lead)}`} showToast={showToast} reload={async () => { const list = await reload(); return list; }} className="ds-btn ds-btn-sm" />
+            </div>
+          )}
+          {lead?.id && <TasksCard organizationId={organizationId} leadId={lead.id} showToast={showToast} navigate={navigate} />}
           <h3 className="sales-section">Next step</h3>
           {linked ? (
             <div className="ld-next">
@@ -640,9 +755,12 @@ function LeadDrawer({ lead, organizationId, features, customers, reloadCustomers
             <button className="ds-btn ds-btn-primary" disabled={Boolean(busy) || (lead && !dirty)} onClick={() => save()}>
               {busy === "save" ? "Saving…" : lead ? "Save changes" : "Add lead"}
             </button>
+            {lead && !lead.archived_at && (
+              <ArchiveRecordButton table="leads" row={lead} label={`the lead for ${leadName(lead)}`} showToast={showToast} reload={reload} onArchived={onClose} />
+            )}
             {lead && (
               <button className="ds-btn ds-btn-ghost ds-tone-bad" disabled={Boolean(busy)} onClick={remove}>
-                Delete lead
+                Delete
               </button>
             )}
           </div>

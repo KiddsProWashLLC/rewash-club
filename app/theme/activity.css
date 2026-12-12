@@ -1,0 +1,22 @@
+/* Activity timeline on a customer */
+.at-filters { flex-wrap: wrap; margin-bottom: 12px; }
+.at-count { margin-left: 5px; font-weight: 500; color: var(--ds-faint); font-size: 12px; }
+.at-list { list-style: none; margin: 0; padding: 0; position: relative; }
+.at-list::before { content: ""; position: absolute; left: 15px; top: 8px; bottom: 8px; width: 2px; background: var(--ds-line-soft); }
+.at-day { position: relative; margin: 14px 0 4px 40px; font: 700 12px var(--ds-font); color: var(--ds-faint); text-transform: uppercase; letter-spacing: .04em; }
+.at-list > li:first-child .at-day { margin-top: 0; }
+.at-item { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 7px 8px 7px 0; border-radius: 10px; }
+.at-item.is-link { cursor: pointer; }
+.at-item.is-link:hover { background: var(--ds-surface-2); }
+.at-item.is-link:hover b { color: var(--brand-ink); }
+.at-item.is-link:focus-visible { outline: 2px solid var(--brand); }
+.at-dot { flex: none; position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #fff; border: 2px solid var(--ds-line); color: var(--ds-ink-2); }
+.at-dot.is-ok { border-color: color-mix(in srgb, var(--ds-ok) 40%, #fff); color: var(--ds-ok); background: var(--ds-ok-bg); }
+.at-dot.is-bad { border-color: color-mix(in srgb, var(--ds-bad) 40%, #fff); color: var(--ds-bad); background: var(--ds-bad-bg); }
+.at-dot.is-warn { border-color: color-mix(in srgb, var(--ds-warn) 40%, #fff); color: var(--ds-warn); background: var(--ds-warn-bg); }
+.at-dot.is-info { border-color: var(--brand-200); color: var(--brand-ink); background: var(--brand-50); }
+.at-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 5px; }
+.at-text b { font: 600 14px var(--ds-font); color: var(--ds-ink); overflow-wrap: anywhere; }
+.at-text small { font-size: 13px; color: var(--ds-muted); line-height: 1.45; overflow-wrap: anywhere; }
+.at-item time { flex: none; padding-top: 7px; font-size: 12px; color: var(--ds-faint); white-space: nowrap; }
+.at-more { margin-top: 10px; }

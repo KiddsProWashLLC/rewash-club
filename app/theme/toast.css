@@ -61,3 +61,6 @@
   .rw-toast, .rw-toast.is-leaving { animation: none; }
   .rw-toast-timer { display: none; }
 }
+.rw-toast-action { align-self: center; border: 0; background: var(--brand-50, #eef7f9); color: var(--brand-ink, #0a6a80); font: 700 13px var(--ds-font, system-ui); padding: 6px 12px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.rw-toast-action:hover { background: var(--brand-100, #dcf0f4); }
+.rw-toast-action:focus-visible { outline: none; box-shadow: var(--ds-focus, 0 0 0 3px rgba(11, 127, 153, .35)); }

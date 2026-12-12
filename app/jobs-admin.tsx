@@ -5,12 +5,15 @@ import { companyTimeZone, companyToday, zoneLabel } from "./company-time.mjs";
 // the same Reschedule panel as visits; technicians see them on My day. When a
 // job is marked done its invoice is drafted (or sent, if auto-send is on).
 import { fetchAll } from "./fetch-all";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DrawerBack from "./drawer-back";
 import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
+import { AllCheck, ArchivedToggle, ExportButton, FilterSelect, RowCheck, SavedViews, SortSelect, SortTh, distinct, downloadCsv, isArchived, sortRows, useSelection, type CsvColumn, type SortState } from "./list-tools";
+import { ArchiveRecordButton, RecordBulkBar } from "./people-tools";
+import { rememberRecent } from "./recent-records";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { formatCareDateTime } from "./local-date-time-input";
 import { isMissed } from "./schedule-helpers";
@@ -49,7 +52,10 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
     [needsSql, setNeedsSql] = useState(false),
     [filter, setFilter] = useState<string>("open"),
     [search, setSearch] = useState(""),
-    [editing, setEditing] = useState<any>(null);
+    [editing, setEditing] = useState<any>(null),
+    [techFilter, setTechFilter] = useState(""),
+    [showArchived, setShowArchived] = useState(false),
+    [sort, setSort] = useState<SortState>(null);
   const { customers, reload } = useCustomers(organizationId);
   const { settings, loaded: settingsLoaded } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
@@ -93,20 +99,59 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
   useScheduleChanged(() => {
     void load().then((next) => editing?.id && setEditing(next.find((x: any) => x.id === editing.id) || null));
   });
-  const shown = rows
-    .filter((j) => {
-      if (filter === "open" && ["completed", "cancelled"].includes(j.status)) return false;
-      if (filter === "scheduled" && !["scheduled", "on_the_way", "in_progress"].includes(j.status)) return false;
-      if (!["all", "open", "scheduled"].includes(filter) && j.status !== filter) return false;
-      const q = search.trim().toLowerCase();
-      return !q || `${j.title} ${personName(j.members)} ${j.properties?.address_line1 || ""} ${j.technician_name || ""}`.toLowerCase().includes(q);
-    })
-    .sort((a, b) => String(a.scheduled_start || "9999").localeCompare(String(b.scheduled_start || "9999")));
-  const waiting = rows.filter((j) => j.status === "unscheduled");
-  const upcoming = rows.filter((j) => ["scheduled", "on_the_way", "in_progress"].includes(j.status));
+  const archivedCount = rows.filter(isArchived).length;
+  const shown = sortRows(
+    rows
+      .filter((j) => {
+        if (isArchived(j) !== showArchived) return false;
+        if (filter === "open" && ["completed", "cancelled"].includes(j.status)) return false;
+        if (filter === "scheduled" && !["scheduled", "on_the_way", "in_progress"].includes(j.status)) return false;
+        if (!["all", "open", "scheduled"].includes(filter) && j.status !== filter) return false;
+        if (techFilter && String(j.technician_name || "").trim() !== techFilter) return false;
+        const q = search.trim().toLowerCase();
+        return !q || `${j.title} ${personName(j.members)} ${j.members?.phone || ""} ${j.properties?.address_line1 || ""} ${j.technician_name || ""}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => String(a.scheduled_start || "9999").localeCompare(String(b.scheduled_start || "9999"))),
+    sort,
+    {
+      job: (j) => String(j.title || "").toLowerCase(),
+      customer: (j) => `${j.members?.last_name || ""} ${j.members?.first_name || ""}`.trim().toLowerCase() || null,
+      when: (j) => j.scheduled_start || null,
+      total: (j) => Number(j.total || 0),
+      status: (j) => j.status,
+    },
+  );
+  const sel = useSelection(shown.map((j) => j.id));
+  const techOptions = useMemo(() => distinct(rows.map((j) => j.technician_name)), [rows]);
+  const viewState = { search, filter, techFilter, showArchived, sort };
+  const applyView = (v: any) => {
+    setSearch(String(v.search || ""));
+    setFilter(String(v.filter || "open"));
+    setTechFilter(String(v.techFilter || ""));
+    setShowArchived(Boolean(v.showArchived));
+    setSort((v.sort as SortState) || null);
+  };
+  const csvColumns: CsvColumn<any>[] = [
+    ["Job", (j) => j.title],
+    ["Customer", (j) => personName(j.members)],
+    ["Email", (j) => j.members?.email],
+    ["Phone", (j) => j.members?.phone],
+    ["Address", (j) => j.properties?.address_line1],
+    ["City", (j) => j.properties?.city],
+    ["Date", (j) => (j.scheduled_start ? new Date(j.scheduled_start).toLocaleString("en-US") : "")],
+    ["Technician", (j) => j.technician_name],
+    ["Status", (j) => j.status],
+    ["Total", (j) => Number(j.total || 0).toFixed(2)],
+    ["Estimate #", (j) => j.estimates?.number],
+    ["Invoice #", (j) => (j.invoices || []).find((i: any) => i.status !== "void")?.number],
+    ["Done", (j) => String(j.completed_at || "").slice(0, 10)],
+  ];
+  const live = rows.filter((j) => !isArchived(j));
+  const waiting = live.filter((j) => j.status === "unscheduled");
+  const upcoming = live.filter((j) => ["scheduled", "on_the_way", "in_progress"].includes(j.status));
   const monthStart = new Date().toLocaleDateString("en-CA", { timeZone: companyTimeZone() }).slice(0, 7);
-  const doneMonth = rows.filter((j) => j.status === "completed" && (j.completed_at ? companyToday(new Date(j.completed_at)).slice(0, 7) : "") === monthStart);
-  const toInvoice = rows.filter((j) => j.status === "completed" && !(j.invoices || []).some((i: any) => i.status !== "void"));
+  const doneMonth = live.filter((j) => j.status === "completed" && (j.completed_at ? companyToday(new Date(j.completed_at)).slice(0, 7) : "") === monthStart);
+  const toInvoice = live.filter((j) => j.status === "completed" && !(j.invoices || []).some((i: any) => i.status !== "void"));
   if (needsSql)
     return (
       <section className="ds-page">
@@ -139,7 +184,7 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
       </div>
       <section className="ds-card ds-card-flush">
         <div className="ds-toolbar">
-          <input className="ds-search" placeholder="Search job, customer, address or technician" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="ds-search" aria-label="Search jobs" placeholder="Search job, customer, address or technician" value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="ds-seg" role="group" aria-label="Filter jobs">
             {FILTERS.map(([k, label]) => (
               <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>
@@ -148,6 +193,30 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
             ))}
           </div>
         </div>
+        <div className="ds-toolbar lt-toolbar-2">
+          <FilterSelect label="Filter by technician" any="Any technician" value={techFilter} onChange={setTechFilter} options={techOptions} />
+          <SortSelect
+            sort={sort}
+            setSort={setSort}
+            defaultLabel="soonest first"
+            options={[
+              ["when", "latest first", "desc"],
+              ["total", "total (biggest first)", "desc"],
+              ["customer", "customer A–Z", "asc"],
+            ]}
+          />
+          <span className="ds-card-meta">{shown.length} shown</span>
+          <span className="lt-spacer" />
+          <ArchivedToggle on={showArchived} set={setShowArchived} count={archivedCount} />
+          <SavedViews list="jobs" organizationId={organizationId} current={viewState} onApply={applyView} />
+          <ExportButton
+            onClick={() => {
+              downloadCsv("jobs", csvColumns, shown);
+              showToast(`Exported ${shown.length} ${shown.length === 1 ? "job" : "jobs"}.`);
+            }}
+          />
+        </div>
+        <RecordBulkBar sel={sel} rows={shown} table="jobs" noun={["job", "jobs"]} csvName="jobs" csvColumns={csvColumns} showingArchived={showArchived} showToast={showToast} reload={load} />
         {loading ? (
           <Empty>Loading jobs…</Empty>
         ) : shown.length ? (
@@ -155,20 +224,32 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
             <table className="ds-table sales-table">
               <thead>
                 <tr>
-                  <th>Job</th>
-                  <th>Customer</th>
-                  <th>When</th>
-                  <th className="ds-num">Total</th>
-                  <th>Status</th>
+                  <SortTh k="job" sort={sort} setSort={setSort} lead={<AllCheck sel={sel} />}>
+                    Job
+                  </SortTh>
+                  <SortTh k="customer" sort={sort} setSort={setSort}>
+                    Customer
+                  </SortTh>
+                  <SortTh k="when" sort={sort} setSort={setSort}>
+                    When
+                  </SortTh>
+                  <SortTh k="total" sort={sort} setSort={setSort} className="ds-num" firstDir="desc">
+                    Total
+                  </SortTh>
+                  <SortTh k="status" sort={sort} setSort={setSort}>
+                    Status
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((j) => {
                   const invoice = (j.invoices || []).find((i: any) => i.status !== "void");
                   return (
-                    <tr key={j.id} className="ds-clickable" onClick={() => setEditing(j)}>
+                    <tr key={j.id} className={`ds-clickable${sel.has(j.id) ? " is-picked" : ""}${isArchived(j) ? " is-archived" : ""}`} onClick={() => setEditing(j)}>
                       <td>
+                        <RowCheck sel={sel} id={j.id} label={j.title || "job"} />
                         <b>{j.title}</b>
+                        {isArchived(j) && <span className="lt-archived-pill">Archived</span>}
                         <span className="ds-cell-sub">{j.estimates?.number ? `From estimate #${j.estimates.number}` : "Added by hand"}</span>
                       </td>
                       <td>
@@ -198,7 +279,7 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
           </div>
         ) : (
           <Empty>
-            <b>{rows.length ? "No jobs match." : "No one-time jobs yet"}</b>
+            <b>{showArchived ? "No archived jobs." : rows.length ? "No jobs match." : "No one-time jobs yet"}</b>
             <br />
             {rows.length ? "Try another filter." : "When a customer approves an estimate, the job shows up here waiting for a date."}
           </Empty>
@@ -219,13 +300,17 @@ export default function JobsAdmin({ organizationId, showToast, navigate }: Props
             if (fresh) setEditing(fresh);
           }}
           onClose={() => setEditing(null)}
+          reload={load}
         />
       )}
     </section>
   );
 }
 
-function JobEditor({ organizationId, initial, customers, reloadCustomers, catalog, showToast, navigate, onSaved, onClose }: any) {
+function JobEditor({ organizationId, initial, customers, reloadCustomers, catalog, showToast, navigate, onSaved, onClose, reload }: any) {
+  useEffect(() => {
+    if (initial.id) rememberRecent({ kind: "job", id: initial.id, title: initial.title || "One-time job", sub: ["Job", personName(initial.members)].filter(Boolean).join(" · ") });
+  }, [initial.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const closed = ["completed", "cancelled"].includes(initial.status);
   const [form, setForm] = useState<any>(() => initial.__draft?.value ?? ({
     id: initial.id || "",
@@ -511,6 +596,9 @@ function JobEditor({ organizationId, initial, customers, reloadCustomers, catalo
               <button className="ds-btn" onClick={reopen}>
                 Reopen
               </button>
+            )}
+            {initial.id && (closed || initial.archived_at) && (
+              <ArchiveRecordButton table="jobs" row={initial} label={initial.title || "the job"} showToast={showToast} reload={reload} onArchived={onClose} />
             )}
             <span className="sales-spacer" />
             <button className="ds-btn ds-btn-primary" onClick={() => void save()} disabled={Boolean(busy)}>

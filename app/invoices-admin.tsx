@@ -12,6 +12,9 @@ import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
+import { AllCheck, ArchivedToggle, ExportButton, RowCheck, SavedViews, SortSelect, SortTh, downloadCsv, isArchived, sortRows, useSelection, type CsvColumn, type SortState } from "./list-tools";
+import { ArchiveRecordButton, RecordBulkBar } from "./people-tools";
+import { rememberRecent } from "./recent-records";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
 import { balanceCents, formatMoney, invoiceShownStatus, invoiceTotals } from "../supabase/functions/_shared/sales-math.mjs";
 import {
@@ -53,7 +56,9 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
     [needsSql, setNeedsSql] = useState(false),
     [filter, setFilter] = useState<string>("unpaid"),
     [search, setSearch] = useState(""),
-    [editing, setEditing] = useState<any>(null);
+    [editing, setEditing] = useState<any>(null),
+    [showArchived, setShowArchived] = useState(false),
+    [sort, setSort] = useState<SortState>(null);
   const { customers, reload } = useCustomers(organizationId);
   const { settings, loaded: settingsLoaded } = useSalesSettings(organizationId);
   const catalog = useCatalog(organizationId);
@@ -106,18 +111,53 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
   }, [organizationId]);
   const today = todayKey();
   const shownStatus = (i: any) => invoiceShownStatus(i, today);
-  const unpaid = rows.filter((i) => ["sent", "viewed", "overdue"].includes(shownStatus(i)));
+  const unpaid = rows.filter((i) => ["sent", "viewed", "overdue"].includes(shownStatus(i)) && !isArchived(i));
   const overdue = rows.filter((i) => shownStatus(i) === "overdue");
   const month = today.slice(0, 7);
   const paidMonth = rows.filter((i) => i.status === "paid" && (i.paid_at ? companyToday(new Date(i.paid_at)).slice(0, 7) : "") === month);
   const planMonth = planPayments.filter((p) => p.status === "paid" && companyToday(new Date(p.paid_at || p.created_at)).slice(0, 7) === month);
-  const shown = rows.filter((i) => {
-    const s = shownStatus(i);
-    if (filter === "unpaid" && !["sent", "viewed", "overdue"].includes(s)) return false;
-    if (!["all", "unpaid"].includes(filter) && s !== filter) return false;
-    const q = search.trim().toLowerCase();
-    return !q || `${i.number} ${i.title} ${personName(i.members)}`.toLowerCase().includes(q);
-  });
+  const archivedCount = rows.filter(isArchived).length;
+  const shown = sortRows(
+    rows.filter((i) => {
+      if (isArchived(i) !== showArchived) return false;
+      const s = shownStatus(i);
+      if (filter === "unpaid" && !["sent", "viewed", "overdue"].includes(s)) return false;
+      if (!["all", "unpaid"].includes(filter) && s !== filter) return false;
+      const q = search.trim().toLowerCase();
+      return !q || `${i.number} ${i.title} ${personName(i.members)} ${i.members?.email || ""} ${i.members?.phone || ""}`.toLowerCase().includes(q);
+    }),
+    sort,
+    {
+      number: (i) => Number(i.number) || 0,
+      customer: (i) => `${i.members?.last_name || ""} ${i.members?.first_name || ""}`.trim().toLowerCase() || null,
+      due: (i) => i.due_date || null,
+      amount: (i) => Number(i.total || 0),
+      status: (i) => shownStatus(i),
+    },
+  );
+  const sel = useSelection(shown.map((i) => i.id));
+  const viewState = { search, filter, showArchived, sort };
+  const applyView = (v: any) => {
+    setSearch(String(v.search || ""));
+    setFilter(String(v.filter || "unpaid"));
+    setShowArchived(Boolean(v.showArchived));
+    setSort((v.sort as SortState) || null);
+  };
+  const csvColumns: CsvColumn<any>[] = [
+    ["Number", (i) => i.number],
+    ["Title", (i) => i.title],
+    ["Customer", (i) => personName(i.members)],
+    ["Email", (i) => i.members?.email],
+    ["Phone", (i) => i.members?.phone],
+    ["Issued", (i) => i.issued_on],
+    ["Due", (i) => i.due_date],
+    ["Status", (i) => shownStatus(i)],
+    ["Total", (i) => Number(i.total || 0).toFixed(2)],
+    ["Paid", (i) => Number(i.amount_paid || 0).toFixed(2)],
+    ["Balance", (i) => (balanceCents(i) / 100).toFixed(2)],
+    ["Paid on", (i) => String(i.paid_at || "").slice(0, 10)],
+    ["Paid by", (i) => i.paid_method],
+  ];
   if (needsSql)
     return (
       <section className="ds-page">
@@ -154,7 +194,7 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
       {tab === "invoices" ? (
         <section className="ds-card ds-card-flush">
           <div className="ds-toolbar">
-            <input className="ds-search" placeholder="Search number or customer" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input className="ds-search" aria-label="Search invoices" placeholder="Search number, customer or phone" value={search} onChange={(e) => setSearch(e.target.value)} />
             <div className="ds-seg" role="group" aria-label="Filter invoices">
               {FILTERS.map(([k, label]) => (
                 <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>
@@ -163,6 +203,40 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
               ))}
             </div>
           </div>
+          <div className="ds-toolbar lt-toolbar-2">
+            <SortSelect
+              sort={sort}
+              setSort={setSort}
+              options={[
+                ["due", "due date (soonest)", "asc"],
+                ["amount", "amount (biggest first)", "desc"],
+                ["customer", "customer A–Z", "asc"],
+              ]}
+            />
+            <span className="ds-card-meta">{shown.length} shown</span>
+            <span className="lt-spacer" />
+            <ArchivedToggle on={showArchived} set={setShowArchived} count={archivedCount} />
+            <SavedViews list="invoices" organizationId={organizationId} current={viewState} onApply={applyView} />
+            <ExportButton
+              onClick={() => {
+                downloadCsv("invoices", csvColumns, shown);
+                showToast(`Exported ${shown.length} ${shown.length === 1 ? "invoice" : "invoices"}.`);
+              }}
+            />
+          </div>
+          <RecordBulkBar
+            sel={sel}
+            rows={shown}
+            table="invoices"
+            noun={["invoice", "invoices"]}
+            csvName="invoices"
+            csvColumns={csvColumns}
+            showingArchived={showArchived}
+            showToast={showToast}
+            reload={load}
+            archivable={(i) => ["paid", "void"].includes(i.status)}
+            blockedNote="Only paid or voided invoices can be archived, so nothing unpaid gets hidden."
+          />
           {loading ? (
             <Empty>Loading invoices…</Empty>
           ) : shown.length ? (
@@ -170,18 +244,30 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
               <table className="ds-table sales-table">
                 <thead>
                   <tr>
-                    <th>Invoice</th>
-                    <th>Customer</th>
-                    <th>Due</th>
-                    <th className="ds-num">Amount</th>
-                    <th>Status</th>
+                    <SortTh k="number" sort={sort} setSort={setSort} firstDir="desc" lead={<AllCheck sel={sel} />}>
+                      Invoice
+                    </SortTh>
+                    <SortTh k="customer" sort={sort} setSort={setSort}>
+                      Customer
+                    </SortTh>
+                    <SortTh k="due" sort={sort} setSort={setSort}>
+                      Due
+                    </SortTh>
+                    <SortTh k="amount" sort={sort} setSort={setSort} className="ds-num" firstDir="desc">
+                      Amount
+                    </SortTh>
+                    <SortTh k="status" sort={sort} setSort={setSort}>
+                      Status
+                    </SortTh>
                   </tr>
                 </thead>
                 <tbody>
                   {shown.map((i) => (
-                    <tr key={i.id} className="ds-clickable" onClick={() => setEditing(i)}>
+                    <tr key={i.id} className={`ds-clickable${sel.has(i.id) ? " is-picked" : ""}${isArchived(i) ? " is-archived" : ""}`} onClick={() => setEditing(i)}>
                       <td>
+                        <RowCheck sel={sel} id={i.id} label={`invoice #${i.number}`} />
                         <b>#{i.number}</b>
+                        {isArchived(i) && <span className="lt-archived-pill">Archived</span>}
                         <span className="ds-cell-sub">{i.title}</span>
                       </td>
                       <td>
@@ -207,7 +293,7 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
             </div>
           ) : (
             <Empty>
-              <b>{rows.length ? "No invoices match." : "No invoices yet"}</b>
+              <b>{showArchived ? "No archived invoices." : rows.length ? "No invoices match." : "No invoices yet"}</b>
               <br />
               {rows.length ? "Try another filter." : "When a one-time job is marked done its invoice is drafted here. You can also make one by hand."}
             </Empty>
@@ -280,14 +366,18 @@ export default function InvoicesAdmin({ organizationId, showToast, navigate }: P
             setEditing(null);
             void load();
           }}
+          reload={load}
         />
       )}
     </section>
   );
 }
 
-function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, catalog, settings, showToast, onSaved, onClose }: any) {
+function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, catalog, settings, showToast, onSaved, onClose, reload }: any) {
   const locked = ["paid", "void"].includes(initial.status);
+  useEffect(() => {
+    if (initial.id) rememberRecent({ kind: "invoice", id: initial.id, title: `Invoice #${initial.number ?? "—"} · ${initial.title || "Invoice"}`, sub: ["Invoice", personName(initial.members)].filter(Boolean).join(" · ") });
+  }, [initial.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [form, setForm] = useState<any>(() => initial.__draft?.value ?? ({
     id: initial.id || "",
     member_id: initial.member_id || "",
@@ -580,6 +670,9 @@ function InvoiceEditor({ organizationId, initial, customers, reloadCustomers, ca
               <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={voidIt}>
                 Void
               </button>
+            )}
+            {initial.id && (locked || initial.archived_at) && (
+              <ArchiveRecordButton table="invoices" row={initial} label={`invoice #${initial.number ?? ""}`} showToast={showToast} reload={reload} onArchived={onClose} />
             )}
             <span className="sales-spacer" />
             <button className="ds-btn" onClick={() => setPreviewing(previewData())} disabled={Boolean(busy) || !form.member_id}>

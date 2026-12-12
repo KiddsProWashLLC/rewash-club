@@ -30,6 +30,14 @@ import { balanceCents, estimateShownStatus, invoiceShownStatus } from "../supaba
 import { findExistingPerson, markOneTimeCustomer, money, parseSquareFeet, personName, saveSquareFeet, shortDate, todayKey } from "./sales-shared";
 import { easternDay } from "./member-engage-math";
 import "./sales.css";
+import { AllCheck, ArchivedToggle, ExportButton, FilterSelect, RowCheck, SavedViews, SortSelect, SortTh, distinct, downloadCsv, isArchived, sortRows, useSelection, type SortState } from "./list-tools";
+import { MergeDialog, PeopleBulkBar, peopleCsv } from "./people-tools";
+import { archiveWithUndo, restore } from "./archive";
+import { rememberRecent } from "./recent-records";
+import { ActivityTimeline } from "./activity-timeline";
+import { CustomerFilesCard } from "./customer-files";
+import { TasksCard } from "./tasks";
+import { prettyPhone } from "./record-layout";
 
 type Props = { organizationId: string; showToast: (s: string) => void; navigate: (section: string) => void };
 
@@ -47,7 +55,14 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     [adding, setAdding] = useState(false),
     [importing, setImporting] = useState(false),
     [everyone, setEveryone] = useState<any[]>([]),
-    [profilesKey, setProfilesKey] = useState(0);
+    [profilesKey, setProfilesKey] = useState(0),
+    [tagFilter, setTagFilter] = useState(""),
+    [sourceFilter, setSourceFilter] = useState(""),
+    [cityFilter, setCityFilter] = useState(""),
+    [owesOnly, setOwesOnly] = useState(false),
+    [showArchived, setShowArchived] = useState(false),
+    [sort, setSort] = useState<SortState>(null),
+    [merging, setMerging] = useState<[any, any?] | null>(null);
   const profiles = useProfilesMap(organizationId, profilesKey);
   const load = async () => {
     setProfilesKey((k) => k + 1);
@@ -113,17 +128,50 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
     if (row) setEditing(row);
   });
   const today = todayKey();
+  const owed = (c: any) => (c.invoices || []).filter((i: any) => ["sent", "viewed"].includes(i.status)).reduce((s: number, i: any) => s + balanceCents(i), 0);
+  const latestEstimate = (c: any) => [...(c.estimates || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  const archivedCount = rows.filter(isArchived).length;
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter(
+    const list = rows.filter(
       (c) =>
-        !q ||
-        `${personName(c)} ${c.email} ${c.phone || ""} ${(c.properties || []).map((p: any) => `${p.address_line1 || ""} ${p.city || ""}`).join(" ")} ${profileSearchText(profiles.get(c.id))}`
-          .toLowerCase()
-          .includes(q),
+        isArchived(c) === showArchived &&
+        (!tagFilter || (profiles.get(c.id)?.tags || []).includes(tagFilter)) &&
+        (!sourceFilter || profiles.get(c.id)?.lead_source === sourceFilter) &&
+        (!cityFilter || (c.properties || []).some((p: any) => String(p.city || "").trim() === cityFilter)) &&
+        (!owesOnly || owed(c) > 0) &&
+        (!q ||
+          `${personName(c)} ${c.email} ${c.phone || ""} ${String(c.phone || "").replace(/\D/g, "")} ${(c.properties || []).map((p: any) => `${p.address_line1 || ""} ${p.city || ""}`).join(" ")} ${profileSearchText(profiles.get(c.id))}`
+            .toLowerCase()
+            .includes(q)),
     );
-  }, [rows, search, profiles]);
-  const owed = (c: any) => (c.invoices || []).filter((i: any) => ["sent", "viewed"].includes(i.status)).reduce((s: number, i: any) => s + balanceCents(i), 0);
+    return sortRows(list, sort, {
+      name: (c) => `${c.last_name || ""} ${c.first_name || ""}`.trim().toLowerCase(),
+      home: (c) => String(c.properties?.[0]?.address_line1 || "").toLowerCase() || null,
+      estimate: (c) => latestEstimate(c)?.created_at || null,
+      owed: (c) => owed(c),
+      added: (c) => c.created_at,
+    });
+  }, [rows, search, profiles, tagFilter, sourceFilter, cityFilter, owesOnly, showArchived, sort]);
+  const sel = useSelection(shown.map((c) => c.id));
+  const tagOptions = useMemo(() => distinct(rows.flatMap((c) => profiles.get(c.id)?.tags || [])), [rows, profiles]);
+  const sourceOptions = useMemo(() => distinct(rows.map((c) => profiles.get(c.id)?.lead_source)), [rows, profiles]);
+  const cityOptions = useMemo(() => distinct(rows.flatMap((c) => (c.properties || []).map((p: any) => p.city))), [rows]);
+  const viewState = { search, tagFilter, sourceFilter, cityFilter, owesOnly, showArchived, sort };
+  const applyView = (v: any) => {
+    setSearch(String(v.search || ""));
+    setTagFilter(String(v.tagFilter || ""));
+    setSourceFilter(String(v.sourceFilter || ""));
+    setCityFilter(String(v.cityFilter || ""));
+    setOwesOnly(Boolean(v.owesOnly));
+    setShowArchived(Boolean(v.showArchived));
+    setSort((v.sort as SortState) || null);
+  };
+  const csvColumns = peopleCsv(profiles, [
+    ["Estimates", (c) => (c.estimates || []).length],
+    ["Jobs", (c) => (c.jobs || []).length],
+    ["Owed", (c) => (owed(c) / 100).toFixed(2)],
+  ]);
   const openEstimates = rows.flatMap((c) => (c.estimates || []).filter((e: any) => ["sent", "viewed"].includes(estimateShownStatus(e, today))));
   const unpaid = rows.reduce((s, c) => s + owed(c), 0);
   const year = today.slice(0, 4);
@@ -159,15 +207,62 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
         }
       />
       <div className="ds-stats">
-        <Stat label="Customers" value={rows.length} sub="One-time clients" />
+        <Stat label="Customers" value={rows.length - archivedCount} sub="One-time clients" />
         <Stat label="Estimates waiting" value={openEstimates.length} sub="Sent, not answered yet" onClick={() => navigate("Estimates")} />
-        <Stat label="Owed to you" value={money(unpaid / 100)} sub="Unpaid invoices" tone={unpaid ? "warn" : undefined} onClick={() => navigate("Invoices")} />
+        <Stat label="Owed to you" value={money(unpaid / 100)} sub="Unpaid invoices" tone={unpaid ? "warn" : undefined} onClick={() => setOwesOnly(true)} />
         <Stat label={`Jobs done in ${year}`} value={jobsDone.length} sub="One-time jobs" onClick={() => navigate("Jobs")} />
       </div>
       <section className="ds-card ds-card-flush">
         <div className="ds-toolbar">
-          <input className="ds-search" placeholder="Search name, email, phone, address, company or tag" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="ds-search" aria-label="Search customers" placeholder="Search name, email, phone, address, company or tag" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="ds-seg" role="group" aria-label="Show">
+            <button type="button" aria-pressed={!owesOnly} onClick={() => setOwesOnly(false)}>
+              All
+            </button>
+            <button type="button" aria-pressed={owesOnly} onClick={() => setOwesOnly(true)}>
+              Owes money
+            </button>
+          </div>
+          <span className="ds-card-meta">{shown.length} shown</span>
         </div>
+        <div className="ds-toolbar lt-toolbar-2">
+          <FilterSelect label="Filter by tag" any="Any tag" value={tagFilter} onChange={setTagFilter} options={tagOptions} />
+          <FilterSelect label="Filter by lead source" any="Any lead source" value={sourceFilter} onChange={setSourceFilter} options={sourceOptions} />
+          <FilterSelect label="Filter by city" any="Any city" value={cityFilter} onChange={setCityFilter} options={cityOptions} />
+          <SortSelect
+            sort={sort}
+            setSort={setSort}
+            options={[
+              ["name", "name A–Z", "asc"],
+              ["owed", "owed (most first)", "desc"],
+              ["estimate", "latest estimate", "desc"],
+            ]}
+          />
+          <span className="lt-spacer" />
+          <ArchivedToggle on={showArchived} set={setShowArchived} count={archivedCount} />
+          <SavedViews list="customers" organizationId={organizationId} current={viewState} onApply={applyView} />
+          <ExportButton
+            onClick={() => {
+              downloadCsv("customers", csvColumns, shown);
+              showToast(`Exported ${shown.length} ${shown.length === 1 ? "customer" : "customers"}.`);
+            }}
+          />
+        </div>
+        <PeopleBulkBar
+          sel={sel}
+          rows={shown}
+          noun={["customer", "customers"]}
+          organizationId={organizationId}
+          profiles={profiles}
+          showToast={showToast}
+          reload={async () => {
+            await load();
+          }}
+          csvName="customers"
+          csvColumns={csvColumns}
+          showingArchived={showArchived}
+          onMerge={(a, b) => setMerging([a, b])}
+        />
         {loading ? (
           <Empty>Loading customers…</Empty>
         ) : shown.length ? (
@@ -175,21 +270,31 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
             <table className="ds-table sales-table">
               <thead>
                 <tr>
-                  <th>Customer</th>
-                  <th>Home</th>
-                  <th>Latest estimate</th>
-                  <th className="ds-num">Owed</th>
+                  <SortTh k="name" sort={sort} setSort={setSort} lead={<AllCheck sel={sel} />}>
+                    Customer
+                  </SortTh>
+                  <SortTh k="home" sort={sort} setSort={setSort}>
+                    Home
+                  </SortTh>
+                  <SortTh k="estimate" sort={sort} setSort={setSort} firstDir="desc">
+                    Latest estimate
+                  </SortTh>
+                  <SortTh k="owed" sort={sort} setSort={setSort} className="ds-num" firstDir="desc">
+                    Owed
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((c) => {
                   const home = c.properties?.[0];
-                  const latest = [...(c.estimates || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+                  const latest = latestEstimate(c);
                   const due = owed(c);
                   return (
-                    <tr key={c.id} className="ds-clickable" onClick={() => setEditing(c)}>
+                    <tr key={c.id} className={`ds-clickable${sel.has(c.id) ? " is-picked" : ""}${isArchived(c) ? " is-archived" : ""}`} onClick={() => setEditing(c)}>
                       <td>
+                        <RowCheck sel={sel} id={c.id} label={personName(c)} />
                         <b>{personName(c)}</b>
+                        {isArchived(c) && <span className="lt-archived-pill">Archived</span>}
                         <TagChips tags={profiles.get(c.id)?.tags} />
                         <span className="ds-cell-sub">{[profiles.get(c.id)?.company_name, c.email].filter(Boolean).join(" · ")}</span>
                       </td>
@@ -217,7 +322,9 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
           </div>
         ) : (
           <Empty>
-            {rows.length
+            {showArchived
+              ? "No archived customers."
+              : rows.length
               ? "No customer matches that search."
               : "No one-time customers yet. Customers you add from an estimate show up here."}
             {!rows.length && (
@@ -241,8 +348,28 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
           onImported={() => void load()}
         />
       )}
+      {merging && (
+        <MergeDialog
+          first={merging[0]}
+          second={merging[1]}
+          everyone={everyone}
+          showToast={showToast}
+          onClose={() => setMerging(null)}
+          onMerged={async (keptId: string) => {
+            sel.clear();
+            const list = await load();
+            setEditing((cur: any) => (cur ? list.find((x: any) => x.id === keptId) || null : cur));
+            if (!list.some((x: any) => x.id === keptId)) openRecord(navigate, { section: "Members", memberId: keptId });
+          }}
+        />
+      )}
       {(editing || adding) && (
         <CustomerDrawer
+          onMerge={(c: any) => setMerging([c])}
+          onArchived={async () => {
+            setEditing(null);
+            await load();
+          }}
           key={editing?.id || "new"}
           customer={editing}
           organizationId={organizationId}
@@ -278,9 +405,13 @@ export default function CustomersAdmin({ organizationId, showToast, navigate }: 
   );
 }
 
-function CustomerDrawer({ customer, organizationId, showToast, navigate, newEstimate, everyone, openExisting, onDeleted, onClose, onSaved, onRefresh }: any) {
+function CustomerDrawer({ customer, organizationId, showToast, navigate, newEstimate, everyone, openExisting, onDeleted, onClose, onSaved, onRefresh, onMerge, onArchived }: any) {
   const home = customer?.properties?.[0];
-  const [pinKey, setPinKey] = useState(0);
+  const [pinKey, setPinKey] = useState(0),
+    [panel, setPanel] = useState<"details" | "activity" | "tasks" | "files">("details");
+  useEffect(() => {
+    if (customer?.id) rememberRecent({ kind: "customer", id: customer.id, title: personName(customer), sub: ["Customer", customer.email || customer.phone].filter(Boolean).join(" · ") });
+  }, [customer?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [form, setForm] = useState({
     first_name: customer?.first_name || "",
     last_name: customer?.last_name || "",
@@ -362,7 +493,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
   const remove = async () => {
     if (!customer) return;
     if ((customer.invoices || []).some((i: any) => i.status !== "void"))
-      return showToast("This customer has invoices, so they can't be deleted. Void the invoices first if this is a duplicate.");
+      return showToast("This customer has invoices, so they can't be deleted. Archive them instead, or use Merge if this is a duplicate.");
     if (!window.confirm(`Delete ${personName(customer)}? Their estimates and jobs are deleted too. This can't be undone.`)) return;
     setBusy(true);
     const { data, error } = await db.from("members").delete().eq("id", customer.id).select("id");
@@ -387,6 +518,51 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
             <h2 id="customer-title">{customer ? personName(customer) : "New customer"}</h2>
             <p>{customer ? `Customer since ${shortDate(customer.created_at)}.` : "For one-time work. They won't get a member portal invite."}</p>
           </div>
+          {customer && (
+            <div className="cu-contact-actions" aria-label="Contact">
+              <a className={`ds-btn ds-btn-sm${customer.phone ? "" : " is-disabled"}`} href={customer.phone ? `tel:${String(customer.phone).replace(/[^\d+]/g, "")}` : undefined} aria-disabled={!customer.phone}>
+                <Icon name="phone" size={15} /> Call
+              </a>
+              <a className={`ds-btn ds-btn-sm${customer.phone ? "" : " is-disabled"}`} href={customer.phone ? `sms:${String(customer.phone).replace(/[^\d+]/g, "")}` : undefined} aria-disabled={!customer.phone}>
+                <Icon name="chat" size={15} /> Text
+              </a>
+              <a className={`ds-btn ds-btn-sm${customer.email ? "" : " is-disabled"}`} href={customer.email ? `mailto:${customer.email}` : undefined} aria-disabled={!customer.email}>
+                <Icon name="mail" size={15} /> Email
+              </a>
+              {customer.phone && <span className="ds-note">{prettyPhone(customer.phone)}</span>}
+            </div>
+          )}
+          {customer?.archived_at && (
+            <div className="lt-archived-banner" role="status">
+              <Icon name="archive" size={18} />
+              <span>
+                <b>Archived</b> on {shortDate(customer.archived_at)}. Hidden from Customers and search.
+              </span>
+              <button className="ds-btn ds-btn-sm" onClick={() => void restore({ table: "members", ids: [customer.id], label: personName(customer), showToast, after: () => onRefresh?.() })}>
+                Restore
+              </button>
+            </div>
+          )}
+          {customer && (
+            <div className="ds-seg cu-panels" role="tablist" aria-label="Customer sections">
+              {(
+                [
+                  ["details", "Details"],
+                  ["activity", "Activity"],
+                  ["tasks", "Tasks"],
+                  ["files", "Files"],
+                ] as const
+              ).map(([k, label]) => (
+                <button key={k} type="button" role="tab" aria-selected={panel === k} className={panel === k ? "active" : undefined} onClick={() => setPanel(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {customer && panel === "activity" && <ActivityTimeline organizationId={organizationId} memberId={customer.id} navigate={navigate} />}
+          {customer && panel === "tasks" && <TasksCard organizationId={organizationId} memberId={customer.id} showToast={showToast} navigate={navigate} />}
+          {customer && panel === "files" && <CustomerFilesCard organizationId={organizationId} memberId={customer.id} showToast={showToast} />}
+          {(!customer || panel === "details") && (<>
           {customer && (
             <div className="ds-form-actions sales-customer-actions">
               <button className="ds-btn ds-btn-primary" onClick={() => newEstimate(customer.id)}>
@@ -433,9 +609,28 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
               {busy ? "Saving…" : customer ? "Save changes" : "Add customer"}
             </button>
             {customer && (
-              <button className="ds-btn ds-btn-ghost ds-tone-bad" disabled={busy} onClick={remove}>
-                Delete customer
-              </button>
+              <>
+                <button className="ds-btn ds-btn-ghost" disabled={busy} onClick={() => onMerge?.(customer)}>
+                  <Icon name="merge" size={15} /> Merge
+                </button>
+                {!customer.archived_at && (
+                  <button
+                    className="ds-btn ds-btn-ghost"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      const done = await archiveWithUndo({ table: "members", ids: [customer.id], label: personName(customer), showToast, after: () => onRefresh?.() });
+                      setBusy(false);
+                      if (done) onArchived?.();
+                    }}
+                  >
+                    <Icon name="archive" size={15} /> Archive
+                  </button>
+                )}
+                <button className="ds-btn ds-btn-ghost ds-tone-bad" disabled={busy} onClick={remove}>
+                  Delete
+                </button>
+              </>
             )}
           </div>
 
@@ -498,6 +693,7 @@ function CustomerDrawer({ customer, organizationId, showToast, navigate, newEsti
               )}
             </>
           )}
+          </>)}
         </div>
       </aside>
     </div>

@@ -47,6 +47,9 @@ import {
 } from "../tenant-brand";
 import { Icon } from "../theme/icons";
 import QuickCreate from "../quick-create";
+import TasksAdmin from "../tasks";
+import GlobalSearch from "../global-search";
+import { setRecentOrganization } from "../recent-records";
 import "../theme/design-system.css";
 import "../theme/auth.css";
 import "../theme/phone.css";
@@ -375,6 +378,8 @@ export default function AdminPage() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+  // Recently viewed records are kept per company.
+  setRecentOrganization(brand.id);
   const go = (to: string) => {
     // The standard plan's prices and visits moved from Settings into Plans.
     const name = to === "Templates" || to === "Plan Pricing" ? "Plans" : to;
@@ -659,6 +664,8 @@ export default function AdminPage() {
         programName={brand.program_name}
         organizationId={brand.id}
       />
+    ) : section === "Tasks" ? (
+      <TasksAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
     ) : section === "Customers" ? (
       <CustomersAdmin organizationId={brand.id} showToast={showToast} navigate={go} />
     ) : section === "Estimates" ? (
@@ -810,6 +817,7 @@ export default function AdminPage() {
           )}
           <div className="top-actions">
             {!locked && (<>
+            <GlobalSearch organizationId={brand.id} features={features} navigate={go} section={section} />
             <AdminNotificationBell
               organizationId={brand.id}
               userId={session.user.id}
