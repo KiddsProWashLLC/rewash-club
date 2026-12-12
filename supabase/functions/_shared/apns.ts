@@ -6,7 +6,7 @@
 //   APNS_KEY_ID       the key's 10-character Key ID
 //   APNS_TEAM_ID      the 10-character Team ID (Membership details)
 //   APNS_PRIVATE_KEY  the whole text of the downloaded AuthKey_XXXX.p8 file
-//   APNS_BUNDLE_ID    optional, defaults to com.rewashclub.app
+//   APNS_BUNDLE_ID    optional, defaults to com.rewashclub.mobile
 // Without them, pushes report "not_configured" and nothing else changes.
 
 const PRODUCTION = "https://api.push.apple.com";
@@ -76,7 +76,7 @@ async function sendOnce(host: string, token: string, payload: string) {
     method: "POST",
     headers: {
       authorization: `bearer ${await providerToken()}`,
-      "apns-topic": Deno.env.get("APNS_BUNDLE_ID") || "com.rewashclub.app",
+      "apns-topic": Deno.env.get("APNS_BUNDLE_ID") || "com.rewashclub.mobile",
       "apns-push-type": "alert",
       "apns-priority": "10",
       "content-type": "application/json",

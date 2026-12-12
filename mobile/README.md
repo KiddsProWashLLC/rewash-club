@@ -27,7 +27,7 @@ What the app adds on top of the website:
 
 ## Files
 
-- `capacitor.config.json`: app name, bundle ID `com.rewashclub.app`, the site
+- `capacitor.config.json`: app name, bundle ID `com.rewashclub.mobile`, the site
   it loads, links that stay inside the app (Stripe checkout and Stripe
   company sign-up); other links open in Safari.
 - `www/offline.html`: the offline screen.
@@ -48,7 +48,7 @@ What the app adds on top of the website:
    lookup, and it can take a few business days.
 2. **Register the app ID**: developer.apple.com → Certificates, Identifiers &
    Profiles → Identifiers → + → App IDs → App. Description `ReWash Club`,
-   Bundle ID (Explicit) `com.rewashclub.app`, tick **Push Notifications**,
+   Bundle ID (Explicit) `com.rewashclub.mobile`, tick **Push Notifications**,
    Continue, Register.
 3. **Push key**: same page → Keys → + → name `ReWash push`, tick **Apple Push
    Notifications service (APNs)**, Continue, Register, **Download** (only once).
@@ -67,7 +67,7 @@ What the app adds on top of the website:
    - `APP_STORE_CONNECT_KEY`: paste all of the downloaded `AuthKey_….p8`
 5. **Create the app listing**: App Store Connect → Apps → + → New App: iOS,
    Name `ReWash Club`, language English (U.S.), Bundle ID
-   `com.rewashclub.app`, SKU `rewashclub-ios`, Full Access.
+   `com.rewashclub.mobile`, SKU `rewashclub-ios`, Full Access.
 6. **Run the SQL** `supabase/migrations/20261219100000_push_devices.sql` in the
    Supabase SQL editor.
 7. **Build**: GitHub → Actions → iPhone app → Run workflow (or ask Claude).
