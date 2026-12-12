@@ -98,7 +98,6 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   .ds-modal { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; }
 
   /* Toasts clear the home indicator. */
-  .toast { bottom: calc(16px + env(safe-area-inset-bottom)) !important; }
 }
 
 /*
@@ -199,7 +198,6 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   .app-shell .ds-view { animation: ds-view-in .2s ease-out; }
 
   /* Toasts sit above the tab bar. */
-  .app-shell ~ .toast, .app-shell .toast { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
 }
 @keyframes ds-view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes ds-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
@@ -282,7 +280,6 @@ body:has(.ds-drawer-layer), body:has(.ds-modal-layer), body:has(.ds-sidebar.mobi
   html body .ds-tabbar .ds-icon { width: 24px; height: 24px; }
 
   /* Toasts go back to the bottom middle, left of the pill. */
-  html body .app-shell ~ .toast, html body .app-shell .toast { bottom: calc(18px + env(safe-area-inset-bottom)) !important; }
 }
 
 /*
@@ -470,7 +467,6 @@ html.rw-quick-open, html.rw-quick-open body { overflow: hidden; }
     box-shadow: 0 12px 32px rgba(15, 23, 32, .2); animation: rw-quick-rise .2s ease both;
   }
 
-  html body .app-shell ~ .toast, html body .toast { bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 8px)) + 76px) !important; }
 }
 
 /* iPhone Duo: the + sits under the side pill, in the same column. */
@@ -498,5 +494,4 @@ html.rw-quick-open, html.rw-quick-open body { overflow: hidden; }
     bottom: calc(14px + env(safe-area-inset-bottom));
     max-height: calc(100dvh - 40px);
   }
-  html body .app-shell ~ .toast, html body .toast { bottom: calc(18px + env(safe-area-inset-bottom)) !important; }
 }

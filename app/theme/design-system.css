@@ -93,9 +93,6 @@ html:has(.app-shell), body:has(.app-shell) { background: var(--ds-bg) !important
 .app-shell .ds-count { font: 600 12px var(--ds-font); color: var(--ds-muted); background: var(--ds-idle-bg); border-radius: 999px; padding: 2px 8px; }
 .app-shell .ds-avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--ds-idle-bg); color: var(--ds-ink-2); font: 600 12px var(--ds-font); flex: none; }
 
-/* Toast */
-.app-shell .toast { display: flex !important; align-items: center; gap: 8px; background: var(--ds-ink) !important; color: #fff !important; border-radius: 10px !important; padding: 12px 16px !important; font: 500 14px var(--ds-font) !important; box-shadow: var(--ds-shadow-lg) !important; }
-.app-shell .toast .ds-icon { color: #7ee2a8; }
 
 /* ---------- Dashboard ---------- */
 .ds-dashboard { display: flex; flex-direction: column; gap: 20px; }

@@ -1,0 +1,63 @@
+/* Toasts: the short pop-ups after an action (saved, sent, errors).
+ * One stack for admin, member portal and technician app. Light card, tone
+ * colored icon, close button and a thin timer line. They drop in from the top
+ * (newest on top) so they never cover a Save bar, the tab bar or the + button.
+ * Desktop: top right under the top bar. Phones and iPhone Duo: top, full width. */
+.rw-toasts {
+  position: fixed; z-index: 1000; right: 24px; top: 76px;
+  display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: flex-end; gap: 10px;
+  width: min(400px, calc(100vw - 32px)); pointer-events: none;
+}
+.rw-toasts:empty { display: none; }
+.rw-toast {
+  --tone: var(--ds-ok, #157347); --tone-bg: var(--ds-ok-bg, #e3f4ea);
+  position: relative; overflow: hidden; pointer-events: auto; box-sizing: border-box;
+  display: flex; align-items: flex-start; gap: 12px; width: 100%;
+  padding: 12px 10px 13px 12px; border-radius: 14px;
+  background: var(--ds-surface, #fff); color: var(--ds-ink, #0f1e2a);
+  border: 1px solid var(--ds-line, #e4e7eb);
+  box-shadow: 0 1px 2px rgba(15, 30, 42, .06), 0 14px 36px rgba(15, 30, 42, .16);
+  font: 500 14px/1.45 var(--ds-font, Inter, system-ui, sans-serif); letter-spacing: -.005em;
+  animation: rw-toast-in .26s cubic-bezier(.2, .9, .3, 1.15) both;
+}
+.rw-toast.is-error { --tone: var(--ds-bad, #a1251f); --tone-bg: var(--ds-bad-bg, #fde2e1); border-color: color-mix(in srgb, var(--ds-bad, #a1251f) 28%, var(--ds-line, #e4e7eb)); }
+.rw-toast.is-warning { --tone: var(--ds-warn, #8a4b00); --tone-bg: var(--ds-warn-bg, #fff1d6); }
+.rw-toast.is-info { --tone: var(--brand-700, var(--brand, #0b7f99)); --tone-bg: var(--brand-50, #e8f5f8); }
+.rw-toast.is-leaving { animation: rw-toast-out .18s ease both; }
+.rw-toast-icon {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-top: -2px;
+  border-radius: 50%; background: var(--tone-bg); color: var(--tone);
+}
+.rw-toast-icon svg { stroke-width: 2.4; }
+.rw-toast-body { flex: 1; min-width: 0; padding-top: 2px; overflow-wrap: anywhere; }
+.rw-toast-close {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -3px 0 -3px 2px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ds-faint, #6b7682); cursor: pointer;
+}
+.rw-toast-close:hover { background: var(--ds-idle-bg, #f1f3f5); color: var(--ds-ink, #0f1e2a); }
+.rw-toast-close:focus-visible { outline: none; box-shadow: var(--ds-focus, 0 0 0 3px rgba(11, 127, 153, .35)); }
+.rw-toast-timer {
+  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
+  background: var(--tone); opacity: .55; transform-origin: left;
+  animation: rw-toast-timer linear both;
+}
+.rw-toast:hover .rw-toast-timer, .rw-toast:focus-within .rw-toast-timer { animation-play-state: paused; }
+.rw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@keyframes rw-toast-in { from { opacity: 0; transform: translateY(-12px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes rw-toast-out { to { opacity: 0; transform: translateY(-8px) scale(.97); } }
+@keyframes rw-toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* Phones and iPhone Duo: full width at the top, below the notch or island. */
+@media (max-width: 900px) {
+  .rw-toasts {
+    left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
+    top: calc(10px + env(safe-area-inset-top));
+    width: auto; max-width: 480px; margin: 0 auto; align-items: stretch;
+  }
+  .rw-toast { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rw-toast, .rw-toast.is-leaving { animation: none; }
+  .rw-toast-timer { display: none; }
+}
