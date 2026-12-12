@@ -36,22 +36,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     id: "sales",
     label: "Sales & pricing",
     icon: "receipt",
-    blurb: "Price book, estimates, invoices, measuring and follow-ups.",
+    blurb: "Price book, estimates, invoices, plans, measuring and follow-ups.",
     pages: [
       { route: "Price Book", label: "Price book", blurb: "The services you sell and their prices. Estimates, jobs, invoices and plans pull from here.", keywords: "services prices price per square foot linear foot flat price minimum charge category sales tax add a service" },
       { route: "Sales Defaults", label: "Estimates & invoices", blurb: "Defaults every new estimate and invoice starts with.", keywords: "estimates good for days invoices due deposit card fee sales tax plan discount plan payments note terms send invoice automatically" },
       { route: "Measuring", label: "Measuring", blurb: "What your team can measure on the satellite photo of a house.", keywords: "measure satellite area square feet line driveway patio fence gutters" },
+      { route: "Plans", label: "Service plans", blurb: "Your standard plan, its prices by home size and visits, and any other plans you sell.", keywords: "plans service plans home size square feet monthly price first payment visits checklist member benefits touch-ups home health agreement terms template standard plan", external: true, show: plans },
       { route: "Follow-ups", label: "Follow-ups", blurb: "Automatic nudges for estimates nobody answered and invoices past due.", keywords: "follow ups reminders estimates nobody answered invoices past due overdue send at time" },
-    ],
-  },
-  {
-    id: "plans",
-    label: "Service plans",
-    icon: "sparkle",
-    blurb: "Plan prices by home size and what every plan includes.",
-    pages: [
-      { route: "Plan Pricing", label: "Plan prices", blurb: "Monthly plan prices by home size, the first payment and what the plan includes.", keywords: "home size square feet monthly price first payment one-time value plan includes chart", show: plans },
-      { route: "Templates", label: "Service templates", blurb: "Visits, member benefits, home health areas and default agreement terms for new plans.", keywords: "visits checklist member benefits touch-ups home health areas agreement terms template", show: plans },
     ],
   },
   {

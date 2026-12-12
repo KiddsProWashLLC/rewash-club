@@ -50,3 +50,17 @@ html body .plan-editor .plan-service .plan-service-price input { width: 110px !i
 .plan-editor .plan-math-note { margin: 4px 0 0; font-size: 13px; color: var(--ds-ink-2, #5b6b78); }
 .plan-editor .plan-math-freqs { display: flex; flex-wrap: wrap; gap: 6px; }
 .plan-editor .plan-math-freqs .ds-chip.is-on { background: var(--ds-brand, #0797b4); color: #fff; border-color: transparent; }
+/* New plan: copy the standard plan or start from scratch. */
+.plans-admin .plan-new { position: relative; }
+.plans-admin .plan-new-backdrop { position: fixed; inset: 0; z-index: 30; border: 0; background: transparent; }
+.plans-admin .plan-new-menu { position: absolute; z-index: 31; top: calc(100% + 6px); right: 0; display: grid; gap: 2px; width: min(340px, calc(100vw - 32px)); padding: 6px; border: 1px solid var(--ds-line); border-radius: 12px; background: var(--ds-surface); box-shadow: var(--ds-shadow-lg); }
+.plans-admin .plan-new-menu button { display: grid; gap: 2px; justify-items: start; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
+.plans-admin .plan-new-menu button:hover { background: var(--brand-50); }
+.plans-admin .plan-new-menu b { font: 600 14px var(--ds-font); color: var(--ds-ink); }
+.plans-admin .plan-new-menu small { font: 400 12.5px/1.4 var(--ds-font); color: var(--ds-muted); white-space: normal; }
+@media (max-width: 600px) { .plans-admin .plan-new-menu { right: auto; left: 0; } }
+/* The standard plan editor holds the size chart and the visit template. */
+.app-shell .plan-standard-editor { width: min(980px, 100%); }
+.plan-standard-editor .plan-standard-step { margin: 14px 0 0; font: 650 15px var(--ds-font); color: var(--ds-ink); }
+.plan-standard-editor .ds-health-save, .plan-standard-editor .ds-form-actions:has(.ds-btn-primary) { position: sticky; bottom: 12px; z-index: 5; box-shadow: var(--ds-shadow-lg); background: var(--ds-surface); border-radius: 12px; padding: 10px 12px; }
+.plan-standard-editor .ds-drawer-head .ds-link { min-height: 0 !important; padding: 0 !important; vertical-align: baseline; }
