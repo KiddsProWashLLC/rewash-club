@@ -39,6 +39,8 @@ import AdminNotificationBell from "../admin-notification-bell";
 import { RescheduleHost } from "../reschedule";
 import { sectionSlug } from "../admin-links";
 import { useIsNativeApp } from "../native-app";
+import { useTableLabels } from "../table-labels";
+import "../theme/fit.css";
 import {
   FALLBACK_BRAND,
   initials,
@@ -103,6 +105,7 @@ const sectionUrl = (name: string) =>
   `${window.location.pathname}${window.location.search}${name === "Dashboard" ? "" : `#${sectionSlug(name)}`}`;
 
 export default function AdminPage() {
+  useTableLabels();
   const onboardingOpened = useRef(false);
   const { session, loading, callbackError } = useAuthSession();
   // Reload the company only when the login or its company actually changes.
