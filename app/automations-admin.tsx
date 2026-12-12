@@ -277,14 +277,14 @@ export default function AutomationsAdmin({ organizationId, portalSlug, companyNa
           <section className="ds-card ds-card-flush">
             {rows.map((a) => (
               <div key={a.id} className="au-row">
-                <button className="au-row-main" onClick={() => setEditing(a)}>
+                <button className="au-row-main" onClick={() => (a.system_key === "google_reviews" ? navigate("Reviews") : setEditing(a))}>
                   <span className="au-row-icon">
                     <Icon name="bolt" size={18} />
                   </span>
                   <span className="ds-item-body">
                     <b>{a.name}</b>
                     <small>
-                      {describeTrigger(a.trigger_type, a.trigger_config)} · {countSteps(a.steps)} step{countSteps(a.steps) === 1 ? "" : "s"}
+                      {describeTrigger(a.trigger_type, a.trigger_config)} · {a.system_key === "google_reviews" ? "set up in Reviews" : `${countSteps(a.steps)} step${countSteps(a.steps) === 1 ? "" : "s"}`}
                       {activeBy.get(a.id) ? ` · ${activeBy.get(a.id)} in it now` : ""}
                     </small>
                   </span>
@@ -354,6 +354,16 @@ export default function AutomationsAdmin({ organizationId, portalSlug, companyNa
                   <span>{t.description}</span>
                 </button>
               ))}
+              <button
+                className="au-template"
+                onClick={() => {
+                  setPicking(false);
+                  navigate("Reviews");
+                }}
+              >
+                <b>Ask for Google reviews</b>
+                <span>After a visit or job: up to 3 texts and 3 emails with your Google review link. Stops when they tap it. Set up in Reviews.</span>
+              </button>
               <button
                 className="au-template au-template-blank"
                 onClick={() => {
@@ -454,6 +464,8 @@ function Editor({ start, organizationId, companyName, showToast, onClose, onSave
       steps: cleanSteps(form.steps),
       stop_on_reply: Boolean(form.stop_on_reply),
       stop_when_booked: Boolean(form.stop_when_booked),
+      // Only sent once the reviews database update added the column.
+      ...("stop_on_review" in form ? { stop_on_review: Boolean(form.stop_on_review) } : {}),
       allow_reentry: Boolean(form.allow_reentry),
       time_zone: form.time_zone || "America/New_York",
     };
@@ -633,6 +645,10 @@ function Editor({ start, organizationId, companyName, showToast, onClose, onSave
           <label className="ds-check">
             <input type="checkbox" checked={Boolean(form.stop_when_booked)} onChange={(e) => set({ stop_when_booked: e.target.checked })} />
             They book or are lost (lead is Won or Lost, or the estimate is answered)
+          </label>
+          <label className="ds-check">
+            <input type="checkbox" checked={Boolean(form.stop_on_review)} onChange={(e) => set({ stop_on_review: e.target.checked })} />
+            They tap their review link or send private feedback (for steps with {"{review_link}"})
           </label>
           <label className="ds-check">
             <input type="checkbox" checked={Boolean(form.allow_reentry)} onChange={(e) => set({ allow_reentry: e.target.checked })} />

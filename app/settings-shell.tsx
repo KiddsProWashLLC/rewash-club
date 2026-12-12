@@ -91,6 +91,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     pages: [
       { route: "Automations", label: "Automations", blurb: "Texts, emails and follow-ups that run when a lead comes in or a job changes.", keywords: "automations workflows facebook lead ads website lead link speed to lead", external: true },
       { route: "Campaigns", label: "Campaigns", blurb: "Text blasts and email deals to customers who opted in.", keywords: "campaigns text blast email deals marketing", external: true },
+      { route: "Reviews", label: "Google reviews", blurb: "Your Google review link, automatic review requests, private feedback and the reviews widget.", keywords: "reviews google review link business profile gbp nicejob feedback widget testimonials stars rating", external: true },
     ],
   },
   {

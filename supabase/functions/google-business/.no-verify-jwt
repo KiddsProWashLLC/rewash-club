@@ -1,0 +1,1 @@
+Called by the database job with x-rewash-cron-secret; staff calls are checked in the function. Deploy with --no-verify-jwt.

@@ -36,6 +36,7 @@ import {
   stopReason,
   waitMinutes,
 } from "../_shared/automations.mjs";
+import { reviewCode } from "../_shared/reviews.mjs";
 
 type Admin = ReturnType<typeof adminClient>;
 const MAX_RUNS_PER_TICK = 80;
@@ -133,6 +134,11 @@ type Ctx = {
   profileTags: string[];
   estimateStatus: string | null;
   memberCanText: boolean;
+  /** "clicked" / "feedback" / "reviewed" once this person answered a review ask, else "". */
+  reviewed: string;
+  /** Their /r/<code> link, made the first time a step uses {review_link}. */
+  reviewLink?: string;
+  reviewRequestId?: string;
 };
 
 function facts(ctx: Ctx) {
@@ -145,6 +151,7 @@ function facts(ctx: Ctx) {
     estimateApproved: ctx.estimateStatus === "approved" || ctx.lead?.status === "won",
     canText: ctx.member ? ctx.memberCanText : Boolean(ctx.lead?.sms_consent && !ctx.lead?.sms_opted_out_at && ctx.lead?.phone),
     email: ctx.member?.email || ctx.lead?.email || "",
+    reviewed: ctx.reviewed,
   };
 }
 
@@ -161,7 +168,48 @@ function mergeData(ctx: Ctx) {
     email: p.email || l.email,
     source: l.lead_source || "",
     quote_link: `${appOrigin(ctx.org)}/quote/${ctx.org.slug}`,
+    review_link: ctx.reviewLink || "",
   };
+}
+
+const usesReviewLink = (step: any) => /\{\s*review_link\s*\}/i.test(`${step.body || ""} ${step.subject || ""}`);
+
+/**
+ * This person's review link (/r/<code>), one per run so every ask in it
+ * shares the same link. "" when the company hasn't saved a Google review link.
+ */
+async function ensureReviewLink(ctx: Ctx): Promise<string> {
+  if (ctx.reviewLink) return ctx.reviewLink;
+  const { data: settings } = await ctx.admin
+    .from("organization_review_settings")
+    .select("google_review_url")
+    .eq("organization_id", ctx.org.id)
+    .maybeSingle();
+  if (!settings?.google_review_url) return "";
+  let { data: request } = await ctx.admin.from("review_requests").select("id,code").eq("run_id", ctx.run.id).maybeSingle();
+  for (let tries = 0; !request && tries < 4; tries++) {
+    const { data, error } = await ctx.admin
+      .from("review_requests")
+      .insert({ organization_id: ctx.org.id, code: reviewCode(), member_id: ctx.member?.id || null, lead_id: ctx.lead?.id || null, run_id: ctx.run.id })
+      .select("id,code")
+      .single();
+    if (!error) request = data;
+    else if (!/duplicate|unique/i.test(error.message)) throw error;
+    else ({ data: request } = await ctx.admin.from("review_requests").select("id,code").eq("run_id", ctx.run.id).maybeSingle());
+  }
+  if (!request) throw new Error("Could not make a review link.");
+  ctx.reviewRequestId = request.id;
+  ctx.reviewLink = `${appOrigin(ctx.org)}/r/${request.code}`;
+  return ctx.reviewLink;
+}
+
+async function countReviewAsk(ctx: Ctx) {
+  if (!ctx.reviewRequestId) return;
+  const { data } = await ctx.admin.from("review_requests").select("sent_count").eq("id", ctx.reviewRequestId).maybeSingle();
+  await ctx.admin
+    .from("review_requests")
+    .update({ sent_count: (data?.sent_count || 0) + 1, last_sent_at: new Date().toISOString() })
+    .eq("id", ctx.reviewRequestId);
 }
 
 async function log(ctx: Ctx, step: any, status: string, detail: string) {
@@ -211,8 +259,19 @@ async function setTags(ctx: Ctx, tag: string, add: boolean) {
 }
 
 /** Runs one step. Returns "next", {branch}, or {wait: Date, for}. */
-async function runStep(ctx: Ctx, step: any): Promise<"next" | "end" | { branch: "yes" | "no" } | { wait: Date; for: "time" | "reply" | "text_hours" }> {
+async function runStep(ctx: Ctx, step: any): Promise<"next" | "end" | "no_review_link" | { branch: "yes" | "no" } | { wait: Date; for: "time" | "reply" | "text_hours" }> {
   const { admin, org, run, automation } = ctx;
+  if ((step.type === "send_text" || step.type === "send_email") && usesReviewLink(step)) {
+    if (step.type === "send_text") {
+      // Don't make the link at night; the text waits for 8 AM below.
+      const when = nextTextTime(new Date(), automation.time_zone);
+      if (when.getTime() > Date.now() + 60000) return { wait: when, for: "text_hours" };
+    }
+    if (!(await ensureReviewLink(ctx))) {
+      await log(ctx, step, "skipped", "Not sent: add your Google review link in Reviews first");
+      return "no_review_link";
+    }
+  }
   const data = mergeData(ctx);
   switch (step.type) {
     case "send_text": {
@@ -230,7 +289,10 @@ async function runStep(ctx: Ctx, step: any): Promise<"next" | "end" | { branch: 
       } catch (e) {
         out = { skipped: true, reason: e instanceof Error ? e.message : "text_failed", failed: true };
       }
-      if (out?.sent) await log(ctx, step, "done", `Texted: ${body}`);
+      if (out?.sent) {
+        await log(ctx, step, "done", `Texted: ${body}`);
+        if (usesReviewLink(step)) await countReviewAsk(ctx);
+      }
       else await log(ctx, step, "skipped", `Text not sent: ${TEXT_SKIPS[out?.reason] || out?.reason || "unknown"}`);
       return "next";
     }
@@ -253,6 +315,7 @@ async function runStep(ctx: Ctx, step: any): Promise<"next" | "end" | { branch: 
         emailHtml(org, body, `You're getting this because you contacted ${org.name}. Reply to this email with any questions.`),
       );
       await log(ctx, step, result.ok ? "done" : "failed", result.ok ? `Emailed ${to}: ${subject}` : `Email failed: ${result.error}`);
+      if (result.ok && usesReviewLink(step)) await countReviewAsk(ctx);
       return "next";
     }
     case "wait":
@@ -335,7 +398,21 @@ async function load(admin: Admin, run: any, cache: Map<string, any>): Promise<Ct
     const { data } = await admin.from("estimates").select("status").eq("id", estimateId).maybeSingle();
     estimateStatus = data?.status || null;
   }
-  return { admin, run, automation, org, lead, member, profileTags, estimateStatus, memberCanText };
+  // Already tapped Google, sent private feedback, or reviewed (any ask, any run).
+  let reviewed = "";
+  if (automation.stop_on_review && (member || lead)) {
+    const who = [member && `member_id.eq.${member.id}`, lead && `lead_id.eq.${lead.id}`].filter(Boolean).join(",");
+    const { data: answered } = await admin
+      .from("review_requests")
+      .select("clicked_at,feedback_at,reviewed_at")
+      .eq("organization_id", run.organization_id)
+      .or(who)
+      .order("created_at", { ascending: false })
+      .limit(30);
+    const a = (answered || []).find((x: any) => x.clicked_at || x.feedback_at || x.reviewed_at);
+    reviewed = a ? (a.clicked_at || a.reviewed_at ? "reviewed" : "feedback") : "";
+  }
+  return { admin, run, automation, org, lead, member, profileTags, estimateStatus, memberCanText, reviewed };
 }
 
 async function runOne(admin: Admin, run: any, cache: Map<string, any>) {
@@ -376,6 +453,10 @@ async function runOne(admin: Admin, run: any, cache: Map<string, any>) {
     if (outcome === "end") {
       await finish(ctx, "stopped", "ended");
       return "ended";
+    }
+    if (outcome === "no_review_link") {
+      await finish(ctx, "stopped", "no_review_link");
+      return "no_review_link";
     }
     if (typeof outcome === "object" && "wait" in outcome) {
       const startsWait = outcome.for !== "text_hours";
