@@ -1,5 +1,6 @@
 "use client";
 import { setCompanyTimeZone } from "./company-time.mjs";
+import { ToastStack, useToasts } from "./toast";
 import { useEffect, useState } from "react";
 import { initialAuthCallbackType, supabase } from "./supabase";
 import { primaryFirst } from "./primary-home";
@@ -388,7 +389,7 @@ function AgreementEnrollment({
   refresh: () => void;
   signOut: () => void;
 }) {
-  const [message, setMessage] = useState("");
+  const toasts = useToasts();
   const agreementId =
     typeof window === "undefined"
       ? null
@@ -417,15 +418,15 @@ function AgreementEnrollment({
           <span>3</span>
           <b>Portal unlocks</b>
         </div>
-        {message && <div className="live-toast">✓ {message}</div>}
         <MemberAgreements
           brand={brand}
           member={member}
-          show={setMessage}
+          show={toasts.push}
           onAccepted={refresh}
           initialAgreementId={agreementId}
         />
       </section>
+      <ToastStack toasts={toasts} />
     </main>
   );
 }

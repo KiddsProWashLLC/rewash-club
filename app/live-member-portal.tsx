@@ -1,5 +1,6 @@
 "use client";
 import { companyTimeZone, zoneLabel } from "./company-time.mjs";
+import { ToastStack, useToasts } from "./toast";
 import PortalDeals from "./portal-deals";
 import MemberAgreements from "./member-agreements";
 import DrawerBack from "./drawer-back";
@@ -128,7 +129,7 @@ export default function LiveMemberPortal({
     [memberRewards, setMemberRewards] = useState<string[]>([]),
     [loading, setLoading] = useState(true),
     [selected, setSelected] = useState<any>(null),
-    [toast, setToast] = useState(""),
+    toasts = useToasts(),
     [menu, setMenu] = useState(false),
     [panels, setPanels] = useState({ messages: false, notices: false }),
     [planActive, setPlanActive] = useState(false),
@@ -381,8 +382,7 @@ export default function LiveMemberPortal({
     };
   }, [member.id]);
   const show = (s: string) => {
-      setToast(s);
-      setTimeout(() => setToast(""), 2500);
+      toasts.push(s);
     },
     go = (p: string) => {
       setMenu(false);
@@ -717,12 +717,7 @@ export default function LiveMemberPortal({
           show={show}
         />
       )}{" "}
-      {toast && (
-        <div className="toast" role="status" aria-live="polite">
-          <Icon name="check" size={16} />
-          {toast}
-        </div>
-      )}
+      <ToastStack toasts={toasts} />
     </main>
   );
 }
