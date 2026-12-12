@@ -1,0 +1,21 @@
+/* Read / unread toggle on each row (admin bell and member portal). */
+.rw-read-toggle {
+  flex: none; align-self: center; display: inline-grid; place-items: center;
+  width: 40px; height: 40px; margin-right: 6px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--brand-700, var(--brand)); cursor: pointer;
+}
+.rw-read-toggle:hover { background: color-mix(in srgb, var(--brand) 12%, transparent); }
+.rw-read-dot { display: block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ds-muted, #7a8a90); }
+
+/* Swipe rows: the action label sits under the row and shows as it slides. */
+.rw-swipe { position: relative; overflow: hidden; touch-action: pan-y; }
+.rw-swipe-body { position: relative; z-index: 1; transition: transform .18s ease; }
+.rw-swipe.dragging .rw-swipe-body { transition: none; }
+.rw-swipe-action {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end;
+  padding: 0 18px; background: var(--ds-surface-2, #eef1f3); color: var(--ds-ink-2, #4a5a61);
+  font-size: 13px; font-weight: 700; opacity: 0;
+}
+.rw-swipe.right .rw-swipe-action { justify-content: flex-start; }
+.rw-swipe.left .rw-swipe-action, .rw-swipe.right .rw-swipe-action { opacity: 1; }
+.rw-swipe-action.armed { background: var(--brand); color: #fff; }
