@@ -39,6 +39,14 @@ import "./theme/record-layout.css";
 import { isOneTime, parseSquareFeet, saveSquareFeet } from "./sales-shared";
 import { MemberPortalCard, PortalCell } from "./portal-usage-admin";
 import PlanRequestsAdmin from "./plan-requests-admin";
+import { AllCheck, ArchivedToggle, ExportButton, FilterSelect, RowCheck, SavedViews, SortSelect, SortTh, distinct, downloadCsv, isArchived, sortRows, useSelection, type SortState } from "./list-tools";
+import { MergeDialog, PeopleBulkBar, peopleCsv } from "./people-tools";
+import { archiveBlocker, archiveWithUndo, restore } from "./archive";
+import { rememberRecent } from "./recent-records";
+import { balanceCents } from "../supabase/functions/_shared/sales-math.mjs";
+import { ActivityTimeline } from "./activity-timeline";
+import { CustomerFilesCard } from "./customer-files";
+import { TasksCard } from "./tasks";
 import { loadPortalUsage, portalBucket, type PortalBucket, type PortalUsage } from "./portal-usage";
 const SERVICES = [
   "House washing",
@@ -111,7 +119,15 @@ export default function AdminWorkspace({
     [startTouchup, setStartTouchup] = useState(false),
     [oneTimeIds, setOneTimeIds] = useState<Set<string>>(new Set()),
     [portalUse, setPortalUse] = useState<Map<string, PortalUsage> | null>(null),
-    [portalFilter, setPortalFilter] = useState<"all" | PortalBucket>("all");
+    [portalFilter, setPortalFilter] = useState<"all" | PortalBucket>("all"),
+    [everyone, setEveryone] = useState<any[]>([]),
+    [tagFilter, setTagFilter] = useState(""),
+    [sourceFilter, setSourceFilter] = useState(""),
+    [cityFilter, setCityFilter] = useState(""),
+    [showArchived, setShowArchived] = useState(false),
+    [sort, setSort] = useState<SortState>(null),
+    [service, setService] = useState<Map<string, { last?: string; next?: string; owed: number }>>(new Map()),
+    [merging, setMerging] = useState<[any, any?] | null>(null);
   const [form, setForm] = useState(() => ({ ...defaultForm, ...(initialDraft?.form || {}), extras: { ...emptyNewExtras(), ...(initialDraft?.form?.extras || {}) } }));
   const [profilesKey, setProfilesKey] = useState(0);
   const profiles = useProfilesMap(organizationId, profilesKey);
@@ -171,6 +187,7 @@ export default function AdminWorkspace({
     } else {
       // One-time customers live in Customers, not Members.
       primaryFirst(data || []);
+      setEveryone(data || []);
       setOneTimeIds(new Set((data || []).filter(isOneTime).map((m: any) => m.id)));
       setMembers((data || []).filter((m: any) => !isOneTime(m)));
     }
@@ -188,6 +205,40 @@ export default function AdminWorkspace({
   useEffect(() => {
     void load();
   }, [organizationId]);
+  // Last service, next visit and money owed for each member (list columns).
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const [v, inv] = await Promise.all([
+        fetchAll(() =>
+          db
+            .from("visits")
+            .select("member_id,status,scheduled_start,members!inner(organization_id)")
+            .eq("members.organization_id", organizationId)
+            .order("id"),
+        ),
+        fetchAll(() => db.from("invoices").select("member_id,status,total,amount_paid").eq("organization_id", organizationId).in("status", ["sent", "viewed"]).order("id")),
+      ]);
+      if (!live) return;
+      const now = new Date().toISOString(),
+        map = new Map<string, { last?: string; next?: string; owed: number }>();
+      const at = (id: string) => map.get(id) || (map.set(id, { owed: 0 }), map.get(id)!);
+      for (const x of v.data || []) {
+        if (!x.scheduled_start) continue;
+        const row = at(x.member_id);
+        if (x.status === "completed") {
+          if (!row.last || x.scheduled_start > row.last) row.last = x.scheduled_start;
+        } else if (["scheduled", "confirmed"].includes(x.status) && x.scheduled_start >= now.slice(0, 10)) {
+          if (!row.next || x.scheduled_start < row.next) row.next = x.scheduled_start;
+        }
+      }
+      for (const i of inv.data || []) at(i.member_id).owed += balanceCents(i);
+      setService(map);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [organizationId, members.length]);
   // How often each member opens their portal (null until the SQL is run).
   useEffect(() => {
     let live = true;
@@ -222,18 +273,60 @@ export default function AdminWorkspace({
       sessionStorage.setItem(draftKey, JSON.stringify({ open: true, form }));
     else sessionStorage.removeItem(draftKey);
   }, [adding, form, draftKey]);
-  const visible = useMemo(
+  const archivedCount = members.filter(isArchived).length;
+  const filtered = useMemo(
     () =>
       members.filter(
         (m) =>
+          isArchived(m) === showArchived &&
           (filter === "all" || m.status === filter) &&
           (portalFilter === "all" || (portalUse && portalBucket(portalUse.get(m.id)) === portalFilter)) &&
-          `${m.first_name} ${m.last_name} ${m.email} ${(m.properties || []).map((p: any) => p.address_line1 || "").join(" ")} ${profileSearchText(profiles.get(m.id))}`
+          (!tagFilter || (profiles.get(m.id)?.tags || []).includes(tagFilter)) &&
+          (!sourceFilter || profiles.get(m.id)?.lead_source === sourceFilter) &&
+          (!cityFilter || (m.properties || []).some((p: any) => String(p.city || "").trim() === cityFilter)) &&
+          `${m.first_name} ${m.last_name} ${m.email} ${m.phone || ""} ${String(m.phone || "").replace(/\D/g, "")} ${m.member_number || ""} ${(m.properties || []).map((p: any) => `${p.address_line1 || ""} ${p.city || ""}`).join(" ")} ${profileSearchText(profiles.get(m.id))}`
             .toLowerCase()
-            .includes(search.toLowerCase()),
+            .includes(search.trim().toLowerCase()),
       ),
-    [members, search, filter, portalFilter, portalUse, profiles],
+    [members, search, filter, portalFilter, portalUse, profiles, tagFilter, sourceFilter, cityFilter, showArchived],
   );
+  const visible = useMemo(
+    () =>
+      sortRows(filtered, sort, {
+        name: (m) => `${m.last_name || ""} ${m.first_name || ""}`.trim().toLowerCase(),
+        property: (m) => String(m.properties?.[0]?.address_line1 || "").toLowerCase() || null,
+        last: (m) => service.get(m.id)?.last || null,
+        next: (m) => service.get(m.id)?.next || null,
+        owed: (m) => service.get(m.id)?.owed || 0,
+        status: (m) => m.status,
+        added: (m) => m.created_at,
+      }),
+    [filtered, sort, service],
+  );
+  const sel = useSelection(visible.map((m) => m.id));
+  const tagOptions = useMemo(() => distinct(members.flatMap((m) => profiles.get(m.id)?.tags || [])), [members, profiles]);
+  const sourceOptions = useMemo(() => distinct(members.map((m) => profiles.get(m.id)?.lead_source)), [members, profiles]);
+  const cityOptions = useMemo(() => distinct(members.flatMap((m) => (m.properties || []).map((p: any) => p.city))), [members]);
+  const viewState = { search, filter, portalFilter, tagFilter, sourceFilter, cityFilter, showArchived, sort };
+  const applyView = (v: any) => {
+    setSearch(String(v.search || ""));
+    setFilter(String(v.filter || "all"));
+    setPortalFilter((v.portalFilter || "all") as any);
+    setTagFilter(String(v.tagFilter || ""));
+    setSourceFilter(String(v.sourceFilter || ""));
+    setCityFilter(String(v.cityFilter || ""));
+    setShowArchived(Boolean(v.showArchived));
+    setSort((v.sort as SortState) || null);
+  };
+  const dateCell = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: new Date(iso).getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "");
+  const csvColumns = peopleCsv(profiles, [
+    ["Member #", (m) => m.member_number],
+    ["Status", (m) => m.status],
+    ["Plan", (m) => m.memberships?.[0]?.plan_name],
+    ["Last service", (m) => (service.get(m.id)?.last || "").slice(0, 10)],
+    ["Next visit", (m) => (service.get(m.id)?.next || "").slice(0, 10)],
+    ["Owed", (m) => ((service.get(m.id)?.owed || 0) / 100).toFixed(2)],
+  ]);
   const createMember = async (e: React.FormEvent) => {
     e.preventDefault();
     const email = form.email.trim().toLowerCase(),
@@ -279,6 +372,20 @@ export default function AdminWorkspace({
   if (selected)
     return (
       <MemberWorkspace
+        everyone={everyone}
+        onArchived={() => {
+          setSelected(null);
+          void load();
+        }}
+        onMerged={async (keptId: string) => {
+          const list = await load();
+          const kept = (list || []).find((m: any) => m.id === keptId);
+          if (kept && !isOneTime(kept)) setSelected(kept);
+          else {
+            setSelected(null);
+            if (kept && navigate) openRecord(navigate, { section: "Customers", memberId: keptId });
+          }
+        }}
         key={`${selected.id}:${openTab}:${startTouchup}`}
         initialTab={openTab}
         startTouchup={startTouchup}
@@ -317,7 +424,7 @@ export default function AdminWorkspace({
     <section className="admin-page ds-page">
       <PageHead
         title="Members"
-        subtitle={`${members.length} ${members.length === 1 ? "household" : "households"} · ${active} active`}
+        subtitle={`${members.length - archivedCount} ${members.length - archivedCount === 1 ? "household" : "households"} · ${active} active`}
         actions={
           <button className="ds-btn ds-btn-primary" onClick={() => setAdding(true)}>
             <Icon name="plus" size={16} /> Add member
@@ -325,7 +432,7 @@ export default function AdminWorkspace({
         }
       />
       <div className="ds-stats">
-        <Stat label="Members" value={members.length} sub={`${active} active`} />
+        <Stat label="Members" value={members.length - archivedCount} sub={`${active} active`} />
         <Stat label="Open touch-ups" value={queue.touchups} sub="Need attention" onClick={() => navigate?.("Operations")} />
         <Stat label="Upcoming visits" value={queue.visits} sub="Scheduled or confirmed" onClick={() => navigate?.("Schedule")} />
         <Stat label="Unread messages" value={queue.messages} sub="From members" onClick={() => navigate?.("Inbox")} />
@@ -405,7 +512,7 @@ export default function AdminWorkspace({
           <input
             className="ds-search"
             aria-label="Search members"
-            placeholder="Search name, email, address, company or tag"
+            placeholder="Search name, email, phone, address, company or tag"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -423,6 +530,45 @@ export default function AdminWorkspace({
           </div>
           <span className="ds-card-meta">{visible.length} shown</span>
         </div>
+        <div className="ds-toolbar lt-toolbar-2">
+          <FilterSelect label="Filter by tag" any="Any tag" value={tagFilter} onChange={setTagFilter} options={tagOptions} />
+          <FilterSelect label="Filter by lead source" any="Any lead source" value={sourceFilter} onChange={setSourceFilter} options={sourceOptions} />
+          <FilterSelect label="Filter by city" any="Any city" value={cityFilter} onChange={setCityFilter} options={cityOptions} />
+          <SortSelect
+            sort={sort}
+            setSort={setSort}
+            options={[
+              ["name", "name A–Z", "asc"],
+              ["next", "next visit", "asc"],
+              ["last", "last service (oldest first)", "asc"],
+              ["owed", "owed (most first)", "desc"],
+            ]}
+          />
+          <span className="lt-spacer" />
+          <ArchivedToggle on={showArchived} set={setShowArchived} count={archivedCount} />
+          <SavedViews list="members" organizationId={organizationId} current={viewState} onApply={applyView} />
+          <ExportButton
+            onClick={() => {
+              downloadCsv("members", csvColumns, visible);
+              showToast(`Exported ${visible.length} ${visible.length === 1 ? "member" : "members"}.`);
+            }}
+          />
+        </div>
+        <PeopleBulkBar
+          sel={sel}
+          rows={visible}
+          noun={["member", "members"]}
+          organizationId={organizationId}
+          profiles={profiles}
+          showToast={showToast}
+          reload={async () => {
+            await load();
+          }}
+          csvName="members"
+          csvColumns={csvColumns}
+          showingArchived={showArchived}
+          onMerge={(a, b) => setMerging([a, b])}
+        />
         {portalUse && (
           <div className="ds-toolbar pu-toolbar">
             <span className="pu-toolbar-label">Portal use</span>
@@ -450,26 +596,41 @@ export default function AdminWorkspace({
             <table className="ds-table">
               <thead>
                 <tr>
-                  <th>Member</th>
-                  <th className="ds-hide-sm">Property</th>
-                  <th className="ds-hide-sm">Member #</th>
+                  <SortTh k="name" sort={sort} setSort={setSort} lead={<AllCheck sel={sel} />}>
+                    Member
+                  </SortTh>
+                  <SortTh k="property" sort={sort} setSort={setSort} className="ds-hide-sm">
+                    Property
+                  </SortTh>
+                  <SortTh k="last" sort={sort} setSort={setSort} className="ds-hide-sm" firstDir="desc">
+                    Last service
+                  </SortTh>
+                  <SortTh k="next" sort={sort} setSort={setSort} className="ds-hide-sm">
+                    Next visit
+                  </SortTh>
+                  <SortTh k="owed" sort={sort} setSort={setSort} className="ds-num ds-hide-sm" firstDir="desc">
+                    Owed
+                  </SortTh>
                   {portalUse && <th>Portal</th>}
-                  <th>Status</th>
+                  <SortTh k="status" sort={sort} setSort={setSort}>
+                    Status
+                  </SortTh>
                   <th className="ds-hide-sm" aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
                 {visible.map((m) => (
-                  <tr className="ds-clickable" key={m.id} onClick={() => { setOpenTab("Overview"); setSelected(m); }}>
+                  <tr className={`ds-clickable${sel.has(m.id) ? " is-picked" : ""}${isArchived(m) ? " is-archived" : ""}`} key={m.id} onClick={() => { setOpenTab("Overview"); setSelected(m); }}>
                     <td>
                       <div className="ds-who">
+                        <RowCheck sel={sel} id={m.id} label={`${m.first_name} ${m.last_name}`} />
                         <div className="ds-avatar">{initialsOf(m.first_name, m.last_name)}</div>
                         <span>
                           <b>
                             {m.first_name} {m.last_name}
                           </b>
                           <TagChips tags={profiles.get(m.id)?.tags} max={2} />
-                          <small>{[profiles.get(m.id)?.company_name, m.email].filter(Boolean).join(" · ")}</small>
+                          <small>{[profiles.get(m.id)?.company_name, m.email, m.member_number ? `#${m.member_number}` : ""].filter(Boolean).join(" · ")}</small>
                         </span>
                       </div>
                     </td>
@@ -478,7 +639,9 @@ export default function AdminWorkspace({
                       {m.properties?.[0]?.city ? `, ${m.properties[0].city}` : ""}
                       {(m.properties?.length || 0) > 1 && <small className="ds-cell-sub">+{m.properties.length - 1} more</small>}
                     </td>
-                    <td className="ds-hide-sm">{m.member_number ? `#${m.member_number}` : "—"}</td>
+                    <td className="ds-hide-sm">{dateCell(service.get(m.id)?.last) || <span className="ds-cell-sub">None yet</span>}</td>
+                    <td className="ds-hide-sm">{dateCell(service.get(m.id)?.next) || <span className="ds-cell-sub">Not booked</span>}</td>
+                    <td className="ds-num ds-hide-sm">{service.get(m.id)?.owed ? `$${((service.get(m.id)?.owed || 0) / 100).toFixed(2)}` : "—"}</td>
                     {portalUse && (
                       <td>
                         <PortalCell usage={portalUse.get(m.id)} />
@@ -486,6 +649,7 @@ export default function AdminWorkspace({
                     )}
                     <td>
                       <StatusPill status={m.status} />
+                      {isArchived(m) && <span className="lt-archived-pill">Archived</span>}
                     </td>
                     {/* The whole row opens the member, so phones drop the button to give the name room. */}
                     <td className="ds-num ds-hide-sm">
@@ -506,9 +670,22 @@ export default function AdminWorkspace({
             </table>
           </div>
         ) : (
-          <Empty>No members match this search.</Empty>
+          <Empty>{showArchived ? "No archived members." : "No members match this search."}</Empty>
         )}
       </section>
+      {merging && (
+        <MergeDialog
+          first={merging[0]}
+          second={merging[1]}
+          everyone={everyone}
+          showToast={showToast}
+          onClose={() => setMerging(null)}
+          onMerged={async () => {
+            sel.clear();
+            await load();
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -528,6 +705,9 @@ function MemberWorkspace({
   initialTab = "Overview",
   portalUsage,
   startTouchup = false,
+  everyone = [],
+  onArchived = () => {},
+  onMerged = () => {},
 }: any) {
   const [tab, setTab] = useState(initialTab),
     [newTouchup, setNewTouchup] = useState(Boolean(startTouchup)),
@@ -558,6 +738,21 @@ function MemberWorkspace({
     membership = member.memberships?.[0];
   // The phone's top bar shows "‹ Members", and back swipe returns to the list.
   useSubpage("Members", back);
+  const [merging, setMerging] = useState(false),
+    [archiving, setArchiving] = useState(false),
+    [taskKey, setTaskKey] = useState(0),
+    [addTask, setAddTask] = useState(false);
+  useEffect(() => {
+    rememberRecent({ kind: "member", id: member.id, title: `${member.first_name || ""} ${member.last_name || ""}`.trim(), sub: ["Member", member.email || member.phone].filter(Boolean).join(" · ") });
+  }, [member.id, member.first_name, member.last_name, member.email, member.phone]);
+  const archiveMember = async () => {
+    const blocked = archiveBlocker("members", member);
+    if (blocked) return showToast(blocked);
+    setArchiving(true);
+    const done = await archiveWithUndo({ table: "members", ids: [member.id], label: `${member.first_name} ${member.last_name}`, showToast, after: () => reload() });
+    setArchiving(false);
+    if (done) onArchived();
+  };
   const [profile, setProfile] = useState({
     first_name: member.first_name,
     last_name: member.last_name,
@@ -1036,6 +1231,9 @@ function MemberWorkspace({
     { key: "Health", label: "Home health", icon: "heart", more: true, summary: property?.home_health != null ? `${property.home_health} / 100` : "Not assessed" },
     { key: "Touch-Ups", label: "Touch-ups", icon: "wrench", more: true, count: openTouchups.length, summary: openTouchups.length ? `${openTouchups.length} open` : "None open" },
     { key: "Rewards", label: "Rewards", icon: "gift", more: true, summary: referrals.length ? `${referrals.length} referral${referrals.length === 1 ? "" : "s"}` : "No referrals yet" },
+    { key: "Activity", label: "Activity", icon: "history", summary: "Everything that happened" },
+    { key: "Tasks", label: "Tasks", icon: "task", more: true, summary: "To-dos and reminders" },
+    { key: "Files", label: "Files", icon: "file", more: true, summary: "PDFs, contracts and photos" },
   ];
   function agreementStatusText(a: any) {
     return ["sent", "viewed"].includes(a.status) && a.public_token_expires_at && new Date(a.public_token_expires_at) < new Date() ? "expired" : a.status;
@@ -1084,6 +1282,11 @@ function MemberWorkspace({
           },
           { label: sendingInvite ? "Sending password setup…" : "Send password setup", onClick: () => void resendInvite(), disabled: sendingInvite || member.status !== "active" },
           { label: "Schedule a touch-up", onClick: () => { setTab("Touch-Ups"); setNewTouchup(true); } },
+          { label: "Add a task", onClick: () => { setTab("Tasks"); setAddTask(true); } },
+          { label: "Merge with a duplicate", onClick: () => setMerging(true) },
+          member.archived_at
+            ? { label: "Restore member", onClick: () => void restore({ table: "members", ids: [member.id], label: `${member.first_name} ${member.last_name}`, showToast, after: () => reload() }) }
+            : { label: archiving ? "Archiving…" : "Archive member", onClick: () => void archiveMember(), disabled: archiving },
           {
             label: "Delete member",
             danger: true,
@@ -1095,10 +1298,47 @@ function MemberWorkspace({
           },
         ]}
       />
+      {member.archived_at && (
+        <div className="lt-archived-banner" role="status">
+          <Icon name="archive" size={18} />
+          <span>
+            <b>Archived</b> on {new Date(member.archived_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}. Hidden from the Members list and search.
+          </span>
+          <button className="ds-btn ds-btn-sm" onClick={() => void restore({ table: "members", ids: [member.id], label: `${member.first_name} ${member.last_name}`, showToast, after: () => reload() })}>
+            Restore
+          </button>
+        </div>
+      )}
       <RecordSections sections={sections} active={tab} onChange={setTab} />
       <RecordSectionTitle sections={sections} active={tab} />
       {tab === "Overview" && !editing && <RecordSectionList sections={sections} onOpen={setTab} />}
       {tab === "Overview" && <PinnedNotes key={`pin-${member.id}-${pinKey}`} memberId={member.id} />}
+      {tab === "Overview" && !editing && <TasksCard key={`tasks-o-${taskKey}`} organizationId={organizationId} memberId={member.id} showToast={showToast} compact onChanged={() => setTaskKey((k) => k + 1)} navigate={navigate} />}
+      {tab === "Activity" && <ActivityTimeline organizationId={organizationId} memberId={member.id} navigate={navigate} />}
+      {tab === "Tasks" && (
+        <TasksCard
+          key={`tasks-${taskKey}`}
+          organizationId={organizationId}
+          memberId={member.id}
+          showToast={showToast}
+          startAdding={addTask}
+          onChanged={() => {
+            setAddTask(false);
+            setTaskKey((k) => k + 1);
+          }}
+          navigate={navigate}
+        />
+      )}
+      {tab === "Files" && <CustomerFilesCard organizationId={organizationId} memberId={member.id} showToast={showToast} />}
+      {merging && (
+        <MergeDialog
+          first={member}
+          everyone={everyone}
+          showToast={showToast}
+          onClose={() => setMerging(false)}
+          onMerged={(keptId: string) => onMerged(keptId)}
+        />
+      )}
       {tab === "Overview" && !editing && loaded && (
         <PlanRequestsAdmin memberId={member.id} visits={visits} showToast={showToast} />
       )}
@@ -1235,6 +1475,25 @@ function MemberWorkspace({
             <ServiceAddressesCard organizationId={organizationId} memberId={member.id} showToast={showToast} onChanged={() => void reload()} />
             <CustomerNotesCard organizationId={organizationId} memberId={member.id} showToast={showToast} onChanged={() => setPinKey((k) => k + 1)} />
             <section className="ds-card ds-danger-card">
+              <div className="ds-item">
+                <div className="ds-item-body">
+                  <b>{member.archived_at ? "Restore member" : "Archive member"}</b>
+                  <small>
+                    {member.archived_at
+                      ? "Puts them back on the Members list and in search."
+                      : "Hides them from the Members list and search but keeps all their history. You can restore them any time."}
+                  </small>
+                </div>
+                {member.archived_at ? (
+                  <button type="button" className="ds-btn" onClick={() => void restore({ table: "members", ids: [member.id], label: `${member.first_name} ${member.last_name}`, showToast, after: () => reload() })}>
+                    Restore
+                  </button>
+                ) : (
+                  <button type="button" className="ds-btn" disabled={archiving} onClick={() => void archiveMember()}>
+                    {archiving ? "Archiving…" : "Archive"}
+                  </button>
+                )}
+              </div>
               <div className="ds-item">
                 <div className="ds-item-body">
                   <b>Delete member</b>

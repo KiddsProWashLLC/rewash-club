@@ -1,0 +1,44 @@
+/* Global search (top bar button + Ctrl/⌘K panel). */
+.app-shell .gs-open { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px 0 12px; min-width: 220px; border: 1px solid var(--ds-line); border-radius: 10px; background: var(--ds-surface-2); color: var(--ds-muted); font: 500 14px var(--ds-font); cursor: pointer; }
+.app-shell .gs-open:hover { border-color: var(--brand-200); color: var(--ds-ink-2); background: #fff; }
+.app-shell .gs-open:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.app-shell .gs-open-label { flex: 1; }
+.gs-kbd, .gs-foot kbd { font: 600 11px var(--ds-font); color: var(--ds-faint); background: #fff; border: 1px solid var(--ds-line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; }
+
+.gs-layer { place-items: start center !important; padding-top: max(10vh, 24px) !important; z-index: 120 !important; }
+.gs-panel { position: relative; width: min(640px, 100%); max-height: min(560px, calc(100vh - 12vh - 24px)); display: flex; flex-direction: column; background: #fff; border-radius: 16px; box-shadow: 0 24px 64px rgba(15,30,42,.28); overflow: hidden; }
+.gs-input-row { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 18px; border-bottom: 1px solid var(--ds-line); color: var(--ds-muted); }
+.app-shell .gs-input-row input { flex: 1; min-width: 0; height: 58px; border: 0 !important; outline: none; box-shadow: none !important; background: transparent; font: 500 17px var(--ds-font); color: var(--ds-ink); padding: 0 !important; }
+.gs-close { all: unset; display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px; cursor: pointer; color: var(--ds-muted); font: 600 11px var(--ds-font); }
+.gs-close:hover { background: var(--ds-idle-bg); }
+.gs-close .ds-icon { display: none; }
+.gs-esc { border: 1px solid var(--ds-line); border-radius: 5px; padding: 1px 6px; }
+.gs-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--brand-100); border-top-color: var(--brand); animation: gs-spin .7s linear infinite; }
+@keyframes gs-spin { to { transform: rotate(360deg); } }
+.gs-results { overflow-y: auto; padding: 6px; flex: 1; overscroll-behavior: contain; }
+.gs-heading { margin: 8px 12px 6px; font: 600 12px var(--ds-font); color: var(--ds-faint); text-transform: uppercase; letter-spacing: .04em; }
+.gs-empty { margin: 22px 16px; color: var(--ds-muted); font-size: 14px; line-height: 1.5; text-align: center; }
+.gs-hit { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border-radius: 10px; cursor: pointer; color: var(--ds-faint); }
+.gs-hit.is-active { background: var(--brand-50); color: var(--brand-ink); }
+.gs-hit-icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--ds-idle-bg); color: var(--ds-ink-2); }
+.gs-hit-icon.is-member, .gs-hit-icon.is-customer { background: var(--brand-100); color: var(--brand-ink); }
+.gs-hit-icon.is-lead { background: var(--ds-warn-bg); color: var(--ds-warn); }
+.gs-hit-icon.is-invoice { background: var(--ds-ok-bg); color: var(--ds-ok); }
+.gs-hit-icon.is-estimate, .gs-hit-icon.is-job { background: var(--ds-info-bg); color: var(--ds-info); }
+.gs-hit-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gs-hit-text b { font: 600 15px var(--ds-font); color: var(--ds-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-hit-text small { font-size: 13px; color: var(--ds-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }
+.gs-hit.is-archived b { color: var(--ds-faint); }
+.gs-foot { display: flex; gap: 16px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--ds-line-soft); font-size: 12px; color: var(--ds-faint); background: var(--ds-surface-2); }
+
+@media (max-width: 900px) {
+  .app-shell .gs-open { min-width: 0; width: 40px; height: 40px; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--ds-ink-2); }
+  .app-shell .gs-open-label, .app-shell .gs-open .gs-kbd { display: none; }
+}
+@media (max-width: 700px) {
+  .gs-layer { padding: 0 !important; place-items: stretch !important; }
+  .gs-panel { width: 100%; max-height: none; height: 100%; border-radius: 0; padding-top: env(safe-area-inset-top); }
+  .gs-foot, .gs-esc { display: none; }
+  .gs-close .ds-icon { display: block; }
+  .app-shell .gs-input-row input { font-size: 17px; }
+}

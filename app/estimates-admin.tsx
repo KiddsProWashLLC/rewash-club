@@ -13,6 +13,9 @@ import { draftKey, readDraft, resumeFrom, useFormDraft } from "./form-draft";
 import { supabase as db } from "./supabase";
 import { openRecord, useOpenTarget } from "./admin-links";
 import { Icon } from "./theme/icons";
+import { AllCheck, ArchivedToggle, ExportButton, RowCheck, SavedViews, SortSelect, SortTh, downloadCsv, isArchived, sortRows, useSelection, type CsvColumn, type SortState } from "./list-tools";
+import { ArchiveRecordButton, RecordBulkBar } from "./people-tools";
+import { rememberRecent } from "./recent-records";
 import { HouseMeasureCard, MeasurementsContext } from "./property-measure";
 import type { Measurement } from "./measure-math";
 import { Empty, PageHead, Stat, StatusPill } from "./theme/ui";
@@ -79,6 +82,8 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     [needsSql, setNeedsSql] = useState(false),
     [filter, setFilter] = useState<string>("all"),
     [search, setSearch] = useState(""),
+    [showArchived, setShowArchived] = useState(false),
+    [sort, setSort] = useState<SortState>(null),
     [editing, setEditing] = useState<any>(null),
     [editorKey, setEditorKey] = useState(0);
   // A link from another screen opens that exact estimate.
@@ -129,15 +134,53 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId]);
   const today = todayKey();
-  const shown = rows.filter((e) => {
-    const s = estimateShownStatus(e, today);
-    if (filter === "open" && !["sent", "viewed"].includes(s)) return false;
-    if (!["all", "open"].includes(filter) && s !== filter) return false;
-    const q = search.trim().toLowerCase();
-    return !q || `${e.number} ${e.title} ${personName(e.members)} ${e.properties?.address_line1 || ""}`.toLowerCase().includes(q);
-  });
+  const archivedCount = rows.filter(isArchived).length;
+  const shown = sortRows(
+    rows.filter((e) => {
+      if (isArchived(e) !== showArchived) return false;
+      const s = estimateShownStatus(e, today);
+      if (filter === "open" && !["sent", "viewed"].includes(s)) return false;
+      if (!["all", "open"].includes(filter) && s !== filter) return false;
+      const q = search.trim().toLowerCase();
+      return !q || `${e.number} ${e.title} ${personName(e.members)} ${e.members?.email || ""} ${e.members?.phone || ""} ${e.properties?.address_line1 || ""}`.toLowerCase().includes(q);
+    }),
+    sort,
+    {
+      number: (e) => Number(e.number) || 0,
+      customer: (e) => `${e.members?.last_name || ""} ${e.members?.first_name || ""}`.trim().toLowerCase() || null,
+      options: (e) => (e.options || []).length,
+      amount: (e) => (e.chosen_total != null ? Number(e.chosen_total) : estimateValue(e)),
+      status: (e) => estimateShownStatus(e, today),
+      date: (e) => e.sent_at || e.created_at,
+    },
+  );
+  const sel = useSelection(shown.map((e) => e.id));
+  const viewState = { search, filter, showArchived, sort };
+  const applyView = (v: any) => {
+    setSearch(String(v.search || ""));
+    setFilter(String(v.filter || "all"));
+    setShowArchived(Boolean(v.showArchived));
+    setSort((v.sort as SortState) || null);
+  };
+  const csvColumns: CsvColumn<any>[] = [
+    ["Number", (e) => e.number],
+    ["Title", (e) => e.title],
+    ["Customer", (e) => personName(e.members)],
+    ["Email", (e) => e.members?.email],
+    ["Phone", (e) => e.members?.phone],
+    ["Address", (e) => e.properties?.address_line1],
+    ["City", (e) => e.properties?.city],
+    ["Status", (e) => estimateShownStatus(e, today)],
+    ["Options", (e) => (e.options || []).length],
+    ["Amount", (e) => (e.chosen_total != null ? Number(e.chosen_total) : estimateValue(e)).toFixed(2)],
+    ["Chose", (e) => (e.chosen_kind === "plan" ? "Service plan" : e.chosen_kind === "one_time" ? "One-time" : "")],
+    ["Created", (e) => String(e.created_at || "").slice(0, 10)],
+    ["Sent", (e) => String(e.sent_at || "").slice(0, 10)],
+    ["Approved", (e) => String(e.approved_at || "").slice(0, 10)],
+  ];
   const monthStart = `${today.slice(0, 7)}-01`;
-  const waiting = rows.filter((e) => ["sent", "viewed"].includes(estimateShownStatus(e, today)));
+  const live = rows.filter((e) => !isArchived(e));
+  const waiting = live.filter((e) => ["sent", "viewed"].includes(estimateShownStatus(e, today)));
   const decided = rows.filter((e) => ["approved", "declined"].includes(e.status) && String(e.approved_at || e.declined_at || "").slice(0, 10) >= addDays(today, -90));
   const won = decided.filter((e) => e.status === "approved");
   const approvedMonth = rows.filter((e) => e.status === "approved" && (e.approved_at ? companyToday(new Date(e.approved_at)) : "") >= monthStart);
@@ -173,7 +216,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
       </div>
       <section className="ds-card ds-card-flush">
         <div className="ds-toolbar">
-          <input className="ds-search" placeholder="Search number, customer or address" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="ds-search" aria-label="Search estimates" placeholder="Search number, customer, phone or address" value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="ds-seg" role="group" aria-label="Filter estimates">
             {FILTERS.map(([k, label]) => (
               <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>
@@ -182,6 +225,28 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
             ))}
           </div>
         </div>
+        <div className="ds-toolbar lt-toolbar-2">
+          <SortSelect
+            sort={sort}
+            setSort={setSort}
+            options={[
+              ["amount", "amount (biggest first)", "desc"],
+              ["customer", "customer A–Z", "asc"],
+              ["date", "oldest first", "asc"],
+            ]}
+          />
+          <span className="ds-card-meta">{shown.length} shown</span>
+          <span className="lt-spacer" />
+          <ArchivedToggle on={showArchived} set={setShowArchived} count={archivedCount} />
+          <SavedViews list="estimates" organizationId={organizationId} current={viewState} onApply={applyView} />
+          <ExportButton
+            onClick={() => {
+              downloadCsv("estimates", csvColumns, shown);
+              showToast(`Exported ${shown.length} ${shown.length === 1 ? "estimate" : "estimates"}.`);
+            }}
+          />
+        </div>
+        <RecordBulkBar sel={sel} rows={shown} table="estimates" noun={["estimate", "estimates"]} csvName="estimates" csvColumns={csvColumns} showingArchived={showArchived} showToast={showToast} reload={load} />
         {loading ? (
           <Empty>Loading estimates…</Empty>
         ) : shown.length ? (
@@ -189,11 +254,21 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
             <table className="ds-table sales-table">
               <thead>
                 <tr>
-                  <th>Estimate</th>
-                  <th>Customer</th>
-                  <th>Options</th>
-                  <th className="ds-num">Amount</th>
-                  <th>Status</th>
+                  <SortTh k="number" sort={sort} setSort={setSort} firstDir="desc" lead={<AllCheck sel={sel} />}>
+                    Estimate
+                  </SortTh>
+                  <SortTh k="customer" sort={sort} setSort={setSort}>
+                    Customer
+                  </SortTh>
+                  <SortTh k="options" sort={sort} setSort={setSort} firstDir="desc">
+                    Options
+                  </SortTh>
+                  <SortTh k="amount" sort={sort} setSort={setSort} className="ds-num" firstDir="desc">
+                    Amount
+                  </SortTh>
+                  <SortTh k="date" sort={sort} setSort={setSort} firstDir="desc">
+                    Status
+                  </SortTh>
                 </tr>
               </thead>
               <tbody>
@@ -201,9 +276,11 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
                   const s = estimateShownStatus(e, today);
                   const plan = (e.options || []).find((o: any) => o.kind === "plan");
                   return (
-                    <tr key={e.id} className="ds-clickable" onClick={() => setEditing(e)}>
+                    <tr key={e.id} className={`ds-clickable${sel.has(e.id) ? " is-picked" : ""}${isArchived(e) ? " is-archived" : ""}`} onClick={() => setEditing(e)}>
                       <td>
+                        <RowCheck sel={sel} id={e.id} label={`estimate #${e.number}`} />
                         <b>#{e.number}</b>
+                        {isArchived(e) && <span className="lt-archived-pill">Archived</span>}
                         <span className="ds-cell-sub">{e.title}</span>
                       </td>
                       <td>
@@ -230,7 +307,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
           </div>
         ) : (
           <Empty>
-            <b>{rows.length ? "No estimates match." : "No estimates yet"}</b>
+            <b>{showArchived ? "No archived estimates." : rows.length ? "No estimates match." : "No estimates yet"}</b>
             <br />
             {rows.length ? "Try another filter." : "Create one for a one-time cleaning. Add options, and a service plan option to show their savings."}
           </Empty>
@@ -253,6 +330,7 @@ export default function EstimatesAdmin({ organizationId, showToast, navigate, pr
             const fresh = next.find((x: any) => x.id === id);
             if (fresh) setEditing(fresh);
           }}
+          reload={load}
           onDuplicate={(copy: any) => {
             setEditing(copy);
             setEditorKey((k) => k + 1);
@@ -282,8 +360,12 @@ function EstimateEditor({
   onSaved,
   onDuplicate,
   onClose,
+  reload,
 }: any) {
   const locked = ["approved", "declined"].includes(initial.status);
+  useEffect(() => {
+    if (initial.id) rememberRecent({ kind: "estimate", id: initial.id, title: `Estimate #${initial.number ?? "—"} · ${initial.title || "Estimate"}`, sub: ["Estimate", personName(initial.members)].filter(Boolean).join(" · ") });
+  }, [initial.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const restored = initial.__draft?.value;
   const [form, setForm] = useState<any>(() => restored?.form ?? ({
     id: initial.id || "",
@@ -811,6 +893,19 @@ function EstimateEditor({
                   <button className="ds-btn ds-btn-ghost ds-danger-text" onClick={remove} disabled={Boolean(busy)}>
                     Delete
                   </button>
+                )}
+                {initial.id && (
+                  <ArchiveRecordButton
+                    table="estimates"
+                    row={initial}
+                    label={`estimate #${initial.number ?? ""}`}
+                    showToast={showToast}
+                    reload={reload}
+                    onArchived={() => {
+                      draft.discard();
+                      onClose();
+                    }}
+                  />
                 )}
                 {form.id && (
                   <button className="ds-btn ds-btn-ghost" onClick={duplicate} disabled={Boolean(busy)}>
