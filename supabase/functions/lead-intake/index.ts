@@ -23,7 +23,9 @@
 //   lead_link                       -> { url }  makes a new lead link (the old one stops working)
 //
 // Secrets (Supabase > Edge Functions > Secrets): META_APP_ID, META_APP_SECRET,
-// META_VERIFY_TOKEN, optional META_GRAPH_VERSION (default v24.0).
+// META_VERIFY_TOKEN, META_LOGIN_CONFIG_ID (the Facebook Login for Business
+// configuration; without it the sign-in asks for a scope list), optional
+// META_GRAPH_VERSION (default v24.0).
 //
 // Deployed with --no-verify-jwt: Facebook and websites call it without a
 // login. Facebook calls are checked by signature, lead links by key, staff
@@ -191,7 +193,14 @@ async function facebookStart(admin: Admin, organizationId: string, userId: strin
   url.searchParams.set("client_id", APP_ID());
   url.searchParams.set("redirect_uri", REDIRECT_URI());
   url.searchParams.set("state", state);
-  url.searchParams.set("scope", SCOPES.join(","));
+  // Apps set up with "Facebook Login for Business" must name a Configuration
+  // (META_LOGIN_CONFIG_ID) instead of listing permissions; asking with a scope
+  // list there gives "Feature Unavailable". Plain Facebook Login apps use scope.
+  const configId = Deno.env.get("META_LOGIN_CONFIG_ID") || "";
+  if (configId) {
+    url.searchParams.set("config_id", configId);
+    url.searchParams.set("override_default_response_type", "true");
+  } else url.searchParams.set("scope", SCOPES.join(","));
   url.searchParams.set("response_type", "code");
   return { url: url.toString() };
 }
