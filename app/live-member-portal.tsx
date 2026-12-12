@@ -15,6 +15,8 @@ import "./theme/touch.css";
 import "./theme/phone.css";
 import "./theme/portal.css";
 import "./theme/portal-engage.css";
+import "./theme/fit.css";
+import { useTableLabels } from "./table-labels";
 import { Icon, type IconName } from "./theme/icons";
 import { Stat, StatusPill } from "./theme/ui";
 import type { Session } from "@supabase/supabase-js";
@@ -104,6 +106,7 @@ export default function LiveMemberPortal({
   onMemberChange: (m: any) => void;
   signOut: () => void;
 }) {
+  useTableLabels();
   const memberPageKey = `rewash:member-page:${member.id}`;
   const linkedAgreementId =
     typeof window === "undefined"
