@@ -50,6 +50,7 @@ import "../theme/auth.css";
 import "../theme/phone.css";
 import "../theme/touch.css";
 import "../theme/settings.css";
+import "../theme/record-layout.css";
 import { textingSetupAccess } from "../../supabase/functions/_shared/crm-access.mjs";
 import { SETTINGS_ROUTES, SettingsFrame, SettingsHome, isSavedToast, settingsLabel } from "../settings-shell";
 import { PageHead } from "../theme/ui";
