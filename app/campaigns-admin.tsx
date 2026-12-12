@@ -1,4 +1,5 @@
 "use client";
+import { textingLockButton, textingLockText, textingLockTitle, type TextingLock } from "./texting-lock";
 import { companyTimeZone } from "./company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- function results and Supabase rows are untyped across this app */
 // Campaigns add-on: text blasts and email campaigns to the company's own
@@ -88,11 +89,13 @@ export default function CampaignsAdmin({
   companyName,
   showToast,
   navigate,
+  textingLock = null,
 }: {
   organizationId: string;
   companyName: string;
   showToast: (m: string) => void;
   navigate: (section: string) => void;
+  textingLock?: TextingLock;
 }) {
   const [overview, setOverview] = useState<Overview | null>(null),
     [campaigns, setCampaigns] = useState<any[]>([]),
@@ -225,7 +228,7 @@ export default function CampaignsAdmin({
       : o.route.reason === "marketing_in_review" || o.route.reason === "waiting_for_approval"
         ? { tone: "warn", label: "Text blasts in review" }
         : o.route.reason === "texting_not_live"
-          ? { tone: "idle", label: "Texting not set up" }
+          ? { tone: "idle", label: textingLock ? textingLockTitle(textingLock) : "Texting not set up" }
           : { tone: "bad", label: "Text blasts not set up" };
   const sorted = campaigns;
 
@@ -252,13 +255,17 @@ export default function CampaignsAdmin({
           {o.route.route !== "none" ? (
             <p>Carriers approved deals by text for {o.company}. They go out from the same number as your service texts.</p>
           ) : (
-            <p>{o.route.label}</p>
+            <p>{o.route.reason === "texting_not_live" && textingLock ? textingLockText(textingLock) : o.route.label}</p>
           )}
           {o.registration?.marketing_rejection_reason && o.route.reason === "marketing_rejected" && <p className="cm-bad">{o.registration.marketing_rejection_reason}</p>}
         </div>
         <div className="cm-status-actions">
           {o.route.reason === "texting_not_live" && (
-            <button className="ds-btn ds-btn-sm" onClick={() => navigate("Communications")}>Set up texting</button>
+            textingLock ? (
+              <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={() => navigate("Billing")}>{textingLockButton(textingLock)}</button>
+            ) : (
+              <button className="ds-btn ds-btn-sm" onClick={() => navigate("Communications")}>Set up texting</button>
+            )
           )}
           {["marketing_not_registered", "marketing_rejected"].includes(o.route.reason) && (
             <button className="ds-btn ds-btn-sm ds-btn-primary" onClick={() => setMarketingAsk(true)}>
