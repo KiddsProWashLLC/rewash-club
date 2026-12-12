@@ -51,6 +51,7 @@ import "../theme/auth.css";
 import "../theme/phone.css";
 import "../theme/touch.css";
 import "../theme/settings.css";
+import { textingSetupAccess } from "../../supabase/functions/_shared/crm-access.mjs";
 import { SETTINGS_ROUTES, SettingsFrame, SettingsHome, isSavedToast, settingsLabel } from "../settings-shell";
 import { PageHead } from "../theme/ui";
 import FeatureSettings from "../feature-settings";
@@ -546,6 +547,9 @@ export default function AdminPage() {
   // Unpaid or trial over: the admin can only reach Billing. The platform owner
   // can still open the workspace to help.
   const locked = Boolean(crm?.access.locked && !crm.platform_owner);
+  // Why a new texting number can't be set up yet, shown where texts are sent.
+  const textingGate = crm && !crm.platform_owner ? textingSetupAccess(crm.access) : null;
+  const textingLock = textingGate && !textingGate.ok ? textingGate : null;
   const billingBanner =
     crm && !locked && section !== "Billing" &&
     ((crm.access.state === "trial" && !crm.access.has_plan && (crm.access.days_left ?? 99) <= 7) ||
@@ -623,6 +627,7 @@ export default function AdminPage() {
         companyName={brand.name}
         showToast={showToast}
         navigate={go}
+        textingLock={textingLock}
       />
     ) : section === "Members" ? (
       <AdminWorkspace
@@ -666,7 +671,7 @@ export default function AdminPage() {
     ) : section === "Automations" ? (
       <AutomationsAdmin organizationId={brand.id} portalSlug={brand.slug} companyName={brand.name} showToast={showToast} navigate={go} />
     ) : section === "Campaigns" ? (
-      <CampaignsAdmin organizationId={brand.id} companyName={brand.name} showToast={showToast} navigate={go} />
+      <CampaignsAdmin organizationId={brand.id} companyName={brand.name} showToast={showToast} navigate={go} textingLock={textingLock} />
     ) : section === "Upcoming Payments" ? (
       <UpcomingPayments organizationId={brand.id} showToast={showToast} navigate={go} features={features} />
     ) : section === "Operations" ? (
