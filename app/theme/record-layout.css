@@ -107,3 +107,24 @@ html body .app-shell a.rl-action, html body .app-shell button.rl-action { color:
   html body .rl-name-row h1 { flex: 1 1 100%; }
   html body .rl-title h1 { font-size: 21px; overflow-wrap: anywhere; }
 }
+
+/* ---------- Every other tab row (Campaigns, Automations, Invoices, Touch-ups …) ----------
+ * A segmented control: one row that never wraps, the open tab a white pill. */
+html body .app-shell .ds-tabs {
+  display: inline-flex; flex-wrap: nowrap; gap: 2px; width: max-content; max-width: 100%; padding: 3px;
+  overflow-x: auto; border: 0; border-radius: 11px; background: #e9ecf0; scrollbar-width: none;
+}
+html body .app-shell .ds-tabs::-webkit-scrollbar { display: none; }
+html body .app-shell .ds-tabs > button {
+  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; min-height: 36px; margin: 0; padding: 0 14px;
+  border: 0; border-radius: 8px; background: transparent; box-shadow: none; font: 500 14px var(--ds-font) !important; color: var(--ds-ink-2); white-space: nowrap;
+}
+html body .app-shell .ds-tabs > button:hover { color: var(--ds-ink); }
+html body .app-shell .ds-tabs > button.active { background: var(--ds-surface); color: var(--ds-ink); font-weight: 600 !important; box-shadow: 0 1px 3px rgba(15, 30, 42, .12); }
+html body .app-shell .ds-tabs .ds-count { padding: 1px 7px; background: rgba(15, 30, 42, .07); }
+html body .app-shell .ds-tabs > button.active .ds-count { background: var(--brand-50); color: var(--brand-ink); }
+@media (max-width: 900px) {
+  /* Full width on phones, tabs share it evenly, still one row. */
+  html body .app-shell .ds-tabs { display: flex; width: 100%; }
+  html body .app-shell .ds-tabs > button { flex: 1 0 auto; min-height: 40px; padding: 0 8px; font-size: 13.5px !important; }
+}
