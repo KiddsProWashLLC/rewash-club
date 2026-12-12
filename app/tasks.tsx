@@ -217,18 +217,18 @@ function TaskRow({
           <span className="tk-due">{done ? `Done${t.done_by_name ? ` by ${t.done_by_name}` : ""}` : dueLabel(t, today)}</span>
           {t.assigned_name && <span>· {t.assigned_name}</span>}
           {showWho && who && navigate && (
-            <>
-              {" · "}
+            <span>
+              {"· "}
               <button
                 type="button"
-                className="ds-link"
+                className="ds-link tk-who"
                 onClick={() =>
                   openRecord(navigate, t.lead_id && !t.member_id ? { section: "Leads", recordId: t.lead_id } : { section: t.members?.customer_type === "one_time" ? "Customers" : "Members", memberId: t.member_id, tab: "Tasks" })
                 }
               >
                 {who}
               </button>
-            </>
+            </span>
           )}
         </small>
         {t.notes && <p className="tk-notes">{t.notes}</p>}

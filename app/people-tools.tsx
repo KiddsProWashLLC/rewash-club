@@ -216,6 +216,12 @@ export function MergeDialog({
   }, [q, everyone, first]);
   const keep = other ? (keepId === first.id ? first : other) : null,
     drop = other ? (keepId === first.id ? other : first) : null;
+  const onPlan = (m: any) => m?.customer_type !== "one_time" && String(m?.status || "") === "active";
+  const conflict = !keep || !drop ? "" : keep.auth_user_id && drop.auth_user_id && keep.auth_user_id !== drop.auth_user_id
+    ? "Both records have their own portal login. Remove the login they don't use first, then merge."
+    : onPlan(keep) && onPlan(drop)
+      ? "Both records are on a plan. Cancel the extra plan first, then merge."
+      : "";
   const run = async () => {
     if (!keep || !drop) return;
     setBusy(true);
@@ -293,6 +299,7 @@ export function MergeDialog({
               <li>Blank details on the record you keep (phone, member number, portal login) are filled in from the other one.</li>
               <li>This can&apos;t be undone.</li>
             </ul>
+            {conflict && <p className="lt-archived-banner" role="alert">{conflict}</p>}
             <label className="ds-field">
               Type MERGE to confirm
               <input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoCapitalize="characters" />
@@ -306,7 +313,7 @@ export function MergeDialog({
               <button className="ds-btn" disabled={busy} onClick={onClose}>
                 Cancel
               </button>
-              <button className="ds-btn ds-btn-primary" disabled={busy || confirm.trim().toUpperCase() !== "MERGE"} onClick={() => void run()}>
+              <button className="ds-btn ds-btn-primary" disabled={busy || Boolean(conflict) || confirm.trim().toUpperCase() !== "MERGE"} onClick={() => void run()}>
                 {busy ? "Merging…" : `Merge into ${personName(keep)}`}
               </button>
             </div>

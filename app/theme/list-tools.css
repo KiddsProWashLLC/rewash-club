@@ -80,3 +80,10 @@ tr.is-picked td { background: var(--brand-50) !important; }
 .cu-contact-actions .is-disabled { opacity: .45; pointer-events: none; }
 .cu-panels { display: flex; width: 100%; margin: 0 0 14px; }
 .cu-panels button { flex: 1; }
+
+/* Filters sit side by side on wide screens (global select rules make them full width). */
+@media (min-width: 701px) {
+  .ds-toolbar select.lt-filter { width: auto !important; max-width: 200px !important; flex: 0 1 auto; }
+}
+/* Long emails wrap instead of pushing the Owed/Status columns off the card. */
+.ds-table td .ds-who small { white-space: normal; overflow-wrap: anywhere; }

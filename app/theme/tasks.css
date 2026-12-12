@@ -29,3 +29,4 @@
 .tk-group.is-overdue h3 { color: var(--ds-bad); }
 .tk-group + .tk-group { border-top: 1px solid var(--ds-line-soft); }
 @media (pointer: coarse) { .tk-actions { opacity: 1; } .tk-check { width: 28px; height: 28px; } }
+.tk-body small .tk-who { display: inline; width: auto; margin: 0 !important; padding: 0; min-height: 0; text-align: left; font-weight: 600; }
