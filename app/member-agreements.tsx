@@ -2,6 +2,7 @@
 import { Icon } from "./theme/icons";
 import { StatusPill } from "./theme/ui";
 import { useEffect, useState } from "react";
+import { serviceCheckboxText } from "../supabase/functions/_shared/a2p-campaign.mjs";
 import { supabase as db } from "./supabase";
 import {
   CARE_SERVICES,
@@ -217,7 +218,7 @@ export default function MemberAgreements({
               </label>
               <label className="mp-consent">
                 <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} />
-                <span>I agree to receive service-related text messages from {brand.name}, including appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and support replies. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase.</span>
+                <span>{serviceCheckboxText(brand.name)}</span>
               </label>
               <p className="ds-note">
                 Review the <a href={`/legal/${brand.slug}/privacy`} target="_blank" rel="noreferrer">Privacy Policy</a> and <a href={`/legal/${brand.slug}/sms-terms`} target="_blank" rel="noreferrer">SMS Terms</a>.

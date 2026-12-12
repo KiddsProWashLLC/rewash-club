@@ -18,7 +18,17 @@ export function legalUrlsForSlug(slug) {
 export const MIXED_USE_CASES = ["ACCOUNT_NOTIFICATION", "CUSTOMER_CARE", "MARKETING"];
 
 export function marketingSample(company) {
-  return `${company}: Spring is here! Book your house wash this month and save 15%. Reply to schedule or visit our website. Reply STOP to opt out.`;
+  return `${company}: Spring is here! Book your house wash this month and save 15%. Reply to this text to schedule. Reply STOP to opt out.`;
+}
+
+/** A second marketing example (seasonal reminder) so reviewers see both kinds. */
+export function marketingReminderSample(company) {
+  return `${company}: Hi [Name], it's been about a year since your last driveway cleaning. Reply to this text to book your visit. Reply STOP to opt out.`;
+}
+
+/** Does any sample show a phone number? HasEmbeddedPhone must match the samples. */
+export function samplesHavePhone(samples) {
+  return samples.some((s) => /\(?\+?\d[\d\s().-]{8,}\d/.test(String(s)));
 }
 
 /** Does a carrier campaign already cover marketing texts? */
@@ -49,8 +59,11 @@ export function buildMixedCampaignForm({ brandSid, company, slug, settings }) {
   form.set("MessageFlow", payload.useCaseOptInDescription);
   for (const key of Object.keys(payload).filter((k) => k.startsWith("useCaseSampleMessage")).slice(0, 5))
     form.append("MessageSamples", payload[key]);
-  form.set("HasEmbeddedLinks", "true");
-  form.set("HasEmbeddedPhone", "true");
+  const samples = form.getAll("MessageSamples");
+  form.set("HasEmbeddedLinks", samples.some((s) => /https?:\/\//i.test(s)) ? "true" : "false");
+  form.set("HasEmbeddedPhone", payload.hasEmbeddedPhone ? "true" : "false");
+  form.set("AgeGated", "false");
+  form.set("DirectLending", "false");
   form.set("OptInMessage", payload.optInMessageSample);
   form.set("OptOutMessage", payload.optOutMessageSample);
   form.set("HelpMessage", payload.helpMessageSample);
@@ -73,44 +86,46 @@ export function verbalScript(company) {
   return `Can ${company} text your estimate or invoice to this number? You'll get one text with a link. Message and data rates may apply. Reply STOP to opt out or HELP for help. Is that okay?`;
 }
 
-function compliantFlow(
-  flow,
-  company,
-  privacyPolicyUrl,
-  termsAndConditionsUrl,
-  optInEvidenceUrl,
-) {
-  const base =
-    String(flow || "").trim() ||
-    `Customers opt in using a separate, optional, unchecked SMS consent checkbox presented with the ${company} online service agreement. Customers can also tick a separate, optional, unchecked SMS box when approving a ${company} estimate online. Consent is not a condition of purchase.`;
-  // Carriers reject a VERBAL opt-in unless the spoken script is given word
-  // for word, so it is always included (unless the company's own text
-  // already has one).
-  const requested = /word for word/i.test(base)
-    ? ""
-    : `Phone or in-person requests: when a customer asks ${company} for a quote or a bill by phone or in person, staff read this script word for word: "${verbalScript(company)}" Staff send only after the customer says yes, and record that yes (with the date, time and staff member) in ${company}'s records first. Only that one estimate or invoice text is sent; it does not sign the customer up for other texts. Marketing consent is never taken by phone or in person.`;
-  const marketing = /marketing|promotional|offers/i.test(base)
-    ? ""
-    : `Marketing texts (occasional seasonal reminders and offers) go only to customers who separately opt in by ticking a separate, optional, unchecked marketing box on an estimate, agreement or their portal, or by replying Y to a one-time invitation.`;
-  const disclosures = [
-    requested,
-    marketing,
-    /message frequency/i.test(base) ? "" : "Message frequency varies.",
-    /message and data rates may apply/i.test(base)
-      ? ""
-      : "Message and data rates may apply.",
-    /reply stop/i.test(base) ? "" : "Reply STOP to opt out or HELP for help.",
-    base.includes(privacyPolicyUrl)
-      ? ""
-      : `Privacy Policy: ${privacyPolicyUrl}.`,
-    base.includes(termsAndConditionsUrl)
-      ? ""
-      : `SMS Terms: ${termsAndConditionsUrl}.`,
-    base.includes(optInEvidenceUrl)
-      ? ""
-      : `Public opt-in example: ${optInEvidenceUrl}.`,
-  ].filter(Boolean);
-  return [base, ...disclosures].join(" ");
+/** The marketing box wording, word for word as customers see it. */
+export function marketingCheckboxText(company) {
+  return `Optional: text me occasional deals and seasonal reminders from ${company}. Up to 4 msgs/mo. Message and data rates may apply. Reply STOP to opt out. Consent is not a condition of purchase.`;
+}
+
+/** The service-text box on the online agreement and estimate, word for word. */
+export function serviceCheckboxText(company) {
+  return `I agree to receive service-related text messages from ${company}, including appointment reminders, scheduling changes, technician arrival notices, work-status updates, report links, and support replies. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase.`;
+}
+
+/** The quote request form's text box, word for word (app/quote/[slug]/page.tsx). */
+export const QUOTE_BOX = "Optional: text me about my quote and this work at the number above (quote, scheduling, on my way, job done). Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. Not required to get a quote.";
+
+/** The one-time "Reply Y" invitation (same words as _shared/marketing.mjs). */
+function marketingInvite(company) {
+  return `${company}: Want occasional deals and seasonal reminders by text? Reply Y to join. Up to 4 msgs/mo. Msg & data rates may apply. Reply STOP to opt out.`;
+}
+
+/**
+ * The message flow carriers read. Always built from how the app actually
+ * collects consent (not from older saved text): every way in, the exact box
+ * wording, the spoken script word for word, separate marketing consent,
+ * the standard disclosures and the three public links.
+ */
+function compliantFlow(company, privacyPolicyUrl, termsAndConditionsUrl, optInEvidenceUrl) {
+  const full = flowParts(company, privacyPolicyUrl, termsAndConditionsUrl, optInEvidenceUrl, true);
+  // Twilio caps MessageFlow at 2048 characters; a very long company name
+  // drops the quoted invite (it is on the public opt-in page) to fit.
+  return full.length <= 2048 ? full : flowParts(company, privacyPolicyUrl, termsAndConditionsUrl, optInEvidenceUrl, false);
+}
+
+function flowParts(company, privacyPolicyUrl, termsAndConditionsUrl, optInEvidenceUrl, quoteInvite) {
+  return [
+    `How customers opt in to ${company} texts. Every box is separate, optional and unchecked by default; consent is never a condition of purchase.`,
+    `1) Online service agreement or estimate approval, box: "${serviceCheckboxText(company)}"`,
+    `2) Online quote request form, box: "${QUOTE_BOX}"`,
+    `3) Phone or in person, only for an estimate or invoice the customer asks for: staff read this script word for word: "${verbalScript(company)}" Staff send only after a yes and record it (date, time, staff) first. Only that one text is sent.`,
+    `4) Marketing (deals, seasonal reminders) needs its own consent: a separate box on the agreement, estimate or portal: "${marketingCheckboxText(company)}" or replying Y to a one-time invite sent only to service-text subscribers${quoteInvite ? `: "${marketingInvite(company)}"` : "."} Never taken verbally.`,
+    `Opt-in examples: ${optInEvidenceUrl} Privacy: ${privacyPolicyUrl} Terms: ${termsAndConditionsUrl}`,
+  ].join(" ");
 }
 
 export function buildCampaignPayload({
@@ -124,7 +139,7 @@ export function buildCampaignPayload({
   const fallback = [
     `${company}: Your service visit is scheduled for [Date] at [Time]. Reply STOP to opt out.`,
     `${company}: Your technician is on the way and should arrive around [Time]. Reply STOP to opt out.`,
-    `${company}: Hi [Name], here's your estimate: [Link] Reply STOP to opt out.`,
+    `${company}: Hi [Name], here's the estimate you asked for: https://app.rewashclub.com/estimate?token=[token] Reply STOP to opt out.`,
   ];
   // Every registration covers service texts AND marketing ("mixed"), so a
   // company can send text blasts as soon as it is approved. One sample is
@@ -134,8 +149,11 @@ export function buildCampaignPayload({
   )
     .map((sample) => withSender(sample, company))
     .filter(Boolean)
-    .slice(0, 4);
-  const samples = [...service, marketingSample(company)];
+    .slice(0, 3);
+  // Placeholder links ("[Link]") read as hidden URLs to reviewers: show the
+  // real link shape instead.
+  const withLinks = service.map((s) => s.replace(/\[(?:Link|URL|link|url)\]/g, `https://app.rewashclub.com/portal/${slug}`));
+  const samples = [...withLinks, marketingSample(company), marketingReminderSample(company)];
   const payload = {
     a2pBrandRegistrationSid: brandSid,
     messagingServiceSid,
@@ -149,14 +167,13 @@ export function buildCampaignPayload({
     ),
     useCaseOptInTypes: ["WEB_FORM", "VERBAL"],
     useCaseOptInDescription: compliantFlow(
-      settings?.opt_in_description,
       company,
       legal.privacyPolicyUrl,
       legal.termsAndConditionsUrl,
       legal.optInEvidenceUrl,
     ),
-    hasEmbeddedLinks: true,
-    hasEmbeddedPhone: true,
+    hasEmbeddedLinks: samples.some((s) => /https?:\/\//i.test(s)),
+    hasEmbeddedPhone: samplesHavePhone(samples),
     embeddedUrlSample: `https://app.rewashclub.com/portal/${slug}`,
     directLending: false,
     ageGated: false,
@@ -165,7 +182,7 @@ export function buildCampaignPayload({
     optOutKeywords: ["STOP", "END", "CANCEL", "UNSUBSCRIBE", "QUIT"],
     optOutMessageSample: `${company}: You have been unsubscribed and will no longer receive text messages. Reply START to subscribe again.`,
     helpKeywords: ["HELP", "INFO"],
-    helpMessageSample: `${company}: For help, contact ${settings?.contact_phone || settings?.contact_email || "your service team"}. Reply STOP to opt out.`,
+    helpMessageSample: `${company}: For help, reply to this text${settings?.contact_phone ? ` or call ${settings.contact_phone}` : settings?.contact_email ? ` or email ${settings.contact_email}` : ""}. Message frequency varies. Message and data rates may apply. Reply STOP to opt out.`,
   };
   validateCampaignPayload(payload, company);
   return payload;

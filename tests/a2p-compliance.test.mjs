@@ -93,7 +93,7 @@ test("safe diagnostics exclude message bodies and contact details", () => {
   const payload = buildCampaignPayload(input);
   const diagnostic = safeCampaignDiagnostic("org_test", payload);
   assert.equal(diagnostic.message_flow_present, true);
-  assert.equal(diagnostic.sample_message_count, 3);
+  assert.equal(diagnostic.sample_message_count, 4);
   assert.equal(
     JSON.stringify(diagnostic).includes("support@example.com"),
     false,
