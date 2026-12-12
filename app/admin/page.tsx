@@ -8,7 +8,7 @@ import { useAuthSession } from "../use-auth-session";
 import AdminWorkspace from "../admin-workspace";
 import HealthAdmin from "../health-admin";
 import AdminDashboard from "../admin-dashboard";
-import CeoDashboard from "../ceo-dashboard";
+import Reports from "../reports";
 import EstimatesAdmin from "../estimates-admin";
 import JobsAdmin from "../jobs-admin";
 import CustomersAdmin from "../customers-admin";
@@ -96,6 +96,8 @@ const SLUG_TO_SECTION = new Map([
   // Old links to the standard plan's Settings pages open Plans.
   ["templates", "Plans"],
   ["plan-pricing", "Plans"],
+  // The CEO dashboard is now the Reports overview.
+  ["ceo", "Reports"],
 ]);
 const sectionUrl = (name: string) =>
   `${window.location.pathname}${window.location.search}${name === "Dashboard" ? "" : `#${sectionSlug(name)}`}`;
@@ -598,8 +600,8 @@ export default function AdminPage() {
         programName={brand.program_name}
         companyName={brand.name}
       />
-    ) : section === "CEO" ? (
-      <CeoDashboard
+    ) : section === "Reports" ? (
+      <Reports
         organizationId={brand.id}
         features={features}
         showToast={showToast}

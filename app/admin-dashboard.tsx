@@ -3,13 +3,14 @@ import { companyTimeZone } from "./company-time.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Supabase rows are untyped across this app */
 import { fetchAll } from "./fetch-all";
 import "./admin-dashboard.css";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase as db } from "./supabase";
 import { primaryFirst } from "./primary-home";
 import { Icon } from "./theme/icons";
 import { openReschedule, useScheduleChanged } from "./reschedule";
 import { openRecord } from "./admin-links";
-import { DEFAULT_FEATURES, type BusinessFeatures } from "./business-features";
+import { DEFAULT_FEATURES, screenAvailable, type BusinessFeatures, type NavKind } from "./business-features";
+import { HOME_PREFIX, readLayout, saveLayoutPart } from "./dashboard-layout";
 import { oneTimeStats } from "./one-time-stats";
 import "./upcoming-payments.css";
 import { pastDue, sumAmount, upcomingCharges, whenLabel, within } from "./upcoming-payments-math";
@@ -26,6 +27,35 @@ const visitsPerYear = (schedule: any) => {
     if (key !== "_labels" && Array.isArray(value)) value.forEach((q) => quarters.add(Number(q)));
   return quarters.size || 4;
 };
+// What the home Dashboard can show. It answers "what needs me today?";
+// trends and totals live in Reports. Each admin can hide and reorder these
+// (Edit dashboard); the choice is saved with their Reports overview choices.
+// col: the number tiles on top, the main column or the side column.
+export const HOME_CARDS: { id: string; title: string; help: string; col: "kpi" | "main" | "side"; kind: NavKind }[] = [
+  { id: "today", title: "Today's stops", help: "How many visits and jobs are on today's route.", col: "kpi", kind: "shared" },
+  { id: "missed", title: "Missed", help: "Stops whose day passed without being done.", col: "kpi", kind: "shared" },
+  { id: "coming_in", title: "Coming in (7 days)", help: "Card payments due this week, and failed payments.", col: "kpi", kind: "shared" },
+  { id: "leads", title: "New leads", help: "Leads nobody has contacted yet.", col: "kpi", kind: "shared" },
+  { id: "touchups", title: "Open touch-ups", help: "Touch-up requests that aren't finished.", col: "kpi", kind: "plans" },
+  { id: "unpaid", title: "Unpaid invoices", help: "What customers owe and how much is overdue.", col: "kpi", kind: "oneTime" },
+  { id: "to_schedule", title: "Jobs to schedule", help: "Approved jobs with no date, and finished jobs not billed.", col: "kpi", kind: "oneTime" },
+  { id: "messages", title: "Unread messages", help: "Member portal messages to answer.", col: "kpi", kind: "shared" },
+  { id: "route", title: "Today's route", help: "Today's stops in order, with their services.", col: "main", kind: "shared" },
+  { id: "upcoming", title: "Coming up", help: "The next visits and jobs on the schedule.", col: "main", kind: "shared" },
+  { id: "attention", title: "Needs attention", help: "New leads, failed payments, missed stops, overdue invoices and requests.", col: "side", kind: "shared" },
+  { id: "payments", title: "Payments coming in", help: "The next card payments due.", col: "side", kind: "shared" },
+  { id: "portal", title: "Portal messages", help: "The latest unread member messages.", col: "side", kind: "shared" },
+  { id: "health", title: "Home health", help: "Members whose home has no assessment yet.", col: "side", kind: "plans" },
+];
+const HOME_DEFAULT = HOME_CARDS.map((c) => c.id);
+const HOME_SAVED = `${HOME_PREFIX}saved`;
+const layoutKey = (org: string) => `rewash:home-cards:${org}`;
+/** Saved entries ("home:route"…) back to card ids, in order. Null when never saved. */
+const fromEntries = (entries: string[] | null) =>
+  entries && entries.includes(HOME_SAVED)
+    ? entries.filter((e) => e.startsWith(HOME_PREFIX) && e !== HOME_SAVED).map((e) => e.slice(HOME_PREFIX.length)).filter((id) => HOME_DEFAULT.includes(id))
+    : null;
+
 const day = (d: string) =>
     new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
   clock = (d: string) =>
@@ -54,7 +84,42 @@ export default function AdminDashboard({
     [agreements, setAgreements] = useState<any[]>([]),
     [billing, setBilling] = useState<any[]>([]),
     [sales, setSales] = useState<{ estimates: any[]; jobs: any[]; invoices: any[] }>({ estimates: [], jobs: [], invoices: [] }),
+    [leads, setLeads] = useState<any[]>([]),
+    [layout, setLayout] = useState<string[]>(() => {
+      try {
+        return fromEntries(JSON.parse(localStorage.getItem(layoutKey(organizationId)) || "null")) || HOME_DEFAULT;
+      } catch {
+        return HOME_DEFAULT;
+      }
+    }),
+    [userId, setUserId] = useState(""),
+    [editing, setEditing] = useState(false),
     [loading, setLoading] = useState(true);
+  // This person's card choices: saved row first, then this browser.
+  useEffect(() => {
+    let stale = false;
+    void db.auth.getUser().then(async ({ data }) => {
+      const uid = data.user?.id || "";
+      if (stale || !uid) return;
+      setUserId(uid);
+      const saved = fromEntries(await readLayout(organizationId, uid));
+      if (!stale && saved) setLayout(saved);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [organizationId]);
+  const saveLayout = async (next: string[]) => {
+    setLayout(next);
+    const entries = [...next.map((id) => HOME_PREFIX + id), HOME_SAVED];
+    try {
+      localStorage.setItem(layoutKey(organizationId), JSON.stringify(entries));
+    } catch {
+      /* private mode */
+    }
+    const error = await saveLayoutPart(organizationId, userId, true, entries);
+    if (error) console.warn("Dashboard layout saved on this device only:", error);
+  };
   const load = async () => {
     // One-time work. Errors (e.g. tables not created yet) just mean no cards.
     const salesLoad = oneTime
@@ -115,6 +180,15 @@ export default function AdminDashboard({
         )
         .eq("members.organization_id", organizationId),
     ]);
+    // New leads nobody has contacted (empty until the Leads SQL is run).
+    const l = await db
+      .from("leads")
+      .select("id,first_name,last_name,lead_source,origin,services,created_at")
+      .eq("organization_id", organizationId)
+      .eq("status", "new")
+      .order("created_at", { ascending: false })
+      .limit(50);
+    setLeads(l.error ? [] : l.data || []);
     // Saved-card plan billing (empty until the company turns on card payments).
     const b = await db
       .from("agreement_billing")
@@ -194,33 +268,6 @@ export default function AdminDashboard({
     open = touchups.filter(
       (t) => !["completed", "declined"].includes(t.status),
     ),
-    monthStart = `${todayKey.slice(0, 7)}`,
-    awaiting = agreements.filter((a) => ["sent", "viewed"].includes(a.status)),
-    accepted = agreements.filter((a) => a.status === "accepted"),
-    acceptedThisMonth = accepted.filter((a) =>
-      String(a.accepted_at || "").startsWith(monthStart),
-    ).length,
-    // Same rule as the CEO dashboard: paused or cancelled members don't pay.
-    mrr = accepted.filter((a: any) => !["cancelled", "paused"].includes(a.members?.status)).reduce(
-      (sum, a) =>
-        sum +
-        Number(a.recurring_amount || 0) *
-          (a.billing_frequency === "quarterly"
-            ? 1 / 3
-            : a.billing_frequency === "semiannual"
-              ? 1 / 6
-              : a.billing_frequency === "annual"
-              ? 1 / 12
-              : 1),
-      0,
-    ),
-    completedThisMonth = visits.filter(
-      (v) =>
-        v.status === "completed" &&
-        String(v.completed_at || v.scheduled_start || "").startsWith(
-          monthStart,
-        ),
-    ).length,
     needsHealth = members.filter((m) => !m.properties?.[0]?.home_health),
     signed = new Set(
       agreements.filter((a) => a.status === "accepted").map((a) => a.member_id),
@@ -257,6 +304,7 @@ export default function AdminDashboard({
       ...one.jobsToday.map((j) => ({ kind: "job" as const, row: j })),
     ].sort((a, b) => String(a.row.scheduled_start).localeCompare(String(b.row.scheduled_start))),
     missedCount = (plans ? overdue.length : 0) + one.missedJobs.length,
+    newLeads = leads,
     soon = [
       ...(plans ? upcoming.map((v) => ({ kind: "visit" as const, row: v })) : []),
       ...sales.jobs
@@ -275,10 +323,11 @@ export default function AdminDashboard({
     `${x?.first_name || ""} ${x?.last_name || ""}`.trim() || "Member";
   const attentionCount =
     missedCount +
+    newLeads.length +
     failedPayments.length +
     (plans ? open.length + gaps.length : 0) +
     (oneTime ? one.overdue.length + one.toInvoice.length + one.unscheduledJobs.length : 0);
-  const attention = missedCount + (plans ? open.length : 0) + (oneTime ? one.overdue.length : 0);
+  const attention = missedCount + newLeads.length + (plans ? open.length : 0) + (oneTime ? one.overdue.length : 0);
   const stopWord = plans && !oneTime ? "visit" : oneTime && !plans ? "job" : "stop";
   const summary = [
     `${route.length} ${route.length === 1 ? stopWord : `${stopWord}s`} on today's route`,
@@ -286,149 +335,95 @@ export default function AdminDashboard({
       ? `${attention} ${attention === 1 ? "thing needs" : "things need"} you`
       : "nothing overdue",
   ].join(" · ");
-  return (
-    <section className="admin-page ops-dashboard ds-dashboard">
-      <header className="ds-page-head">
-        <div>
-          <h1>{greeting}</h1>
-          <p>
-            {now.toLocaleDateString("en-US", {
-              timeZone: companyTimeZone(),
-              weekday: "long",
-              month: "long",
-              day: "numeric",
-            })}{" "}
-            · {summary}
-          </p>
-        </div>
-      </header>
-      <div className="ds-kpis">
+  const kpis: Record<string, React.ReactNode> = {
+    today: (
+      <Kpi
+        icon="today"
+        label={plans && !oneTime ? "Today's visits" : oneTime && !plans ? "Today's jobs" : "Today's stops"}
+        value={route.length}
+        copy={route.length ? "On today's route" : "Nothing scheduled"}
+        click={() => navigate("Today")}
+      />
+    ),
+    missed: (
+      <Kpi
+        icon="alert"
+        label={plans && !oneTime ? "Missed visits" : "Missed"}
+        value={missedCount}
+        copy={missedCount ? "Need rescheduling" : "All caught up"}
+        tone={missedCount ? "bad" : "ok"}
+        click={() => navigate("Schedule")}
+      />
+    ),
+    touchups: plans ? (
+      <Kpi
+        icon="wrench"
+        label="Open touch-ups"
+        value={open.length}
+        copy={`${open.filter((x) => x.status === "received").length} new`}
+        click={() => navigate("Operations")}
+      />
+    ) : null,
+    coming_in:
+      plans || billing.length > 0 ? (
         <Kpi
-          icon="today"
-          label={plans && !oneTime ? "Today's visits" : oneTime && !plans ? "Today's jobs" : "Today's stops"}
-          value={route.length}
-          copy={route.length ? "On today's route" : "Nothing scheduled"}
-          click={() => navigate("Today")}
+          icon="money"
+          label="Coming in (7 days)"
+          value={money(next7)}
+          copy={
+            failedPayments.length
+              ? `${failedPayments.length} failed payment${failedPayments.length === 1 ? "" : "s"}`
+              : billing.length
+                ? `${money(next30)} in the next 30 days`
+                : "No saved cards yet"
+          }
+          tone={failedPayments.length ? "bad" : undefined}
+          click={() => navigate("Upcoming Payments")}
         />
-        <Kpi
-          icon="alert"
-          label={plans && !oneTime ? "Missed visits" : "Missed"}
-          value={missedCount}
-          copy={missedCount ? "Need rescheduling" : "All caught up"}
-          tone={missedCount ? "bad" : "ok"}
-          click={() => navigate("Schedule")}
-        />
-        {plans && (
-          <Kpi
-            icon="wrench"
-            label="Open touch-ups"
-            value={open.length}
-            copy={`${open.filter((x) => x.status === "received").length} new`}
-            click={() => navigate("Operations")}
-          />
-        )}
-        {(plans || billing.length > 0) && (
-          <Kpi
-            icon="money"
-            label="Coming in (7 days)"
-            value={money(next7)}
-            copy={
-              failedPayments.length
-                ? `${failedPayments.length} failed payment${failedPayments.length === 1 ? "" : "s"}`
-                : billing.length
-                  ? `${money(next30)} in the next 30 days`
-                  : "No saved cards yet"
-            }
-            tone={failedPayments.length ? "bad" : undefined}
-            click={() => navigate("Upcoming Payments")}
-          />
-        )}
-        <Kpi
-          icon="inbox"
-          label="Unread messages"
-          value={messages.length}
-          copy={messages.length ? "Portal messages to answer" : "Inbox clear"}
-          // Portal messages are answered in Touch-ups > Messages (the Inbox is texts).
-          click={() => openRecord(navigate, { section: "Operations", tab: "Messages", memberId: messages[0]?.member_id || null })}
-        />
-        {plans && (
-          <>
-            <Kpi
-              icon="members"
-              label="Total members"
-              value={members.length}
-              copy={`${active.length} active`}
-              click={() => navigate("Members")}
-            />
-            <Kpi
-              icon="agreement"
-              label="Agreements out"
-              value={awaiting.length}
-              copy={`${acceptedThisMonth} accepted this month`}
-              click={() => navigate("Agreements")}
-            />
-            <Kpi
-              icon="sparkle"
-              label="Monthly recurring"
-              value={money(mrr)}
-              copy={`${money(mrr * 12)} a year`}
-              click={() => navigate("Agreements")}
-            />
-            <Kpi
-              icon="check"
-              label="Visits done"
-              value={completedThisMonth}
-              copy="Completed this month"
-              click={() => navigate("Visits")}
-            />
-          </>
-        )}
-        {oneTime && (
-          <>
-            <Kpi
-              icon="receipt"
-              label="One-time revenue"
-              value={money(one.revenueMonth)}
-              copy="Invoices paid this month"
-              click={() => navigate("Invoices")}
-            />
-            <Kpi
-              icon="briefcase"
-              label="Jobs done"
-              value={one.jobsDoneMonth.length}
-              copy={one.averageTicket ? `${money(one.averageTicket)} average job` : "Completed this month"}
-              click={() => navigate("Jobs")}
-            />
-            <Kpi
-              icon="clipboard"
-              label="Open estimates"
-              value={one.openEstimates.length}
-              copy={`${money(one.openEstimateValue)} waiting on customers`}
-              click={() => navigate("Estimates")}
-            />
-            <Kpi
-              icon="alert"
-              label="Unpaid invoices"
-              value={money(one.unpaidTotal)}
-              copy={one.overdue.length ? `${one.overdue.length} overdue` : `${one.unpaid.length} open`}
-              tone={one.overdue.length ? "bad" : undefined}
-              click={() => navigate("Invoices")}
-            />
-            {!plans && (
-              <Kpi
-                icon="calendar"
-                label="Jobs to schedule"
-                value={one.unscheduledJobs.length}
-                copy={one.toInvoice.length ? `${one.toInvoice.length} done, not billed` : "Approved, no date yet"}
-                tone={one.toInvoice.length ? "bad" : undefined}
-                click={() => navigate("Jobs")}
-              />
-            )}
-          </>
-        )}
-      </div>
-      <div className="ds-columns">
-        <div className="ds-col-main">
+      ) : null,
+    leads: (
+      <Kpi
+        icon="funnel"
+        label="New leads"
+        value={newLeads.length}
+        copy={newLeads.length ? "Waiting for a call or text" : "All followed up"}
+        tone={newLeads.length ? "warn" : undefined}
+        click={() => navigate("Leads")}
+      />
+    ),
+    messages: (
+      <Kpi
+        icon="inbox"
+        label="Unread messages"
+        value={messages.length}
+        copy={messages.length ? "Portal messages to answer" : "Inbox clear"}
+        // Portal messages are answered in Touch-ups > Messages (the Inbox is texts).
+        click={() => openRecord(navigate, { section: "Operations", tab: "Messages", memberId: messages[0]?.member_id || null })}
+      />
+    ),
+    unpaid: oneTime ? (
+      <Kpi
+        icon="receipt"
+        label="Unpaid invoices"
+        value={money(one.unpaidTotal)}
+        copy={one.overdue.length ? `${one.overdue.length} overdue` : `${one.unpaid.length} open`}
+        tone={one.overdue.length ? "bad" : undefined}
+        click={() => navigate("Invoices")}
+      />
+    ) : null,
+    to_schedule: oneTime ? (
+      <Kpi
+        icon="calendar"
+        label="Jobs to schedule"
+        value={one.unscheduledJobs.length}
+        copy={one.toInvoice.length ? `${one.toInvoice.length} done, not billed` : "Approved, no date yet"}
+        tone={one.toInvoice.length ? "bad" : undefined}
+        click={() => navigate("Jobs")}
+      />
+    ) : null,
+  };
+  const panels: Record<string, React.ReactNode> = {
+    route: (
           <Panel
             title={`Today's route`}
             badge={`${route.length} ${route.length === 1 ? "stop" : "stops"}`}
@@ -471,6 +466,8 @@ export default function AdminDashboard({
               </div>
             ))}
           </Panel>
+    ),
+    upcoming: (
           <Panel
             title={plans && !oneTime ? "Upcoming visits" : oneTime && !plans ? "Upcoming jobs" : "Coming up"}
             action="Open schedule"
@@ -488,13 +485,22 @@ export default function AdminDashboard({
               />
             ))}
           </Panel>
-        </div>
-        <div className="ds-col-side">
+    ),
+    attention: (
           <Panel
             title="Needs attention"
             empty="Nothing needs you right now."
             count={attentionCount}
           >
+            {newLeads.slice(0, 4).map((l) => (
+              <Row
+                key={`lead-${l.id}`}
+                tag={["New lead", "info"]}
+                title={name(l)}
+                copy={[l.lead_source || (l.origin === "form" ? "Quote form" : ""), (l.services || []).slice(0, 2).join(", ")].filter(Boolean).join(" · ") || `Came in ${day(l.created_at)}`}
+                act={["Open", () => navigate("Leads")]}
+              />
+            ))}
             {failedPayments.slice(0, 4).map((b) => (
               <Row
                 key={`pay-${b.agreement_id}`}
@@ -572,6 +578,9 @@ export default function AdminDashboard({
               />
             ))}
           </Panel>
+    ),
+    payments: (
+      <>
           {charges.length > 0 && (
             <Panel
               title="Payments coming in"
@@ -589,6 +598,9 @@ export default function AdminDashboard({
               ))}
             </Panel>
           )}
+      </>
+    ),
+    portal: (
           <Panel
             title="Portal messages"
             action="View all"
@@ -618,6 +630,9 @@ export default function AdminDashboard({
               </div>
             ))}
           </Panel>
+    ),
+    health: (
+      <>
           {plans && (
           <Panel
             title="Home health"
@@ -635,9 +650,179 @@ export default function AdminDashboard({
             ))}
           </Panel>
           )}
+      </>
+    ),
+  };
+  const shown = (id: string) => layout.includes(id) && HOME_CARDS.find((c) => c.id === id && (c.kind === "shared" || (c.kind === "plans" ? plans : oneTime)));
+  const column = (col: string) => layout.filter((id) => shown(id) && HOME_CARDS.find((c) => c.id === id)?.col === col);
+  const kpiIds = column("kpi").filter((id) => kpis[id]);
+  return (
+    <section className="admin-page ops-dashboard ds-dashboard">
+      <header className="ds-page-head">
+        <div>
+          <h1>{greeting}</h1>
+          <p>
+            {now.toLocaleDateString("en-US", {
+              timeZone: companyTimeZone(),
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+            })}{" "}
+            · {summary}
+          </p>
         </div>
+        <div className="ds-page-actions ops-head-actions">
+          {screenAvailable("Reports", features) && (
+            <button className="ds-btn" type="button" onClick={() => navigate("Reports")}>
+              <Icon name="chart" size={16} /> Reports
+            </button>
+          )}
+          <button className="ds-btn" type="button" onClick={() => setEditing(true)}>
+            <Icon name="settings" size={16} /> Edit dashboard
+          </button>
+        </div>
+      </header>
+      {kpiIds.length > 0 && (
+        <div className="ds-kpis">
+          {kpiIds.map((id) => (
+            <Fragment key={id}>{kpis[id]}</Fragment>
+          ))}
+        </div>
+      )}
+      <div className="ds-columns">
+        {column("main").length > 0 && (
+          <div className="ds-col-main">
+            {column("main").map((id) => (
+              <Fragment key={id}>{panels[id]}</Fragment>
+            ))}
+          </div>
+        )}
+        {column("side").length > 0 && (
+          <div className="ds-col-side">
+            {column("side").map((id) => (
+              <Fragment key={id}>{panels[id]}</Fragment>
+            ))}
+          </div>
+        )}
       </div>
+      {!kpiIds.length && !column("main").length && !column("side").length && (
+        <div className="ds-card ds-empty-card">
+          <p>Everything is hidden.</p>
+          <button className="ds-btn ds-btn-sm" type="button" onClick={() => setEditing(true)}>
+            Choose what to show
+          </button>
+        </div>
+      )}
+      {editing && (
+        <EditDashboard
+          layout={layout}
+          available={HOME_CARDS.filter((c) => c.kind === "shared" || (c.kind === "plans" ? plans : oneTime))}
+          onClose={() => setEditing(false)}
+          onSave={(next) => {
+            setEditing(false);
+            void saveLayout(next);
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+/** Show, hide and reorder the home Dashboard's cards. Only this person sees their choice. */
+function EditDashboard({
+  layout,
+  available,
+  onClose,
+  onSave,
+}: {
+  layout: string[];
+  available: typeof HOME_CARDS;
+  onClose: () => void;
+  onSave: (next: string[]) => void;
+}) {
+  const ids = available.map((c) => c.id);
+  // Shown cards in their saved order, then hidden ones in the default order.
+  const [order, setOrder] = useState<string[]>(() => [...layout.filter((id) => ids.includes(id)), ...ids.filter((id) => !layout.includes(id))]);
+  const [on, setOn] = useState<string[]>(() => layout.filter((id) => ids.includes(id)));
+  const move = (id: string, step: number) =>
+    setOrder((list) => {
+      const col = HOME_CARDS.find((c) => c.id === id)?.col;
+      const same = list.filter((x) => HOME_CARDS.find((c) => c.id === x)?.col === col);
+      const at = same.indexOf(id), to = at + step;
+      if (to < 0 || to >= same.length) return list;
+      const swapped = [...same];
+      [swapped[at], swapped[to]] = [swapped[to], swapped[at]];
+      let k = 0;
+      return list.map((x) => (HOME_CARDS.find((c) => c.id === x)?.col === col ? swapped[k++] : x));
+    });
+  const groups: [string, string][] = [
+    ["kpi", "Numbers at the top"],
+    ["main", "Main column"],
+    ["side", "Side column"],
+  ];
+  return (
+    <div className="ds-modal-layer">
+      <button className="ds-modal-backdrop" aria-label="Close" onClick={onClose} />
+      <section className="ds-modal ds-modal-wide home-edit" role="dialog" aria-modal="true" aria-labelledby="home-edit-title">
+        <div className="ds-modal-head">
+          <h2 id="home-edit-title">Edit dashboard</h2>
+          <button className="ds-btn ds-btn-ghost ds-btn-sm" onClick={onClose} aria-label="Close">
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <p>Turn cards on or off and use the arrows to change their order. Only you see your choices. Totals and trends are in Reports.</p>
+        <div className="home-edit-groups">
+          {groups.map(([col, label]) => {
+            const list = order.filter((id) => available.find((c) => c.id === id)?.col === col);
+            if (!list.length) return null;
+            return (
+              <div key={col}>
+                <h3>{label}</h3>
+                <ul className="home-edit-list">
+                  {list.map((id, i) => {
+                    const card = available.find((c) => c.id === id)!;
+                    return (
+                      <li key={id} className={on.includes(id) ? undefined : "is-off"}>
+                        <label>
+                          <input type="checkbox" checked={on.includes(id)} onChange={() => setOn((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))} />
+                          <span>
+                            <b>{card.title}</b>
+                            <small>{card.help}</small>
+                          </span>
+                        </label>
+                        <span className="home-edit-move">
+                          <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" aria-label={`Move ${card.title} up`} disabled={i === 0} onClick={() => move(id, -1)}>
+                            <Icon name="up" size={16} />
+                          </button>
+                          <button type="button" className="ds-btn ds-btn-ghost ds-btn-sm" aria-label={`Move ${card.title} down`} disabled={i === list.length - 1} onClick={() => move(id, 1)}>
+                            <Icon name="down" size={16} />
+                          </button>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+        <div className="ds-form-actions">
+          <button
+            className="ds-btn ds-btn-ghost"
+            type="button"
+            onClick={() => {
+              setOrder(ids);
+              setOn(ids);
+            }}
+          >
+            Reset to default
+          </button>
+          <button className="ds-btn ds-btn-primary" type="button" onClick={() => onSave([...order.filter((id) => on.includes(id)), ...layout.filter((id) => !ids.includes(id))])}>
+            Save
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 const STATUS: Record<string, [string, string]> = {

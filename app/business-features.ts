@@ -30,7 +30,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { route: "Getting Started", label: "Getting started", icon: "start", group: "Workspace", kind: "shared", fixed: true, help: "Your setup checklist." },
   { route: "Dashboard", label: "Dashboard", icon: "dashboard", group: "Workspace", kind: "shared", fixed: true, help: "Your home screen." },
-  { route: "CEO", label: "CEO dashboard", icon: "chart", group: "Workspace", kind: "shared", help: "Revenue, goals and team numbers." },
+  { route: "Reports", label: "Reports", icon: "chart", group: "Workspace", kind: "shared", help: "Your numbers: an overview with goals, plus money, plans, sales, leads, team and customer reports." },
   { route: "Today", label: "Today", icon: "today", group: "Workspace", kind: "shared", help: "Today's visits and jobs." },
   { route: "Schedule", label: "Schedule", icon: "calendar", group: "Workspace", kind: "shared", help: "Calendar of visits and jobs." },
   { route: "Inbox", label: "Inbox", icon: "inbox", group: "Workspace", kind: "shared", help: "Texts with customers." },
@@ -57,7 +57,8 @@ export function featuresFrom(row: Record<string, unknown> | null | undefined): B
   if (!row) return { ...DEFAULT_FEATURES };
   const plans = row.offers_plans !== false;
   const oneTime = row.offers_one_time !== false;
-  const hidden = Array.isArray(row.hidden_screens) ? row.hidden_screens.map(String) : [];
+  // "CEO" was the Reports screen's old name.
+  const hidden = Array.isArray(row.hidden_screens) ? row.hidden_screens.map((s) => (String(s) === "CEO" ? "Reports" : String(s))) : [];
   // A company has to sell something; if both got turned off, show both.
   if (!plans && !oneTime) return { plans: true, oneTime: true, hidden };
   return { plans, oneTime, hidden };
